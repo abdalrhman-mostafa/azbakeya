@@ -167,6 +167,8 @@ export function SellForm({
   const [photoFailures, setPhotoFailures] = useState<string[]>([]);
   const summaryRef = useRef<HTMLDivElement>(null);
   const [published, setPublished] = useState<"draft" | "live" | "saved" | null>(null);
+  // The listing this save created or updated, so the confirmation can link straight to it.
+  const [savedListingId, setSavedListingId] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   // one shake per refused submit, on the form itself
   const { ref: formRef, shake } = useShake<HTMLFormElement>();
@@ -462,6 +464,7 @@ export function SellForm({
       }
 
       setPhotoFailures(failures);
+      setSavedListingId(listingId ?? null);
       setPublished(action === "save" ? "saved" : action === "draft" ? "draft" : "live");
       router.refresh();
     } catch (cause) {
@@ -520,6 +523,14 @@ export function SellForm({
         )}
 
         <div className="mt-6 flex flex-wrap justify-center gap-2">
+          {savedListingId && (
+            <Link
+              href={`/books/${savedListingId}`}
+              className={cx(pillBase, pillSize.md, pill.accent)}
+            >
+              View listing
+            </Link>
+          )}
           <Link
             href="/dashboard"
             className={cx(pillBase, pillSize.md, pill.lavender)}
@@ -530,6 +541,7 @@ export function SellForm({
             type="button"
             onClick={() => {
               setPublished(null);
+              setSavedListingId(null);
               setPhotos([]);
               setPhotoFailures([]);
               setForm({ ...form, title: "", author: "", isbn: "", description: "", price: "" });
