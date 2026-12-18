@@ -81,24 +81,31 @@ interface LookupState {
 
 interface Photo {
   id: string;
-  file: File;
-  /** What the seller sees while the file is still only in this tab. */
+  /** Absent on a photo that is already saved on the listing. */
+  file?: File;
+  /** What the seller sees: a local blob before saving, the stored URL after. */
   previewUrl: string;
   progress: number;
   status: "pending" | "uploading" | "done" | "failed";
   error?: string;
+  /** The photo's id on the listing, for one that is already saved. */
+  remoteId?: string;
 }
 
 /** The API's own cap (Storage:MaxPhotosPerListing), so the picker cannot promise more than it takes. */
 const MAX_PHOTOS = 8;
 
 export function SellForm({
-  editingId,
+  initial,
   locations,
   genres,
   contact,
 }: {
-  editingId?: string;
+  /**
+   * The seller's own listing when this is the edit page. The page loads it and refuses one that
+   * belongs to somebody else, so an empty form can never post a second copy of it.
+   */
+  initial?: BookListing;
   locations: Locations;
   /** The whole taxonomy, from GET /api/genres. The select is built from it, not from a copy. */
   genres: ApiGenre[];
@@ -106,8 +113,8 @@ export function SellForm({
   contact?: { whatsapp: string | null; facebook: string | null };
 }) {
   const router = useRouter();
-  // Editing loads the seller's own listing from the API; publishing posts to it.
-  const [existing, setExisting] = useState<BookListing | undefined>(undefined);
+  // Editing patches the listing that was loaded; a new listing is posted.
+  const existing = initial;
 
   const governorateNames = locations.governorates.map((item) => item.name);
   const districtsFor = (governorate: string) => {
@@ -116,21 +123,21 @@ export function SellForm({
   };
 
   const [form, setForm] = useState({
-    title: existing?.title ?? "",
-    author: existing?.author ?? "",
-    isbn: existing?.isbn ?? "",
-    language: (existing?.language ?? "English") as BookLanguage,
-    genre: existing?.genre ?? genres[0]?.nameEn ?? "",
-    description: existing?.description ?? "",
-    condition: (existing?.condition ?? "Good") as Condition,
-    listingType: (existing?.listingType ?? "For Sale") as ListingType,
-    price: existing?.priceAsEntered ?? "",
-    quantity: String(existing?.quantity ?? 1),
-    governorate: existing?.governorate ?? governorateNames[0] ?? "",
+    title: initial?.title ?? "",
+    author: initial?.author ?? "",
+    isbn: initial?.isbn ?? "",
+    language: (initial?.language ?? "English") as BookLanguage,
+    genre: initial?.genre ?? genres[0]?.nameEn ?? "",
+    description: initial?.description ?? "",
+    condition: (initial?.condition ?? "Good") as Condition,
+    listingType: (initial?.listingType ?? "For Sale") as ListingType,
+    price: initial?.priceAsEntered ?? "",
+    quantity: String(initial?.quantity ?? 1),
+    governorate: initial?.governorate ?? governorateNames[0] ?? "",
     // Default to the first real district of the default governorate, so publishing works
     // without touching the district picker.
     district:
-      existing?.district ??
+      initial?.district ??
       (governorateNames[0]
         ? (locations.districts.find(
             (d) =>
@@ -138,12 +145,20 @@ export function SellForm({
               locations.governorates.find((g) => g.name === governorateNames[0])?.id,
           )?.name ?? "")
         : ""),
-    publisher: existing?.publisher ?? "",
-    edition: existing?.edition ?? "",
-    pageCount: existing?.pageCount ? String(existing.pageCount) : "",
-    coverUrl: existing?.coverUrl ?? "",
+    publisher: initial?.publisher ?? "",
+    edition: initial?.edition ?? "",
+    pageCount: initial?.pageCount ? String(initial.pageCount) : "",
+    coverUrl: initial?.coverUrl ?? "",
   });
-  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [photos, setPhotos] = useState<Photo[]>(() =>
+    (initial?.photos ?? []).map((photo) => ({
+      id: photo.id,
+      previewUrl: photo.url,
+      progress: 100,
+      status: "done" as const,
+      remoteId: photo.id,
+    })),
+  );
   // Every refusal the seller has to act on: per-field messages, and sentences with no field of
   // their own. Both are listed in one summary at the top of the form.
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -151,7 +166,7 @@ export function SellForm({
   // Photos that were already in the listing when it was saved: the listing exists either way.
   const [photoFailures, setPhotoFailures] = useState<string[]>([]);
   const summaryRef = useRef<HTMLDivElement>(null);
-  const [published, setPublished] = useState<"draft" | "live" | null>(null);
+  const [published, setPublished] = useState<"draft" | "live" | "saved" | null>(null);
   const [publishing, setPublishing] = useState(false);
   // one shake per refused submit, on the form itself
   const { ref: formRef, shake } = useShake<HTMLFormElement>();
@@ -251,6 +266,25 @@ export function SellForm({
     setPhotos((current) => [...current, ...next].slice(0, MAX_PHOTOS));
   }
 
+  /**
+   * Removing a photo that is already on the listing deletes it there, so the page and the listing
+   * agree. A photo that was only picked in this tab is just dropped.
+   */
+  async function removePhoto(photo: Photo) {
+    if (photo.remoteId && existing) {
+      try {
+        await apiMutate(`/api/listings/${existing.id}/photos/${photo.remoteId}`, "DELETE");
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : "The photo was not removed.";
+        setPhotos((current) =>
+          current.map((item) => (item.id === photo.id ? { ...item, error: message } : item)),
+        );
+        return;
+      }
+    }
+    setPhotos((current) => current.filter((item) => item.id !== photo.id));
+  }
+
   function move(index: number, direction: -1 | 1) {
     const target = index + direction;
     if (target < 0 || target >= photos.length) return;
@@ -305,8 +339,13 @@ export function SellForm({
     });
   }
 
-  async function save(status: "Draft" | "Active") {
-    const mode = status === "Active" ? "active" : "draft";
+  /**
+   * "draft" posts a new draft, "publish" posts a new live listing, and "save" patches the listing
+   * that was loaded. An existing draft can be published from here too: the patch is applied first,
+   * then the status change, so a rejected field never leaves the listing live.
+   */
+  async function save(action: "draft" | "publish" | "save") {
+    const mode = action === "publish" || (action === "save" && initial?.status !== "Draft") ? "active" : "draft";
     const found: FieldErrors = validateListing(
       {
         title: form.title,
@@ -324,7 +363,7 @@ export function SellForm({
       },
       { exchangeOnly, mode },
     );
-    if (status === "Active") Object.assign(found, contactErrors());
+    if (mode === "active") Object.assign(found, contactErrors());
     if (Object.keys(found).length > 0) {
       showErrors(found);
       return;
@@ -357,7 +396,7 @@ export function SellForm({
       priceEgp: exchangeOnly ? null : Number(form.price) || null,
       quantity: Number(form.quantity) || 1,
       sourceMethod: scanned ? "ISBN_SCAN" : "PHOTO_MANUAL",
-      status: status === "Draft" ? "DRAFT" : "ACTIVE",
+      status: action === "draft" ? "DRAFT" : "ACTIVE",
     };
 
     setPublishing(true);
@@ -367,7 +406,7 @@ export function SellForm({
     try {
       // The contact channels are saved on the account before the listing goes live. An empty string
       // clears a channel; an omitted field would leave it.
-      if (status === "Active") {
+      if (action !== "draft") {
         await apiMutate("/api/users/me", "PATCH", {
           whatsappNumber: reach.whatsapp.trim(),
           facebookUrl: reach.facebook.trim(),
@@ -382,12 +421,18 @@ export function SellForm({
         listingId = created.listing.id;
       }
 
+      // A draft that is being published: the fields are saved, then the status moves. The API
+      // re-checks what a live listing needs (a price, stock) before it accepts this.
+      if (existing && action === "publish" && existing.status === "Draft" && listingId) {
+        await apiMutate(`/api/listings/${listingId}/status`, "POST", { status: "ACTIVE" });
+      }
+
       // The photos go up once the listing has an id: the upload URL is signed for that listing, and
       // the API records each photo against it. A photo that fails is reported, never dropped.
       const failures: string[] = [];
       if (listingId) {
         for (const [index, photo] of photos.entries()) {
-          if (photo.status === "done") continue;
+          if (photo.status === "done" || !photo.file) continue;
           setPhotos((current) =>
             current.map((item) =>
               item.id === photo.id ? { ...item, status: "uploading", error: undefined } : item,
@@ -406,7 +451,7 @@ export function SellForm({
             );
           } catch (cause) {
             const message = cause instanceof Error ? cause.message : "The photo was not uploaded.";
-            failures.push(`${photo.file.name}: ${message}`);
+            failures.push(`${photo.file?.name ?? "Photo"}: ${message}`);
             setPhotos((current) =>
               current.map((item) =>
                 item.id === photo.id ? { ...item, status: "failed", error: message } : item,
@@ -417,7 +462,7 @@ export function SellForm({
       }
 
       setPhotoFailures(failures);
-      setPublished(status === "Draft" ? "draft" : "live");
+      setPublished(action === "save" ? "saved" : action === "draft" ? "draft" : "live");
       router.refresh();
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -440,12 +485,18 @@ export function SellForm({
           </span>
         </span>
         <h2 className="mt-3 text-[20px] font-bold text-charcoal">
-          {published === "live" ? "Listing published" : "Draft saved"}
+          {published === "saved"
+            ? "Changes saved"
+            : published === "live"
+              ? "Listing published"
+              : "Draft saved"}
         </h2>
         <p className="mx-auto mt-2 max-w-sm text-[13.5px] leading-relaxed text-taupe">
-          {published === "live"
-            ? "Your book is on Browse now. Buyers contact you directly on WhatsApp, and your price stays exactly as you entered it."
-            : "Only you can see a draft. Publish it from your dashboard when the photos are ready."}
+          {published === "saved"
+            ? "The listing on Browse is the one you just edited."
+            : published === "live"
+              ? "Your book is on Browse now. Buyers contact you directly on WhatsApp, and your price stays exactly as you entered it."
+              : "Only you can see a draft. Publish it from your dashboard when the photos are ready."}
         </p>
 
         {photoFailures.length > 0 && (
@@ -497,7 +548,7 @@ export function SellForm({
       ref={formRef}
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
-        save("Active");
+        save(existing ? (existing.status === "Draft" ? "publish" : "save") : "publish");
       }}
       className="space-y-4"
       noValidate
@@ -971,19 +1022,15 @@ export function SellForm({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={photo.previewUrl}
-                    alt={photo.file.name}
+                    alt={photo.file?.name ?? "Listing photo"}
                     width={320}
                     height={240}
                     className="h-24 w-full object-cover"
                   />
                   <button
                     type="button"
-                    onClick={() =>
-                      setPhotos((current) =>
-                        current.filter((item) => item.id !== photo.id),
-                      )
-                    }
-                    aria-label={`Remove ${photo.file.name}`}
+                    onClick={() => void removePhoto(photo)}
+                    aria-label={`Remove ${photo.file?.name ?? "this photo"}`}
                     className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-none bg-cream-2 text-charcoal"
                   >
                     <XIcon size={14} />
@@ -1012,7 +1059,7 @@ export function SellForm({
                     <button
                       type="button"
                       onClick={() => move(index, -1)}
-                      aria-label={`Move ${photo.file.name} earlier`}
+                      aria-label={`Move ${photo.file?.name ?? "photo"} earlier`}
                       className="rounded-none px-1.5 text-[12px] text-taupe hover:text-charcoal"
                     >
                       ←
@@ -1020,7 +1067,7 @@ export function SellForm({
                     <button
                       type="button"
                       onClick={() => move(index, 1)}
-                      aria-label={`Move ${photo.file.name} later`}
+                      aria-label={`Move ${photo.file?.name ?? "photo"} later`}
                       className="rounded-none px-1.5 text-[12px] text-taupe hover:text-charcoal"
                     >
                       →
@@ -1080,21 +1127,34 @@ export function SellForm({
       </div>
 
       <div className="flex flex-wrap gap-2.5">
-        <button
-          type="button"
-          disabled={publishing}
-          onClick={() => save("Draft")}
-          className={cx(pillBase, pillSize.lg, pill.oatmeal, "disabled:opacity-60")}
-        >
-          Save Draft
-        </button>
+        {!existing && (
+          <button
+            type="button"
+            disabled={publishing}
+            onClick={() => save("draft")}
+            className={cx(pillBase, pillSize.lg, pill.oatmeal, "disabled:opacity-60")}
+          >
+            Save Draft
+          </button>
+        )}
         <button
           type="submit"
           disabled={publishing}
           className={cx(pillBase, pillSize.lg, pill.coral, "disabled:opacity-60")}
         >
-          {publishing ? "Saving…" : "Publish Listing"}
+          {publishing
+            ? "Saving…"
+            : existing
+              ? existing.status === "Draft"
+                ? "Publish Listing"
+                : "Save changes"
+              : "Publish Listing"}
         </button>
+        {existing && (
+          <Link href={`/books/${existing.id}`} className={cx(pillBase, pillSize.lg, pill.oatmeal)}>
+            View listing
+          </Link>
+        )}
       </div>
 
       <IsbnScanner

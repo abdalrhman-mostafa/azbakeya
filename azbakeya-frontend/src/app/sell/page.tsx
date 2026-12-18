@@ -3,10 +3,10 @@ import Link from "next/link";
 import { SellForm } from "@/components/SellForm";
 import { VerifyEmailNotice } from "@/components/VerifyEmailNotice";
 import { apiGetServer } from "@/lib/api-server";
-import { liveGenres } from "@/lib/live";
+import { liveGenres, liveListing } from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
 import { readParam } from "@/lib/browse";
-import { pageTitle } from "@/lib/ui";
+import { pageTitle, pill, pillBase, pillSize, cx } from "@/lib/ui";
 
 export const metadata: Metadata = {
   title: "Sell a Book",
@@ -22,37 +22,68 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
     liveLocations(),
     liveGenres(),
     apiGetServer<{
-      user: { whatsappNumber: string | null; facebookUrl: string | null };
+      user: { id: string; whatsappNumber: string | null; facebookUrl: string | null };
     }>("/api/auth/me"),
   ]);
 
+  // ?id= is the edit page. The listing is loaded here, on the server, and only the seller may edit
+  // it: a form that posted a new listing instead would leave the seller with two copies of the
+  // same book, and one that loaded somebody else's listing would show their details to edit.
+  const editing = editingId ? await liveListing(editingId) : null;
+  const refused = Boolean(editingId) && (!editing || editing.sellerId !== me?.user.id);
+
   return (
     <div className="mx-auto max-w-[860px] px-4 py-10 sm:px-6">
-      <h1 className={pageTitle}>{editingId ? "Edit listing" : "Sell a Book"}</h1>
-      <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-taupe">
-        Five fields and a price. Listing is free, there is no commission, and the
-        number you type is the number buyers see.
-      </p>
-      <p className="t-meta mt-2 text-muted">
-        Many books at once?{" "}
-        <Link href="/sell/bulk" className="underline hover:text-brown">
-          Import a sheet
-        </Link>
-        .
-      </p>
-      <VerifyEmailNotice className="mt-6" />
+      <h1 className={pageTitle}>{editing ? "Edit listing" : "Sell a Book"}</h1>
 
-      <div className="mt-6">
-        <SellForm
-          editingId={editingId}
-          locations={locations}
-          genres={genres}
-          contact={{
-            whatsapp: me?.user.whatsappNumber ?? null,
-            facebook: me?.user.facebookUrl ?? null,
-          }}
-        />
-      </div>
+      {refused ? (
+        <div className="mt-6 border border-rule-2 bg-white p-6">
+          <h2 className="text-[17px] font-bold text-charcoal">
+            {editing ? "This listing belongs to another seller" : "That listing is not here"}
+          </h2>
+          <p className="mt-2 max-w-md text-[13.5px] leading-relaxed text-taupe">
+            {editing
+              ? "You can only edit a listing you created. Nothing was changed."
+              : "The listing may have been removed, or the link is wrong. Nothing was changed."}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.lavender)}>
+              My listings
+            </Link>
+            <Link href="/sell" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+              Sell a book
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-taupe">
+            {editing
+              ? "Change anything here and save. The photos already on the listing are shown below, and a new photo is uploaded when you save."
+              : "Five fields and a price. Listing is free, there is no commission, and the number you type is the number buyers see."}
+          </p>
+          <p className="t-meta mt-2 text-muted">
+            Many books at once?{" "}
+            <Link href="/sell/bulk" className="underline hover:text-brown">
+              Import a sheet
+            </Link>
+            .
+          </p>
+          <VerifyEmailNotice className="mt-6" />
+
+          <div className="mt-6">
+            <SellForm
+              initial={editing ?? undefined}
+              locations={locations}
+              genres={genres}
+              contact={{
+                whatsapp: me?.user.whatsappNumber ?? null,
+                facebook: me?.user.facebookUrl ?? null,
+              }}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }
