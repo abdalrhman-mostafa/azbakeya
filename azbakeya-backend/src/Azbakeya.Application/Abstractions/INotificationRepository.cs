@@ -15,6 +15,10 @@ public interface INotificationRepository
     Task<int> MarkAllReadAsync(Guid userId, CancellationToken ct);
     Task<NotificationPreferences> GetPreferencesAsync(Guid userId, CancellationToken ct);
     Task<NotificationPreferences> SavePreferencesAsync(Guid userId, NotificationPreferences preferences, CancellationToken ct);
-    Task<Guid> SavePushTokenAsync(Guid userId, string platform, string deviceToken, CancellationToken ct);
+    /// <summary>
+    /// Registers a device for this user. Null when the token already belongs to another account: a
+    /// token that could be re-pointed would let anyone who knows it take over someone's notifications.
+    /// </summary>
+    Task<Guid?> SavePushTokenAsync(Guid userId, string platform, string deviceToken, CancellationToken ct);
     Task<bool> DeletePushTokenAsync(Guid userId, string deviceToken, CancellationToken ct);
 }

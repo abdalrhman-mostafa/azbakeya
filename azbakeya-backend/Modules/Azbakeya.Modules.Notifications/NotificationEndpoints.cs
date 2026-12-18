@@ -70,6 +70,11 @@ public static class NotificationEndpoints
                 return Results.ValidationProblem(Problem("deviceToken", "Enter a valid device token."));
 
             var id = await repo.SavePushTokenAsync(userId, platform, request.DeviceToken.Trim(), ct);
+            if (id is null)
+                return Results.Problem(
+                    "This device is already registered to another account. Sign out of it there first.",
+                    statusCode: 409);
+
             return Results.Ok(new { id });
         }).WithName("SavePushToken");
 

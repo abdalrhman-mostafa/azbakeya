@@ -94,14 +94,20 @@ public sealed class NotificationRepository : INotificationRepository
         });
     }
 
-    public async Task<Guid> SavePushTokenAsync(Guid userId, string platform, string deviceToken, CancellationToken ct)
+    public async Task<Guid?> SavePushTokenAsync(Guid userId, string platform, string deviceToken, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
-        return await db.QuerySingleAsync<Guid>("""
+
+        // The conflict branch only touches a row that is already this user's. Re-pointing a token
+        // from one account to another would hand the new account the old one's notifications, and
+        // any client that knows the token could do it. A row owned by someone else matches nothing,
+        // so nothing is returned and the caller answers 409.
+        return await db.QuerySingleOrDefaultAsync<Guid?>("""
             insert into notifications.push_tokens (user_id, platform, device_token)
             values (@userId, @platform, @deviceToken)
             on conflict (device_token) do update
-               set user_id = excluded.user_id, platform = excluded.platform, last_active_at = now()
+               set platform = excluded.platform, last_active_at = now()
+             where notifications.push_tokens.user_id = excluded.user_id
             returning id
             """, new { userId, platform, deviceToken });
     }

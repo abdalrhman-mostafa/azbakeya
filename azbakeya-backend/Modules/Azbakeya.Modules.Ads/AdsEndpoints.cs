@@ -37,6 +37,9 @@ public static class AdsEndpoints
             return campaign is null ? Results.NoContent() : Results.Ok(new { campaign });
         }).WithName("GetAdPlacement");
 
+        // Impressions and clicks are what a CPC or CPM campaign is billed on, so an anonymous caller
+        // counting them is an anonymous caller writing someone's invoice. A signed-in viewer plus the
+        // public rate limit is the least this can require.
         ads.MapPost("/ads/events", async (AdEventRequest request, IMonetizationRepository repo, CancellationToken ct) =>
         {
             short eventType;
@@ -55,7 +58,7 @@ public static class AdsEndpoints
 
             await repo.RecordEventAsync(request.CampaignId, eventType, ct);
             return Results.Accepted();
-        }).WithName("RecordAdEvent");
+        }).RequireAuthorization().RequireRateLimiting("public").WithName("RecordAdEvent");
 
         var campaigns = ads.MapGroup("/ads/campaigns").RequireAuthorization().WithTags("Ads");
 

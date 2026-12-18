@@ -92,10 +92,18 @@ public static class CatalogEndpoints
                 p, size, result.Total));
         }).RequireAuthorization().WithName("MyListings");
 
-        catalog.MapGet("/listings/{id:guid}", async (Guid id, IListingRepository repo, CancellationToken ct) =>
+        catalog.MapGet("/listings/{id:guid}", async (Guid id, HttpContext http, IListingRepository repo,
+            CancellationToken ct) =>
         {
             var listing = await repo.GetByIdAsync(id, ct);
             if (listing is null) return Results.NotFound();
+
+            // A draft, a listing under review, an expired or sold one is the seller's business. The
+            // id alone does not open it: the seller still sees their own, and an admin reviewing it
+            // still sees it, but nobody else can read a listing that is not on sale.
+            if (listing.Status != ListingStatus.ACTIVE && !CanSeeUnpublished(http, listing.SellerId))
+                return Results.NotFound();
+
             var photos = await repo.GetPhotosAsync(id, ct);
 
             // One upserted row per listing per day; the write is a single statement, so it is safe to
@@ -404,6 +412,11 @@ public static class CatalogEndpoints
 
     private static Guid? CurrentUserId(HttpContext http) =>
         Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+
+    /// <summary>The seller, or an admin who may be reviewing it. Nobody else.</summary>
+    private static bool CanSeeUnpublished(HttpContext http, Guid sellerId) =>
+        CurrentUserId(http) == sellerId
+        || http.User.FindFirstValue("account_type") == "ADMIN";
 
     /// <summary>Whether a district exists inside a governorate, the pair catalog.listings requires.</summary>
     private static async Task<bool> DistrictIsInGovernorateAsync(
