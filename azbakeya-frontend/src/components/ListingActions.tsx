@@ -226,8 +226,12 @@ function ExchangeDialog({
 
   function send() {
     if (!offered) return;
+
+    // The id and the timestamp are the same instant, made once here in the click handler, so a
+    // proposal can never be stored with an id that does not match the time it was sent at.
+    const createdAt = new Date().toISOString();
     add({
-      id: `ex-local-${Date.now()}`,
+      id: `ex-local-${createdAt}`,
       direction: "outgoing",
       wantedListingId: book.id,
       offeredTitle: offered.title,
@@ -235,7 +239,7 @@ function ExchangeDialog({
       cashDifferenceEgp: difference ? Number(difference) : null,
       message: message.trim() || "No message added.",
       status: "Pending",
-      createdAt: new Date().toISOString(),
+      createdAt,
       counterpartName: seller.name,
     });
     setSent(true);

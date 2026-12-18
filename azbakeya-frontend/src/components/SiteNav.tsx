@@ -30,12 +30,16 @@ export function SiteNav() {
   const { user, signOut } = useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [shownOn, setShownOn] = useState(pathname);
   const accountRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  // Both menus belong to the page they were opened on. A navigation closes them during the
+  // render that sees the new pathname, so the next page never shows a menu from the last one.
+  if (shownOn !== pathname) {
+    setShownOn(pathname);
     setMobileOpen(false);
     setAccountOpen(false);
-  }, [pathname]);
+  }
 
   useEffect(() => {
     document.body.style.overflow = mobileOpen ? "hidden" : "";

@@ -39,12 +39,37 @@ public class ContactLinksTests
     [InlineData("https://facebook.com/nour.reads", "https://www.facebook.com/nour.reads")]
     [InlineData("https://www.facebook.com/nour.reads", "https://www.facebook.com/nour.reads")]
     [InlineData("http://m.facebook.com/nour.reads", "https://www.facebook.com/nour.reads")]
-    [InlineData("www.fb.com/nour.reads", "https://www.facebook.com/nour.reads")]
+    [InlineData("https://web.facebook.com/nour.reads", "https://www.facebook.com/nour.reads")]
+    [InlineData("https://mbasic.facebook.com/nour.reads", "https://www.facebook.com/nour.reads")]
+    [InlineData("www.fb.com/nour.reads", "https://www.facebook.com/nour.reads")]  // the shape that used to be refused
+    [InlineData("fb.com/nour.reads", "https://www.facebook.com/nour.reads")]
+    [InlineData("https://www.fb.com/nour.reads", "https://www.facebook.com/nour.reads")]
+    [InlineData("https://m.fb.com/nour.reads", "https://www.facebook.com/nour.reads")]
+    [InlineData("fb.me/nour.reads", "https://www.facebook.com/nour.reads")]
+    [InlineData("https://fb.me/nour.reads", "https://www.facebook.com/nour.reads")]
+    [InlineData("https://m.me/nour.reads", "https://www.facebook.com/nour.reads")]
     [InlineData("@nour.reads", "https://www.facebook.com/nour.reads")]
     [InlineData("nour.reads", "https://www.facebook.com/nour.reads")]
+    [InlineData("facebook.com/Nour.Reads", "https://www.facebook.com/Nour.Reads")]
+    [InlineData("  https://www.facebook.com/nour.reads  ", "https://www.facebook.com/nour.reads")]
     [InlineData("https://www.facebook.com/nour.reads/", "https://www.facebook.com/nour.reads")]
+    [InlineData("https://www.facebook.com/nour.reads?ref=bookmarks", "https://www.facebook.com/nour.reads")]
+    [InlineData("https://www.facebook.com/nour.reads#about", "https://www.facebook.com/nour.reads")]
     [InlineData("https://www.facebook.com/profile.php?id=100012345", "https://www.facebook.com/profile.php?id=100012345")]
+    [InlineData("https://facebook.com/profile.php?id=100012345&ref=tn", "https://www.facebook.com/profile.php?id=100012345")]
+    [InlineData("profile.php?id=100012345", "https://www.facebook.com/profile.php?id=100012345")]
     public void Facebook_Is_Normalised_To_One_Url(string input, string expected)
+    {
+        Assert.Equal(expected, ContactLinks.NormalizeFacebook(input));
+    }
+
+    [Theory]
+    [InlineData("facebook.com/أحمد", "https://www.facebook.com/%D8%A3%D8%AD%D9%85%D8%AF")]
+    [InlineData("https://www.facebook.com/أحمد", "https://www.facebook.com/%D8%A3%D8%AD%D9%85%D8%AF")]
+    [InlineData("https://www.facebook.com/%D8%A3%D8%AD%D9%85%D8%AF", "https://www.facebook.com/%D8%A3%D8%AD%D9%85%D8%AF")]
+    [InlineData("m.facebook.com/أحمد/", "https://www.facebook.com/%D8%A3%D8%AD%D9%85%D8%AF")]
+    [InlineData("facebook.com/أحمد.٢٠٢٤", "https://www.facebook.com/%D8%A3%D8%AD%D9%85%D8%AF.%D9%A2%D9%A0%D9%A2%D9%A4")]
+    public void Facebook_Handle_In_Arabic_Is_Kept_As_One_Url(string input, string expected)
     {
         Assert.Equal(expected, ContactLinks.NormalizeFacebook(input));
     }
@@ -55,7 +80,33 @@ public class ContactLinksTests
     [InlineData("https://instagram.com/nour.reads")]
     [InlineData("example.com/nour")]
     [InlineData("javascript:alert(1)")]
+    [InlineData("https://www.facebook.com.evil.example/nour")]
+    [InlineData("notfacebook.com/nour")]
     public void Facebook_Value_For_Another_Site_Is_Null(string? input)
+    {
+        Assert.Null(ContactLinks.NormalizeFacebook(input));
+    }
+
+    [Theory]
+    [InlineData("https://www.facebook.com")]              // a bare domain is not a profile
+    [InlineData("https://www.facebook.com/")]
+    [InlineData("facebook.com")]
+    [InlineData("fb.com")]
+    [InlineData("fb.me")]
+    [InlineData("https://m.me")]
+    [InlineData("https://www.facebook.com/nour.reads/posts/123")]
+    [InlineData("https://www.facebook.com/nour.reads/photos/a.123/456")]
+    [InlineData("https://www.facebook.com/photo.php?fbid=123")]
+    [InlineData("https://www.facebook.com/watch/?v=123")]
+    [InlineData("https://www.facebook.com/reel/123")]
+    [InlineData("https://www.facebook.com/groups/12345")]
+    [InlineData("https://www.facebook.com/share/abc123")]
+    [InlineData("https://www.facebook.com/story.php?story_fbid=1&id=2")]
+    [InlineData("https://www.facebook.com/pages/Nour/12345")]
+    [InlineData("https://www.facebook.com/profile.php")]  // the numeric form without its id
+    [InlineData("https://www.facebook.com/profile.php?id=abc")]
+    [InlineData("https://www.facebook.com/nour%2Freads")] // an encoded slash is not a handle
+    public void Facebook_Value_That_Is_Not_A_Profile_Is_Null(string input)
     {
         Assert.Null(ContactLinks.NormalizeFacebook(input));
     }
@@ -66,8 +117,32 @@ public class ContactLinksTests
         var once = ContactLinks.NormalizeFacebook("https://facebook.com/nour.reads");
         Assert.Equal(once, ContactLinks.NormalizeFacebook(once));
 
+        var arabic = ContactLinks.NormalizeFacebook("facebook.com/أحمد");
+        Assert.Equal(arabic, ContactLinks.NormalizeFacebook(arabic));
+
+        var numeric = ContactLinks.NormalizeFacebook("https://www.facebook.com/profile.php?id=100012345&ref=x");
+        Assert.Equal(numeric, ContactLinks.NormalizeFacebook(numeric));
+
         var number = ContactLinks.NormalizeWhatsApp("01001234567");
         Assert.Equal(number, ContactLinks.NormalizeWhatsApp(number));
+    }
+
+    [Theory]
+    [InlineData("facebook.com/nour.reads")]
+    [InlineData("www.fb.com/nour.reads")]
+    [InlineData("fb.me/nour.reads")]
+    [InlineData("@nour.reads")]
+    [InlineData("nour.reads")]
+    [InlineData("facebook.com/أحمد")]
+    [InlineData("profile.php?id=100012345")]
+    [InlineData("https://www.facebook.com/profile.php?id=100012345")]
+    public void Every_Canonical_Value_Fits_The_Column_Constraint(string input)
+    {
+        // 006_seller_contact.sql rejects anything else, so this must hold for every value written.
+        var canonical = ContactLinks.NormalizeFacebook(input);
+
+        Assert.NotNull(canonical);
+        Assert.Matches(@"^https://www\.facebook\.com/[A-Za-z0-9._%/?=&-]+$", canonical);
     }
 
     [Fact]

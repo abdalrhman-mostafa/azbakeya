@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Azbakeya.Domain.Users;
@@ -24,14 +26,46 @@ public static partial class ContactLinks
     [GeneratedRegex(@"^\+[1-9][0-9]{7,14}$")]
     private static partial Regex E164();
 
+    /// <summary>
+    /// The one shape the facebook_url column keeps. The database enforces the same expression
+    /// (006_seller_contact.sql), so nothing that fails it here is ever written.
+    /// </summary>
     [GeneratedRegex(@"^https://www\.facebook\.com/[A-Za-z0-9._%/?=&-]+$")]
     private static partial Regex FacebookCanonical();
 
-    [GeneratedRegex(@"^(www\.|m\.|web\.|mbasic\.)?(facebook\.com|fb\.com|m\.me)/", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(www\.|m\.|web\.|mbasic\.)?(facebook\.com|fb\.com|fb\.me|m\.me)/", RegexOptions.IgnoreCase)]
     private static partial Regex FacebookHostPrefix();
 
-    [GeneratedRegex(@"^[A-Za-z0-9._%?=&/-]+$")]
-    private static partial Regex FacebookPath();
+    /// <summary>
+    /// A handle: letters in any script (a seller types their name in Arabic), Arabic-Indic or Latin
+    /// digits, dots, dashes and underscores. The path is decoded before this runs, so a literal '%'
+    /// or '/' is not a handle.
+    /// </summary>
+    [GeneratedRegex(@"^[\p{L}\p{Nd}._-]{1,100}$")]
+    private static partial Regex FacebookHandle();
+
+    /// <summary>A value ending in a domain suffix is an address on another site, not a handle.</summary>
+    [GeneratedRegex(@"\.(com|net|org|me|io|co|eg|info|biz|app|dev|site|online|link|ly)$", RegexOptions.IgnoreCase)]
+    private static partial Regex OtherSiteEnding();
+
+    /// <summary>
+    /// The single-segment paths Facebook keeps for its own pages. None of them is a seller's
+    /// profile, so each one is refused rather than turned into "https://www.facebook.com/groups".
+    /// </summary>
+    private static readonly HashSet<string> ReservedFacebookPaths = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "about", "ads", "ajax", "api", "bookmarks", "business", "careers", "checkpoint", "connect",
+        "dialog", "events", "feeds", "friends", "fundraisers", "gaming", "groups", "hashtag", "help",
+        "home.php", "jobs", "legal", "l.php", "login", "login.php", "marketplace", "media", "memories",
+        "messages", "notes", "notifications", "p", "pages", "payments", "permalink.php", "photo",
+        "photo.php", "photos", "plugins", "policies", "privacy", "profile.php", "public", "r.php",
+        "recover", "reg", "reel", "reels", "saved", "search", "settings", "share", "share.php",
+        "sharer", "sharer.php", "stories", "story.php", "terms", "tr", "video", "videos", "watch",
+    };
+
+    private static readonly string[] FacebookRootDomains = ["facebook.com", "fb.com", "fb.me", "m.me"];
+
+    private static readonly string[] FacebookSubdomains = ["www.", "m.", "web.", "mbasic.", "mobile."];
 
     /// <summary>
     /// A dialable international number, or null. Accepts "+20 100 123 4567", "00201001234567",
@@ -66,9 +100,12 @@ public static partial class ContactLinks
     }
 
     /// <summary>
-    /// One canonical Facebook profile URL, or null. Accepts a full URL on facebook.com, fb.com or
-    /// m.me (with or without the scheme), a bare "facebook.com/handle", "@handle", and a bare
-    /// "handle". Anything pointing at another site is refused rather than rewritten.
+    /// One canonical Facebook profile URL, or null. Accepts a profile on facebook.com, fb.com,
+    /// fb.me or m.me, with or without the scheme, on the www, m, web or mbasic host, with a trailing
+    /// slash or a query string, written as "@handle" or as a bare handle, and in either the numeric
+    /// "profile.php?id=" form or a handle in Arabic or Latin letters. Anything pointing at another
+    /// site, and anything that is not a profile - a bare domain, a post, a photo, a reel, a group, a
+    /// share link - is refused rather than rewritten into a wrong profile.
     /// </summary>
     public static string? NormalizeFacebook(string? raw)
     {
@@ -88,11 +125,11 @@ public static partial class ContactLinks
         }
         else
         {
-            // A bare handle. A value that looks like another site's address is not a handle.
+            // A bare handle. A value shaped like an address on another site is not a handle:
+            // "example.com/nour" and "instagram.com/nour" are refused, not read as a profile.
             var handle = value.TrimStart('@').Trim('/');
-            if (!FacebookPath().IsMatch(handle)) return null;
-            if (handle.Contains('.') && handle.Split('/')[0].EndsWith(".com", StringComparison.OrdinalIgnoreCase))
-                return null;
+            if (handle.Length == 0 || handle.Contains('/')) return null;
+            if (OtherSiteEnding().IsMatch(handle)) return null;
             url = FacebookRoot + handle;
         }
 
@@ -100,11 +137,27 @@ public static partial class ContactLinks
         if (uri.Scheme is not ("http" or "https")) return null;
         if (!IsFacebookHost(uri.Host)) return null;
 
-        var path = uri.PathAndQuery.Trim('/');
-        if (path.Length == 0 || path.Length > 200) return null;
-        if (!FacebookPath().IsMatch(path)) return null;
+        var path = uri.GetComponents(UriComponents.Path, UriFormat.Unescaped).Trim('/');
+        if (path.Length is 0 or > 200) return null;
 
-        var canonical = FacebookRoot + path;
+        string canonical;
+        if (path.Equals("profile.php", StringComparison.OrdinalIgnoreCase))
+        {
+            // The numeric form is a profile, but only with its id: "profile.php" alone is a page.
+            var id = ProfileId(uri.Query);
+            if (id is null) return null;
+            canonical = FacebookRoot + "profile.php?id=" + id;
+        }
+        else
+        {
+            // A handle is one segment. "handle/posts/123", "pages/Name/123" and "share/xyz" point
+            // at something that is not the profile, so they are refused rather than trimmed.
+            if (path.Contains('/')) return null;
+            if (!FacebookHandle().IsMatch(path)) return null;
+            if (ReservedFacebookPaths.Contains(path)) return null;
+            canonical = FacebookRoot + EscapeHandle(path);
+        }
+
         return FacebookCanonical().IsMatch(canonical) ? canonical : null;
     }
 
@@ -120,12 +173,60 @@ public static partial class ContactLinks
             : $"{WhatsAppHost}{digits}?text={Uri.EscapeDataString(message)}";
     }
 
-    private static bool IsFacebookHost(string host) =>
-        host.Equals("facebook.com", StringComparison.OrdinalIgnoreCase)
-        || host.Equals("www.facebook.com", StringComparison.OrdinalIgnoreCase)
-        || host.Equals("m.facebook.com", StringComparison.OrdinalIgnoreCase)
-        || host.Equals("web.facebook.com", StringComparison.OrdinalIgnoreCase)
-        || host.Equals("mbasic.facebook.com", StringComparison.OrdinalIgnoreCase)
-        || host.Equals("fb.com", StringComparison.OrdinalIgnoreCase)
-        || host.Equals("m.me", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The numeric id in a "profile.php?id=..." query, or null when there is not one.</summary>
+    private static string? ProfileId(string query)
+    {
+        foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = pair.Split('=', 2);
+            if (parts.Length != 2) continue;
+            if (!parts[0].Equals("id", StringComparison.OrdinalIgnoreCase)) continue;
+
+            var id = parts[1];
+            return id.Length is > 0 and <= 20 && id.All(char.IsAsciiDigit) ? id : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A handle written the way the column keeps it: ASCII letters, digits, dots, dashes and
+    /// underscores stay as they are, and everything else - an Arabic letter, an Arabic-Indic digit -
+    /// becomes an uppercase UTF-8 percent-escape. That is what makes "أحمد" and
+    /// "%D8%A3%D8%AD%D9%85%D8%AF" the same stored profile.
+    /// </summary>
+    private static string EscapeHandle(string handle)
+    {
+        var builder = new StringBuilder(handle.Length);
+
+        foreach (var b in Encoding.UTF8.GetBytes(handle))
+        {
+            var c = (char)b;
+            if (b < 0x80 && (char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
+            {
+                builder.Append(c);
+            }
+            else
+            {
+                builder.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private static bool IsFacebookHost(string host)
+    {
+        var name = host.TrimEnd('.').ToLowerInvariant();
+        if (FacebookRootDomains.Contains(name)) return true;
+
+        foreach (var subdomain in FacebookSubdomains)
+        {
+            if (!name.StartsWith(subdomain, StringComparison.Ordinal)) continue;
+            if (name.Length <= subdomain.Length) continue;
+            if (FacebookRootDomains.Contains(name[subdomain.Length..])) return true;
+        }
+
+        return false;
+    }
 }

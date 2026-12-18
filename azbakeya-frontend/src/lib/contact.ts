@@ -41,13 +41,14 @@ export function whatsAppHref(
     : `https://wa.me/${digits}`;
 }
 
-const FACEBOOK_HOST = /^(www\.|m\.|web\.|mbasic\.)?(facebook\.com|fb\.com|m\.me)\//i;
+const FACEBOOK_HOST = /^(www\.|m\.|web\.|mbasic\.)?(facebook\.com|fb\.com|fb\.me|m\.me)\//i;
 const FACEBOOK_PATH = /^[A-Za-z0-9._%?=&/-]+$/;
 
 /**
- * A full URL on facebook.com/fb.com/m.me, "facebook.com/handle", "@handle" or a bare handle all
- * become one canonical "https://www.facebook.com/...". A link to another site returns null rather
- * than being rewritten into something that looks like Facebook.
+ * A full URL on facebook.com, fb.com, fb.me or m.me, "facebook.com/handle", "@handle" or a bare
+ * handle all become one canonical "https://www.facebook.com/...". A link to another site returns
+ * null rather than being rewritten into something that looks like Facebook. This mirrors
+ * ContactLinks on the backend, so the form accepts the same shapes the API does.
  */
 export function facebookHref(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -71,6 +72,10 @@ export function facebookHref(raw: string | null | undefined): string | null {
       host === "web.facebook.com" ||
       host === "mbasic.facebook.com" ||
       host === "fb.com" ||
+      host === "www.fb.com" ||
+      host === "m.fb.com" ||
+      host === "fb.me" ||
+      host === "www.fb.me" ||
       host === "m.me";
     if (!isFacebook) return null;
     path = `${url.pathname}${url.search}`.replace(/^\/+/, "").replace(/\/+$/, "");

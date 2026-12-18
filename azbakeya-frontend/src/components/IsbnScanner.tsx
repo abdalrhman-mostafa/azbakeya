@@ -47,6 +47,20 @@ export function IsbnScanner({
   onClose: () => void;
   onDetected: (isbn: string) => void;
 }) {
+  // The dialog below holds the camera and its status, and it is mounted only while the scanner is
+  // open: opening it again starts from a fresh "starting" status and no leftover message.
+  if (!open) return null;
+
+  return <IsbnScannerDialog onClose={onClose} onDetected={onDetected} />;
+}
+
+function IsbnScannerDialog({
+  onClose,
+  onDetected,
+}: {
+  onClose: () => void;
+  onDetected: (isbn: string) => void;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<ScannerControls | null>(null);
   const [status, setStatus] = useState<"starting" | "scanning" | "error">("starting");
@@ -54,11 +68,7 @@ export function IsbnScanner({
   const [manual, setManual] = useState("");
 
   useEffect(() => {
-    if (!open) return;
-
     let cancelled = false;
-    setStatus("starting");
-    setMessage(null);
 
     (async () => {
       try {
@@ -110,7 +120,7 @@ export function IsbnScanner({
       controlsRef.current?.stop();
       controlsRef.current = null;
     };
-  }, [open, onDetected]);
+  }, [onDetected]);
 
   function submitManual() {
     const isbn = normaliseIsbn(manual);
@@ -124,7 +134,7 @@ export function IsbnScanner({
 
   return (
     <Modal
-      open={open}
+      open
       onClose={onClose}
       title="Scan the ISBN barcode"
       description="Point the camera at the barcode on the back cover. The number is read on this device."
