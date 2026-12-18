@@ -85,7 +85,9 @@ await flow('browse-filters-and-search', async (page, rec, bag) => {
   bag.anon = true;
   await page.goto(BASE + '/browse', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
-  const chips = () => page.locator('button').evaluateAll(bs => bs.map(b => flat(b.innerText).trim()).filter(t => /^[A-Z][A-Z &]+ \d+$/.test(t)));
+  const chips = () => page.locator('button').evaluateAll(bs => bs
+    .map(b => b.innerText.replace(/\s+/g, ' ').trim())
+    .filter(t => /^[A-Z][A-Z &]+ \d+$/.test(t)));
   const before = await page.locator('a[href^="/books/"]').count();
   const genres = await chips();
   if (!genres.length) fail('no genre chips on /browse');
