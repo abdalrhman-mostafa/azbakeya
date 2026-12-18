@@ -1,3 +1,4 @@
+using System.Net;
 using System.Threading.RateLimiting;
 using Azbakeya.Api.Auth;
 using Azbakeya.Api.Middleware;
@@ -16,6 +17,7 @@ using Azbakeya.Modules.Auth;
 using Azbakeya.Modules.Users;
 using Dapper;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -88,17 +90,66 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Proxy headers. In every documented setup the browser reaches the API through something else: the
+// Next server, a load balancer, Cloudflare. The socket address is then the proxy's, and the real
+// client address exists only in X-Forwarded-For. Trusting that header unconditionally would let any
+// client choose its own address and walk past the rate limiter, so only the proxies and networks
+// named in configuration may set it. With nothing configured the framework default stands (loopback
+// only), which is the local setup and trusts nothing a remote client can forge.
+var knownProxyAddresses = config.GetSection("Proxy:KnownProxies").Get<string[]>() ?? Array.Empty<string>();
+var knownProxyNetworks = config.GetSection("Proxy:KnownNetworks").Get<string[]>() ?? Array.Empty<string>();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+    // One hop: the right-most entry is the one the trusted proxy wrote. Everything to its left was
+    // supplied by the client and is ignored.
+    options.ForwardLimit = config.GetValue("Proxy:ForwardLimit", 1);
+
+    foreach (var value in knownProxyAddresses)
+    {
+        if (!IPAddress.TryParse(value.Trim(), out var address))
+            throw new InvalidOperationException(
+                $"Proxy:KnownProxies contains '{value}', which is not an IP address. " +
+                "Use one address per entry, for example Proxy__KnownProxies__0=127.0.0.1.");
+        options.KnownProxies.Add(address);
+    }
+
+    foreach (var value in knownProxyNetworks)
+    {
+        if (!ProxyNetworks.TryParse(value, out var network))
+            throw new InvalidOperationException(
+                $"Proxy:KnownNetworks contains '{value}', which is not a network in CIDR form. " +
+                "Use a prefix, for example Proxy__KnownNetworks__0=172.16.0.0/12.");
+        options.KnownIPNetworks.Add(network);
+    }
+});
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
-        partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        factory: _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = config.GetValue("RateLimiting:AuthPermitLimit", 10),
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0
-        }));
+
+    // One bucket per route and per client address. The address on its own was not enough: every
+    // request that came through the Next server had the proxy's address, so the whole site shared
+    // one budget and the eleventh login attempt in a minute, from anyone, locked out everyone.
+    options.AddPolicy("auth", context => Window(context, "auth",
+        config.GetValue("RateLimiting:AuthPermitLimit", 10)));
+
+    // The public reads a harvester walks: the seller card and the listing list. Deliberately
+    // generous, because server-rendered pages call the API from the proxy's address, so this
+    // budget is shared by every visitor the proxy serves.
+    options.AddPolicy("public", context => Window(context, "public",
+        config.GetValue("RateLimiting:PublicPermitLimit", 300)));
+
+    static RateLimitPartition<string> Window(HttpContext context, string policy, int permitLimit) =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: RateLimitKeys.For(policy, context),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
 });
 
 builder.Services.AddProblemDetails();
@@ -121,6 +172,7 @@ if (args.Contains("--migrate") || autoMigrate)
     if (!result.Successful) throw new InvalidOperationException("Database migrations failed: " + result.Error);
 }
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseSecurityHeaders(isDevelopment);
 app.UseCors();

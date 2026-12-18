@@ -56,9 +56,15 @@ Azbakeya is secure, compliant or audited. Every section separates four things:
 - CSRF: double-submit. `GET /api/auth/csrf` sets a readable `azb_csrf` cookie; every unsafe `/api`
   request must send the same value in `X-CSRF-Token`, compared in constant time. Login, register,
   csrf and the Google routes are exempt. Tested.
-- Rate limiting: 10 requests per minute per IP on the auth routes (register, login). Configurable
-  through `RateLimiting:AuthPermitLimit`. The integration suite trips it, which is how we know it
-  works.
+- Rate limiting: a fixed one-minute window, counted per route and per client address. The auth
+  routes (register, login, forgot, reset, verification resend) get `RateLimiting:AuthPermitLimit`
+  (default 10); the public seller card and listing list get `RateLimiting:PublicPermitLimit`
+  (default 300). Separate buckets per route mean a burst of registrations cannot lock people out of
+  logging in. Tested in `RateLimitingApiTests`.
+- The client address is read from `X-Forwarded-For` only when the peer is a proxy named in
+  `Proxy:KnownProxies` or `Proxy:KnownNetworks`; nothing but loopback is trusted by default, so a
+  client cannot choose its own address or its own bucket. A mistyped entry stops the API at startup.
+  Documented in `RUN.md`.
 - Response headers on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`,
   `Permissions-Policy` denying camera, microphone and geolocation, a deny-all `Content-Security-Policy`

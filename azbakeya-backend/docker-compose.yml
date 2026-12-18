@@ -33,6 +33,10 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-azbakeya};Username=${POSTGRES_USER:-azbakeya};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env};Maximum Pool Size=20;Timeout=15;Command Timeout=30
       Database__AutoMigrate: "true"
+      # The API trusts X-Forwarded-For only from these networks. Everything that reaches the API from
+      # another container (the frontend running in compose, a reverse proxy) arrives from the compose
+      # network, so that network is named here. Narrow it if you run a fixed subnet.
+      Proxy__KnownNetworks__0: ${PROXY_KNOWN_NETWORKS:-172.16.0.0/12}
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:3000}
       Google__ClientId: ${GOOGLE_CLIENT_ID:-}
       Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}

@@ -60,7 +60,11 @@ The API reads standard ASP.NET Core configuration. Environment variables use `__
 | `Database__AutoMigrate` | `false` | `true` makes the API apply migrations on boot |
 | `Database__MigrationsPath` | `database/migrations` | Where the `.sql` files are |
 | `Auth__SessionDays` | `30` | Session lifetime |
-| `RateLimiting__AuthPermitLimit` | `10` | Register/login requests per minute per IP |
+| `RateLimiting__AuthPermitLimit` | `10` | Register, login, forgot and reset requests per minute, per route and per client address |
+| `RateLimiting__PublicPermitLimit` | `300` | Seller-card and listing-list requests per minute, per route and per client address. Server-rendered pages share the proxy's address, so this budget is shared by everyone the proxy serves |
+| `Proxy__KnownProxies__0` | `127.0.0.1` | One address per entry (`__0`, `__1`, ...) allowed to set `X-Forwarded-For`. Nothing but loopback is trusted by default |
+| `Proxy__KnownNetworks__0` | `172.16.0.0/12` | One CIDR per entry, for a proxy or load balancer that connects from a whole subnet |
+| `Proxy__ForwardLimit` | `1` | How many proxy hops to walk. `1` means the right-most `X-Forwarded-For` entry, which is the one the nearest trusted proxy wrote |
 | `Cors__AllowedOrigins__0` | empty | One variable per origin, `__0`, `__1`, ... An empty list means no cross-origin access at all |
 | `ASPNETCORE_URLS` | `http://localhost:5000` | Where Kestrel listens. Use `http://127.0.0.1:5080` to match the examples below |
 | `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` relaxes the secure-cookie flag and enables OpenAPI |
@@ -224,6 +228,40 @@ through on every request. Server-rendered pages call `API_ORIGIN` directly.
 
 If you point the browser at the API's own origin instead, the cookie becomes cross-site and the
 browser will not send it. Keep the rewrite.
+
+### Behind a proxy: the address the API sees, and the rate limiter
+
+The API rate limits per route and per client address, so it has to know the real client address. When
+something sits in front of it (the Next server in the documented setup, a load balancer, Cloudflare),
+the socket address is the proxy's and the real address is in `X-Forwarded-For`. The API reads that
+header **only from a proxy you name**, because a header any client can write is a header any client
+can lie in: a client that can choose its own address can also choose a fresh rate-limit bucket every
+request.
+
+| Where the API sits | What to set |
+| --- | --- |
+| Local, browser -> Next on `localhost:3000` -> API on `127.0.0.1:5080` | Nothing. Loopback is trusted by default |
+| Docker Compose, frontend or proxy in another container | `PROXY_KNOWN_NETWORKS=172.16.0.0/12` (the compose default), or the exact subnet if you fixed one |
+| Nginx, Caddy, Traefik or a cloud load balancer on the same host | `Proxy__KnownProxies__0=<the proxy's address>`, for example `127.0.0.1` when the proxy is on the same host |
+| Cloudflare in front of the origin | `Proxy__KnownNetworks__0=<each Cloudflare range>`, and firewall the origin so only Cloudflare can reach it. Trusting `0.0.0.0/0` is the same as trusting nobody |
+
+With `ForwardLimit=1` the API takes the right-most `X-Forwarded-For` entry, the one the nearest
+trusted proxy wrote, and ignores anything the client put to its left. A mistyped address or network
+stops the API at startup with the setting named, rather than silently trusting nobody.
+
+The same address is what the session and email-token rows record, so with the proxy configured the
+audit trail shows the visitor rather than the proxy.
+
+The limiter has two policies, both one fixed window per minute per route per address:
+
+- `auth` (`RateLimiting__AuthPermitLimit`, default 10): register, login, forgot-password,
+  reset-password and the verification resend. Each route has its own budget, so a burst of
+  registrations cannot lock people out of logging in.
+- `public` (`RateLimiting__PublicPermitLimit`, default 300): the seller card and the listing list,
+  the two reads a scraper walks to collect contact details.
+
+If you see `429` by hand while developing, raise the limit for local work rather than removing it:
+`RateLimiting__AuthPermitLimit=100`.
 
 Confirm the whole chain:
 
