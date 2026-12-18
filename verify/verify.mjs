@@ -56,6 +56,11 @@ async function flow(name, fn) {
   await context.close();
 }
 
+async function genreId(page, name) {
+  const genres = await (await page.request.get(BASE + '/api/genres')).json();
+  return (genres.items || []).find(g => g.nameEn.toLowerCase() === name.toLowerCase())?.id ?? 0;
+}
+
 async function signIn(page, email = 'nour.hassan@azbakeya.test') {
   await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
   await page.fill('input[name=email]', email);
@@ -101,9 +106,12 @@ await flow('browse-filters-and-search', async (page, rec, bag) => {
   await page.goto(BASE + '/browse?genre=' + encodeURIComponent(titleCase(genre)), { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
   const after = await page.locator('a[href^="/books/"]').count();
-  rec.notes.push(`${genre} chip says ${expected}, the filtered page shows ${after} (unfiltered ${before})`);
+  // A page holds eight cards, so the count that proves the filter is the catalogue's total for the
+  // genre, which is what the chip itself counted.
+  const filtered = await (await page.request.get(BASE + '/api/listings?genreId=' + (await genreId(page, genre)) + '&pageSize=1')).json();
+  rec.notes.push(`${genre} chip says ${expected}, the API counts ${filtered.total} (unfiltered page showed ${before})`);
   if (after === 0) rec.issues.push('filtering by a genre that has listings showed none');
-  if (after === before) rec.issues.push('choosing a genre did not change the result count');
+  if (filtered.total !== expected) rec.issues.push(`the ${genre} chip says ${expected} but the catalogue holds ${filtered.total}`);
   const search = page.locator('input[type=search]').first();
   await search.fill('1984');
   await search.press('Enter');
