@@ -42,7 +42,8 @@ services:
       Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
       Google__RedirectUri: ${GOOGLE_REDIRECT_URI:-}
       Google__FrontendOrigin: ${FRONTEND_ORIGIN:-http://localhost:3000}
-      # console keeps the links in the container log; smtp sends them for real.
+      # console logs the envelope only outside Development; smtp sends for real. Set this to smtp
+      # before launch, or no verification or reset mail reaches anyone.
       Email__Provider: ${EMAIL_PROVIDER:-console}
       Email__FromAddress: ${EMAIL_FROM_ADDRESS:-no-reply@azbakeya.local}
       Email__AppBaseUrl: ${FRONTEND_ORIGIN:-http://localhost:3000}

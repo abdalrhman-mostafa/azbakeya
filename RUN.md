@@ -101,9 +101,12 @@ nothing else changes. The exact console steps (consent screen, client, redirect 
 
 ### Email, for the verification and reset links
 
-`Email__Provider` is `console` by default: the whole message, link included, is written to the API's
-log, which is how the flows work on a fresh checkout with no account anywhere. Set it to `smtp` to
-send for real.
+`Email__Provider` is `console` by default, and it sends nothing. In Development it writes the whole
+message, link included, to the API's log, which is how the flows work on a fresh checkout with no
+account anywhere. **Outside Development it writes the envelope only.** The body carries single-use
+verification and reset links, so it is never logged there, and the API says so at startup with the
+settings it wants. For a real deployment set `Email__Provider=smtp` and fill in the SMTP rows below;
+until then nobody can confirm an address or reset a password.
 
 | Variable | Default | What it does |
 | --- | --- | --- |

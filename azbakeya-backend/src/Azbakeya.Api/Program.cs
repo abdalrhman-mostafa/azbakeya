@@ -36,8 +36,10 @@ builder.Services.Configure<EmailOptions>(config.GetSection("Email"));
 builder.Services.Configure<GoogleOptions>(config.GetSection("Google"));
 
 // One switch decides where email goes. With no configuration at all it stays on the console
-// sender, which writes the whole message to the log: the verification and reset flows work on a
-// fresh checkout with no account anywhere, and nothing leaves the machine.
+// sender: the verification and reset flows work on a fresh checkout with no account anywhere, and
+// nothing leaves the machine. In Development that sender writes the whole message, link included;
+// anywhere else it writes the envelope only, because a log is not a private place for a
+// single-use reset link.
 var emailProvider = (config["Email:Provider"] ?? "console").Trim();
 if (emailProvider.Equals("smtp", StringComparison.OrdinalIgnoreCase))
 {
@@ -45,7 +47,9 @@ if (emailProvider.Equals("smtp", StringComparison.OrdinalIgnoreCase))
 }
 else
 {
-    builder.Services.AddSingleton<IEmailSender, ConsoleEmailSender>();
+    builder.Services.AddSingleton<IEmailSender>(services => new ConsoleEmailSender(
+        services.GetRequiredService<ILogger<ConsoleEmailSender>>(),
+        includeBody: isDevelopment));
 }
 
 builder.Services.AddScoped<IEmailTokenRepository, EmailTokenRepository>();
@@ -208,6 +212,16 @@ app.MapAdsEndpoints();
 app.Logger.LogInformation("Email provider: {Provider}. Google sign-in configured: {Google}.",
     emailProvider,
     app.Services.GetRequiredService<IOptions<GoogleOptions>>().Value.IsConfigured);
+
+if (!emailProvider.Equals("smtp", StringComparison.OrdinalIgnoreCase) && !isDevelopment)
+{
+    app.Logger.LogWarning(
+        "Email:Provider is '{Provider}'. No email will be delivered, and message bodies are not written to the " +
+        "log outside Development, so verification and password-reset links will never reach anyone. " +
+        "Before launch set Email__Provider=smtp with Email__Smtp__Host, Email__Smtp__Port, " +
+        "Email__Smtp__Username, Email__Smtp__Password and Email__FromAddress.",
+        emailProvider);
+}
 
 app.Run();
 return 0;
