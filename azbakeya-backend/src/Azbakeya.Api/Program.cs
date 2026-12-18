@@ -67,6 +67,12 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ICatalogRepository, CatalogRepository>();
 builder.Services.AddScoped<IListingRepository, ListingRepository>();
 builder.Services.AddScoped<BulkImportService>();
+
+// Reading a shelf of books out of a photograph. One vision provider, off unless Vision:ApiKey is
+// set: with no key the endpoint answers 503 and everything else in the app is unaffected.
+builder.Services.Configure<BookVisionOptions>(config.GetSection("Vision"));
+builder.Services.AddHttpClient<IBookVisionProvider, OpenAiBookVisionProvider>();
+builder.Services.AddScoped<ShelfScanService>();
 builder.Services.AddScoped<IFavoriteRepository, FavoriteRepository>();
 builder.Services.AddScoped<IChatRepository, ChatRepository>();
 builder.Services.AddSingleton<IObjectStorage, R2ObjectStorage>();
@@ -146,6 +152,18 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("public", context => Window(context, "public",
         config.GetValue("RateLimiting:PublicPermitLimit", 300)));
 
+    // Photo reading costs a paid vision call per image, so the budget is small and per person
+    // rather than per address: one seller on a phone and the same seller on a laptop share it,
+    // and a script with a session cannot spend the account's credit in a loop.
+    options.AddPolicy("shelf-scan", context => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: RateLimitKeys.ForUser("shelf-scan", context),
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = config.GetValue("RateLimiting:ShelfScanPermitLimit", 6),
+            Window = TimeSpan.FromMinutes(config.GetValue("RateLimiting:ShelfScanWindowMinutes", 10)),
+            QueueLimit = 0
+        }));
+
     static RateLimitPartition<string> Window(HttpContext context, string policy, int permitLimit) =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: RateLimitKeys.For(policy, context),
@@ -211,6 +229,7 @@ app.MapGoogleAuthEndpoints(authOptions);
 app.MapUsersEndpoints();
 app.MapCatalogEndpoints();
 app.MapBulkImportEndpoints();
+app.MapShelfScanEndpoints();
 app.MapEngagementEndpoints();
 app.MapExchangeEndpoints();
 app.MapBookstoreEndpoints();
@@ -221,6 +240,9 @@ app.MapAdsEndpoints();
 app.Logger.LogInformation("Email provider: {Provider}. Google sign-in configured: {Google}.",
     emailProvider,
     app.Services.GetRequiredService<IOptions<GoogleOptions>>().Value.IsConfigured);
+
+app.Logger.LogInformation("Shelf photo reading configured: {Vision}.",
+    app.Services.GetRequiredService<IOptions<BookVisionOptions>>().Value.IsConfigured);
 
 if (!emailProvider.Equals("smtp", StringComparison.OrdinalIgnoreCase) && !isDevelopment)
 {

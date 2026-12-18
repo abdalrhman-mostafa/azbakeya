@@ -16,6 +16,17 @@ public static class RateLimitKeys
     public static string For(string policy, HttpContext context) =>
         string.Concat(policy, ":", Route(context), ":", Client(context));
 
+    /// <summary>
+    /// The same key, but counting per signed-in person instead of per address, for a budget that
+    /// buys something expensive. A signed-out caller falls back to the address.
+    /// </summary>
+    public static string ForUser(string policy, HttpContext context)
+    {
+        var user = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        return string.Concat(policy, ":", Route(context), ":",
+            string.IsNullOrEmpty(user) ? Client(context) : "user:" + user);
+    }
+
     private static string Route(HttpContext context)
     {
         var pattern = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;

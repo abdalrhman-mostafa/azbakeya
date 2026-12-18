@@ -122,7 +122,10 @@ public sealed class BulkImportService
                 Fail("isbn", "That ISBN is not valid: 13 digits with a correct check digit, or a valid ISBN-10.");
 
             var genre = ResolveGenre(row.Genre, genres);
-            if (genre is null) Fail("genre", $"\"{row.Genre}\" is not one of the genres. Use one of the names in the template.");
+            if (genre is null)
+                Fail("genre", string.IsNullOrWhiteSpace(row.Genre)
+                    ? "Choose a genre from the list."
+                    : $"\"{row.Genre}\" is not one of the genres. Use one of the names in the template.");
 
             var governorate = ResolveGovernorate(row.Governorate, governorates);
             if (governorate is null) Fail("governorate", "That governorate is not in the list.");
@@ -394,8 +397,12 @@ public sealed class BulkImportService
         return value is < 1 or > 9999 ? null : value;
     }
 
-    /// <summary>Accepts an ISBN-13, or an ISBN-10 which is converted to its ISBN-13 form.</summary>
-    private static string? ParseIsbn(string? raw)
+    /// <summary>
+    /// Accepts an ISBN-13, or an ISBN-10 which is converted to its ISBN-13 form. Public because the
+    /// photo scan checks an ISBN the model read with exactly this rule, so a number that would be
+    /// refused by the sheet import is cleared there too instead of failing later.
+    /// </summary>
+    public static string? ParseIsbn(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
 

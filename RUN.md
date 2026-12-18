@@ -418,6 +418,34 @@ Two things to know:
 - Google Books has a per-IP daily quota with no key. When it is exhausted the route falls through to
   Open Library automatically; the note in the form says which one answered.
 
+## Adding books from a photograph
+
+On the sell side, `/sell/photo` ("Add from a photo", linked from `/sell/bulk`) turns photographs of a
+shelf into listings. Nothing is created from a photo: the API returns candidate rows, the seller
+edits them, and the batch is imported through the same bulk endpoints as a sheet, so the same
+validation, the same listing caps and the same one-transaction commit apply.
+
+The photos are read by a vision model, so the API needs a key. Set it in the environment:
+
+```
+VISION_API_KEY=sk-...            # required; with no key the endpoint answers 503
+VISION_MODEL=gpt-4o              # any vision-capable model on the endpoint below
+VISION_ENDPOINT=https://api.openai.com/v1/chat/completions
+```
+
+Any OpenAI-compatible chat-completions endpoint works (OpenAI, Azure OpenAI, OpenRouter and similar):
+only `VISION_ENDPOINT` and `VISION_MODEL` change. The values live in the `Vision` configuration
+section, so they can also be set as `Vision__ApiKey`, `Vision__Model` and `Vision__Endpoint`.
+
+Limits and cost: one request carries up to 5 photos of 8 MB each and returns at most 40 rows, and
+one person is limited to 6 scans per 10 minutes (`RateLimiting:ShelfScanPermitLimit` and
+`RateLimiting:ShelfScanWindowMinutes`). Every scan is one paid vision call. The photos are held in
+memory for the request only; nothing is written to storage or to a log.
+
+Accuracy: one shelf, photographed straight on, reads far better than a wall of shelves. Small,
+angled or decorated Arabic spines are often missed. The review table reports how many books were
+detected and how many matched a catalogue record, and marks the rows the model was unsure about.
+
 ## Alternative: Docker Compose
 
 **This path was never executed.** There is no Docker daemon on the machine that built this, so the

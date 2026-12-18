@@ -29,6 +29,13 @@ export default async function BulkImportPage() {
           fail before anything is created.
         </p>
         <p className="t-meta mt-2 text-muted">
+          Have a shelf instead of a sheet?{" "}
+          <Link href="/sell/photo" className="underline hover:text-brown">
+            Add from a photo
+          </Link>
+          .
+        </p>
+        <p className="t-meta mt-2 text-muted">
           Listing one book at a time?{" "}
           <Link href="/sell" className="underline hover:text-brown">
             Use the form
