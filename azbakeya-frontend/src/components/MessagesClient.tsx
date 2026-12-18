@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeftIcon, MessageIcon } from "@/components/icons";
 import { apiMutate } from "@/lib/api";
 import type { BookListing } from "@/data/types";
@@ -9,13 +9,42 @@ import type { Conversation, Message } from "@/data/types";
 import { formatTime, initials, relativeDays } from "@/lib/format";
 import { cx, field } from "@/lib/ui";
 
-export function MessagesClient({ seed, books = [] }: { seed: Conversation[]; books?: BookListing[] }) {
-  const [threads, setThreads] = useState(seed);
-  const [activeId, setActiveId] = useState(seed[0]?.id ?? "");
+export function MessagesClient({
+  seed,
+  books = [],
+  openConversationId,
+}: {
+  seed: Conversation[];
+  books?: BookListing[];
+  /** The `?c=` thread from a contact link: the conversation to show first. */
+  openConversationId?: string;
+}) {
+  const [threads, setThreads] = useState(() =>
+    // A thread opened from a contact link is being read right now, so it starts with no unread.
+    seed.map((thread) =>
+      thread.id === openConversationId ? { ...thread, unread: 0 } : thread,
+    ),
+  );
+  const [activeId, setActiveId] = useState(
+    seed.find((thread) => thread.id === openConversationId)?.id ?? seed[0]?.id ?? "",
+  );
+  const markedOpen = useRef(false);
+
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const active = threads.find((thread) => thread.id === activeId);
+
+  // Landing on a thread from a link counts as reading it on the server too, the same as tapping
+  // it in the list.
+  useEffect(() => {
+    if (markedOpen.current || !openConversationId) return;
+    if (!seed.some((thread) => thread.id === openConversationId)) return;
+    markedOpen.current = true;
+    void apiMutate(`/api/chat/conversations/${openConversationId}/read`, "POST").catch(
+      () => undefined,
+    );
+  }, [openConversationId, seed]);
 
   function open(id: string) {
     setActiveId(id);

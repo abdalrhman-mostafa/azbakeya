@@ -3,6 +3,7 @@ import { MessagesClient } from "@/components/MessagesClient";
 import { cookies } from "next/headers";
 import { liveConversationsFor } from "@/lib/live-chat";
 import { liveMe, liveListingsByIds } from "@/lib/live";
+import { readParam } from "@/lib/browse";
 import { pageTitle } from "@/lib/ui";
 
 export const metadata: Metadata = {
@@ -10,7 +11,8 @@ export const metadata: Metadata = {
   description: "Talk to buyers and sellers about a listing.",
 };
 
-export default async function MessagesPage() {
+export default async function MessagesPage({ searchParams }: PageProps<"/messages">) {
+  const sp = await searchParams;
   const me = await liveMe();
   const threads = me ? await liveConversationsFor((await cookies()).toString(), me.id) : [];
   const books = await liveListingsByIds(threads.map((thread) => thread.listingId));
@@ -23,7 +25,11 @@ export default async function MessagesPage() {
         easier.
       </p>
       <div className="mt-6">
-        <MessagesClient seed={threads} books={books} />
+        <MessagesClient
+          seed={threads}
+          books={books}
+          openConversationId={readParam(sp.c)}
+        />
       </div>
     </div>
   );

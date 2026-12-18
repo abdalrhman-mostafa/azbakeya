@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { Modal } from "@/components/Modal";
 import { FacebookMark, WhatsAppMark } from "@/components/brand-icons";
-import { ArrowRightIcon, CheckIcon, FlagIcon, SwapIcon } from "@/components/icons";
+import { ArrowRightIcon, CheckIcon, FlagIcon, MessageIcon, SwapIcon } from "@/components/icons";
 import { useSession } from "@/components/session";
 import type { BookListing, Seller } from "@/data/types";
 import type { ApiListing } from "@/lib/live";
@@ -66,6 +66,7 @@ export function ListingActions({
         onClose={() => setContactOpen(false)}
         book={book}
         seller={seller}
+        ownListing={ownListing}
       />
       <ExchangeDialog
         open={exchangeOpen}
@@ -77,34 +78,63 @@ export function ListingActions({
   );
 }
 
+/**
+ * The ways a buyer reaches a seller: the site's own thread, plus whatever external channels the
+ * seller has set. The thread is offered on every listing that is not your own, because a WhatsApp
+ * number or a Facebook page is a convenience and never the price of reaching the seller.
+ *
+ * The API enforces the rules (the listing exists, it is not yours); this dialog only decides what
+ * to show. A buyer who is not signed in gets the sign-in link and comes back to this listing.
+ */
 function ContactDialog({
   open,
   onClose,
   book,
   seller,
+  ownListing,
 }: {
   open: boolean;
   onClose: () => void;
   book: BookListing;
   seller: Seller;
+  ownListing: boolean;
 }) {
+  const { user, hydrated } = useSession();
   const [starting, setStarting] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
 
   const message = contactMessage(seller.name, book.title, book.priceAsEntered || null);
   const waHref = whatsAppHref(seller.whatsapp, message);
   const fbHref = facebookHref(seller.facebook);
-  const hasContact = Boolean(waHref || fbHref);
+  const hasExternal = Boolean(waHref || fbHref);
 
-  // The honest path when a seller has set neither channel: the listing is real, the contact is
-  // simply not there, and the buyer is told so with a way forward instead of an empty dialog.
   async function messageOnAzbakeya() {
     setStarting(true);
+    setChatError(null);
     try {
-      const started = await apiMutate<{ id: string }>("/api/chat/conversations", "POST", {
-        listingId: book.id,
-      });
-      window.location.href = started?.id ? `/messages?c=${started.id}` : "/messages";
+      const started = await apiMutate<{ conversationId: string }>(
+        "/api/chat/conversations",
+        "POST",
+        { listingId: book.id },
+      );
+      const conversationId = started?.conversationId;
+      if (!conversationId) throw new Error("The API did not return a conversation.");
+
+      // The thread is opened on this listing, so the seller already sees which book it is about.
+      // The opening line says what the WhatsApp button pre-fills, and it is written only into an
+      // empty thread: opening the dialog twice must not post the same sentence twice.
+      const existing = await apiGet<{ items: unknown[] }>(
+        `/api/chat/conversations/${conversationId}/messages?limit=1`,
+      );
+      if (existing && existing.items.length === 0) {
+        await apiMutate(
+          `/api/chat/conversations/${conversationId}/messages`,
+          "POST",
+          { body: message },
+        ).catch(() => undefined);
+      }
+
+      window.location.href = `/messages?c=${conversationId}`;
     } catch (cause) {
       setChatError(
         cause instanceof ApiError && cause.status === 401
@@ -122,80 +152,118 @@ function ContactDialog({
       title={`Contact ${seller.name}`}
       description="Azbakeya takes no payment and no commission. You agree the price and the handover directly with the seller."
     >
-      {hasContact ? (
-        <ul className="space-y-2.5">
-          {waHref && (
-            <li>
-              <a
-                href={waHref}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="flex items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
+      {!hasExternal && !ownListing && (
+        <p className="t-body-sm mb-3 text-brown-2">
+          {seller.name} has not added a WhatsApp number or a Facebook page yet, so the message goes
+          through Azbakeya itself.
+        </p>
+      )}
+
+      <ul className="space-y-2.5">
+        {!ownListing && (
+          <li>
+            {!hydrated ? (
+              <p className="t-body-sm px-4 py-4 text-taupe">Checking who is signed in…</p>
+            ) : user ? (
+              <button
+                type="button"
+                onClick={() => void messageOnAzbakeya()}
+                disabled={starting}
+                className="flex w-full items-center gap-3 bg-cream px-4 py-4 text-left transition-colors duration-[140ms] ease-out hover:bg-oatmeal disabled:opacity-60"
               >
-                <span className="flex size-10 items-center justify-center bg-accent text-cream-2">
-                  <WhatsAppMark size={19} />
+                <span className="flex size-10 items-center justify-center bg-brown text-cream-2">
+                  <MessageIcon size={19} />
                 </span>
                 <span className="min-w-0">
                   <span className="block text-[14px] font-semibold text-brown">
-                    Message on WhatsApp
+                    {starting ? "Opening a thread…" : "Message on Azbakeya"}
                   </span>
-                  <span className="block truncate text-[12.5px] text-muted tabular-nums">
-                    {seller.whatsapp}
-                  </span>
+                  <span className="block truncate text-[12.5px] text-muted">{book.title}</span>
                 </span>
                 <ArrowRightIcon size={17} className="ml-auto text-muted" />
-              </a>
-            </li>
-          )}
-
-          {fbHref && (
-            <li>
-              <a
-                href={fbHref}
-                target="_blank"
-                rel="noreferrer noopener"
+              </button>
+            ) : (
+              <Link
+                href={`/login?next=/books/${book.id}`}
                 className="flex items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
               >
-                <span className="flex size-10 items-center justify-center border border-brown text-brown">
-                  <FacebookMark size={19} />
+                <span className="flex size-10 items-center justify-center bg-brown text-cream-2">
+                  <MessageIcon size={19} />
                 </span>
                 <span className="min-w-0">
                   <span className="block text-[14px] font-semibold text-brown">
-                    Message on Facebook
+                    Sign in to message on Azbakeya
                   </span>
                   <span className="block truncate text-[12.5px] text-muted">
-                    {seller.facebook?.replace(/^https:\/\/(www\.)?facebook\.com\//, "facebook.com/")}
+                    You come back to this listing
                   </span>
                 </span>
                 <ArrowRightIcon size={17} className="ml-auto text-muted" />
-              </a>
-            </li>
-          )}
-        </ul>
-      ) : (
-        <div className="border-t border-rule pt-4">
-          <p className="t-body-sm text-brown-2">
-            {seller.name} has not added a WhatsApp number or a Facebook page yet, so there is no
-            link to open. The listing itself is still live.
-          </p>
-          <button
-            type="button"
-            onClick={() => void messageOnAzbakeya()}
-            disabled={starting}
-            className={cx(pillBase, pillSize.md, pill.outline, "mt-3 w-full")}
-          >
-            {starting ? "Opening a thread…" : "Message on Azbakeya instead"}
-          </button>
-          {chatError && (
-            <p role="alert" className="mt-2 text-[12.5px] text-accent">
-              {chatError}
-            </p>
-          )}
-          <p className="t-meta mt-3 text-muted">
-            Sellers set their contact details on their profile. If this is your listing, add them
-            on My profile so buyers can reach you.
-          </p>
-        </div>
+              </Link>
+            )}
+          </li>
+        )}
+
+        {waHref && (
+          <li>
+            <a
+              href={waHref}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="flex items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
+            >
+              <span className="flex size-10 items-center justify-center bg-accent text-cream-2">
+                <WhatsAppMark size={19} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[14px] font-semibold text-brown">
+                  Message on WhatsApp
+                </span>
+                <span className="block truncate text-[12.5px] text-muted tabular-nums">
+                  {seller.whatsapp}
+                </span>
+              </span>
+              <ArrowRightIcon size={17} className="ml-auto text-muted" />
+            </a>
+          </li>
+        )}
+
+        {fbHref && (
+          <li>
+            <a
+              href={fbHref}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="flex items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
+            >
+              <span className="flex size-10 items-center justify-center border border-brown text-brown">
+                <FacebookMark size={19} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[14px] font-semibold text-brown">
+                  Message on Facebook
+                </span>
+                <span className="block truncate text-[12.5px] text-muted">
+                  {seller.facebook?.replace(/^https:\/\/(www\.)?facebook\.com\//, "facebook.com/")}
+                </span>
+              </span>
+              <ArrowRightIcon size={17} className="ml-auto text-muted" />
+            </a>
+          </li>
+        )}
+      </ul>
+
+      {chatError && (
+        <p role="alert" className="mt-2 text-[12.5px] text-accent">
+          {chatError}
+        </p>
+      )}
+
+      {ownListing && (
+        <p className="t-body-sm border-t border-rule pt-4 text-brown-2">
+          This is your listing, so there is nobody here to message. Buyers reach you through the
+          channels on your profile, and their messages land in your inbox.
+        </p>
       )}
 
       <p className="mt-4 bg-oatmeal px-4 py-3 text-[12.5px] leading-relaxed text-muted">
