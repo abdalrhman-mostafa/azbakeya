@@ -219,8 +219,11 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Photos_Report_Storage_Unavailable_When_R2_Is_Not_Configured()
+    public async Task Photos_Get_A_Working_Upload_Target_When_R2_Is_Not_Configured()
     {
+        // The test host runs in Development, where an unconfigured server keeps uploads on local
+        // disk and serves them itself, so a checkout with no bucket can still list a book with
+        // photos. Outside Development the same request answers 503 (see R2ObjectStorageTests).
         var (client, _) = await SignedInAsync(_factory);
         var id = await CreateListingAsync(client);
         var token = await CsrfAsync(client);
@@ -231,7 +234,11 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
         };
         request.Headers.Add("X-CSRF-Token", token);
         var response = await client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.StartsWith("/api/dev/uploads/", body.GetProperty("uploadUrl").GetString());
+        Assert.StartsWith("/api/dev/uploads/", body.GetProperty("publicUrl").GetString());
     }
 
     [Fact]
