@@ -23,13 +23,20 @@ Azbakeya is secure, compliant or audited. Every section separates four things:
   an address exists.
 - Wrong credentials return the same 401 whether the email is unknown or the password is wrong.
 
+- Email verification: registration sends a single-use link that lives `Email:VerifyTokenHours`
+  (default 24), and `POST /api/auth/email/verify/confirm` spends it. A signed-in account can ask for
+  another from `/profile`. Tested.
+- Password reset: `POST /api/auth/password/forgot` answers the same 202 whether or not the address
+  exists; `POST /api/auth/password/reset` spends a single-use token that lives
+  `Email:ResetTokenMinutes` (default 60) and revokes every session on the account. Tested.
+- Google sign-in: the authorization-code flow with PKCE. The callback requires both the `state` row
+  written by `/start` and a short-lived HttpOnly cookie holding the same state, so a callback link
+  minted for someone else's sign-in cannot sign this browser into that account (login CSRF). An
+  address is linked to an existing account only when Google reports it verified. Tested in
+  `GoogleSignInApiTests`.
+
 **Not implemented**
-- Email verification and phone OTP are not wired up. `auth.otp_codes` and `email_verified_at` exist
-  in the schema, and registration records `email_verified = false`, but no message is ever sent and
-  no endpoint consumes a code.
-- Google sign-in is not implemented. The config keys and the CSRF exemption for its routes exist;
-  the OAuth flow does not.
-- No password reset flow.
+- Phone OTP. `auth.otp_codes` exists in the schema and nothing writes to it.
 - No MFA.
 
 **Operational**
@@ -65,7 +72,13 @@ Azbakeya is secure, compliant or audited. Every section separates four things:
   `Proxy:KnownProxies` or `Proxy:KnownNetworks`; nothing but loopback is trusted by default, so a
   client cannot choose its own address or its own bucket. A mistyped entry stops the API at startup.
   Documented in `RUN.md`.
-- Response headers on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+- The Next app sends its own headers on every HTML route (`next.config.ts`): `X-Frame-Options: DENY`,
+  a CSP whose `frame-ancestors 'none'` keeps the site out of anyone's iframe, `nosniff`, a
+  Referrer-Policy, a Permissions-Policy that keeps the camera for the ISBN scanner and refuses the
+  microphone and geolocation, and HSTS in a production build. The CSP keeps script, style, font,
+  connect and frame sources on the site's own origin; `script-src` allows inline scripts because
+  Next inlines its own bootstrap.
+- Response headers on every API response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`,
   `Permissions-Policy` denying camera, microphone and geolocation, a deny-all `Content-Security-Policy`
   for the API surface, and HSTS outside Development.
@@ -115,6 +128,10 @@ Azbakeya is secure, compliant or audited. Every section separates four things:
 **Implemented**
 - Structured request logging from ASP.NET Core, and explicit log lines for migration results and
   worker job outcomes.
+- The console email sender is the default and sends nothing. It writes the whole message, link
+  included, only in Development, which is how the flows work on a fresh checkout; outside Development
+  it writes the envelope and withholds the body, so a verification or reset link never reaches a log.
+  The API warns at startup when it is not on `smtp` outside Development.
 - `moderation.actions` records every admin action with the admin id, the target and a reason.
 
 **Not implemented**
