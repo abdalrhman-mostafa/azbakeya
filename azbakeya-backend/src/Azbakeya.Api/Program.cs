@@ -1,6 +1,7 @@
 using System.Net;
 using System.Threading.RateLimiting;
 using Azbakeya.Api.Auth;
+using Azbakeya.Api.Development;
 using Azbakeya.Api.Middleware;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Infrastructure.Database;
@@ -174,6 +175,14 @@ if (args.Contains("--migrate") || autoMigrate)
 
     if (args.Contains("--migrate")) return result.Successful ? 0 : 1;
     if (!result.Successful) throw new InvalidOperationException("Database migrations failed: " + result.Error);
+}
+
+// A development database full of believable data, written through the application's own services.
+// Development only: it creates accounts with a known password, so outside Development it refuses
+// unless --seed-force says otherwise. It is idempotent, so running it twice changes nothing.
+if (args.Contains("--seed"))
+{
+    return await DevelopmentSeeder.RunAsync(app, args.Contains("--seed-force"));
 }
 
 app.UseForwardedHeaders();

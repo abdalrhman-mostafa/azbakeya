@@ -27,5 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Modules\Azbakeya.Modules.Catalog\Azbakeya.Modules.Catalog.csproj" />
+    <!-- The development seed lives with the API, and its data is worth checking at build time. -->
+    <ProjectReference Include="..\..\src\Azbakeya.Api\Azbakeya.Api.csproj" />
   </ItemGroup>
 </Project>

@@ -276,6 +276,94 @@ curl -s http://localhost:3000/api/locations/governorates | head -c 80   # JSON t
 Then in a browser: open http://localhost:3000/browse, create an account at /register, list a book at
 /sell, and it appears on /browse and in /dashboard.
 
+## Step 7: fill a development database with test data
+
+An empty site is hard to judge: no listings to browse, no conversations, nothing on the dashboard.
+This fills it with accounts, books, messages and exchanges in one command.
+
+From the backend folder:
+
+```bash
+dotnet run --project src/Azbakeya.Api -- --seed
+```
+
+It applies any pending migration first, then writes the data and prints what it made, ending with the
+login for every account it created. Expect a summary like this, and exit code 0:
+
+```
+  accounts         8  (8 created, 0 already there)
+  stores           3  (3 created), 6 branches (6 created)
+  listings        56  (56 created, 0 already there; 3 sold, 1 draft, the rest active or moved by an accepted exchange)
+  favourites       6  (6 created, 0 already there)
+  conversations    7  (7 created, 0 already there), 14 messages
+  proposals        5  (5 created, 0 already there, 5 moved on)
+```
+
+### The safety rule
+
+**It refuses to run anywhere but Development.** With `ASPNETCORE_ENVIRONMENT` unset or set to
+Production it prints why and exits 1 without touching the database, because it creates accounts with a
+known password. `dotnet run` sets Development for you from `launchSettings.json`; if you have exported
+`ASPNETCORE_ENVIRONMENT=Production` in the same shell, unset it.
+
+`--seed-force` overrides the refusal, for a scratch database and nothing else:
+
+```bash
+dotnet run --project src/Azbakeya.Api -- --seed --seed-force
+```
+
+### It is safe to run twice
+
+Running it again creates nothing, changes nothing and still exits 0, so it can be re-run after a
+partial failure. Each account is matched by email, each listing by its seller and ISBN, each
+conversation by the buyer, the seller and the listing, and each proposal by its target. Editing the
+data and re-running updates what it already made: a listing changed to `SOLD` in the file is marked
+sold in the database.
+
+Everything is written through the application's own services, never with SQL: passwords are hashed by
+the real hasher, accounts and listings pass the same validators the API uses, and an exchange
+proposal is declined by declining it. So the seeded accounts sign in through the normal login route.
+
+### What it creates
+
+| | |
+| --- | --- |
+| Accounts | 8: five individuals and three bookstores, across Cairo, Giza, Alexandria and Dakahlia. All email-verified, all with a WhatsApp number. |
+| Bookstores | Three shops with six branches between them (3, 2 and 1), each branch with a street address, a real district, a phone and opening hours. |
+| Listings | 56, in Arabic and English, across genres, conditions and prices, for sale, for exchange and both. Three sold, one draft, and two pairs reserved or exchanged by the accepted proposals. |
+| Books | Real ISBNs, so the covers resolve through the existing Open Library then Google Books chain instead of leaving empty plates. |
+| Engagement | Six favourites, seven conversations with messages on both sides and real unread counts, and five exchange proposals covering every state: pending, declined, countered, accepted, completed. |
+
+To start over, drop and recreate the database and run the seed again:
+
+```bash
+dropdb azbakeya && createdb --encoding=UTF8 --locale=C.UTF-8 azbakeya
+dotnet run --project src/Azbakeya.Api -- --seed
+```
+
+The data lives in `src/Azbakeya.Api/Development/SeedData.cs`. `SeedDataTests` checks it at build time:
+every ISBN's check digit, every genre and district name, and that no conversation or proposal points
+at a book its own side does not sell.
+
+### The logins
+
+All eight share one password: **`Azbakeya2026`**
+
+| Email | Name | Kind |
+| --- | --- | --- |
+| `nour.hassan@azbakeya.test` | نور حسن عبد الرحمن | individual, Nasr City, Cairo |
+| `karim.mostafa@azbakeya.test` | كريم مصطفى الشاذلي | individual, Dokki, Giza |
+| `salma.ibrahim@azbakeya.test` | سلمى إبراهيم فؤاد | individual, Sidi Gaber, Alexandria |
+| `omar.tarek@azbakeya.test` | عمر طارق الجندي | individual, Mansoura, Dakahlia |
+| `yasmin.ashraf@azbakeya.test` | ياسمين أشرف سليم | individual, Maadi, Cairo |
+| `hello@azbakeya.test` | مكتبة الأزبكية | bookstore, Cairo — 3 branches |
+| `info@darelneel.test` | دار النيل للكتاب | bookstore, Giza — 2 branches |
+| `smouha@azbakeya.test` | مكتبة سموحة للكتاب | bookstore, Alexandria — 1 branch |
+
+The addresses are on `.test`, which never resolves, so nothing can be sent to them. That is
+deliberate: the accounts are already email-verified, so no confirmation link is needed, and the seed
+sends no mail.
+
 ## Bulk import
 
 `/sell/bulk` (signed in) lists many books at once from a CSV. The template is
