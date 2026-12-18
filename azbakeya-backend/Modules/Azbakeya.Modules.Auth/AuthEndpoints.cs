@@ -68,24 +68,18 @@ public static class AuthEndpoints
 
         group.MapGet("/me", (HttpContext http) =>
         {
-            var principal = http.User;
-            if (principal.Identity?.IsAuthenticated != true) return Results.Unauthorized();
-
-            var response = new UserResponse(
-                Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!),
-                principal.FindFirstValue(ClaimTypes.Name) ?? string.Empty,
-                principal.FindFirstValue(ClaimTypes.Email),
-                principal.FindFirstValue("phone"),
-                principal.FindFirstValue("account_type") ?? "INDIVIDUAL",
-                principal.FindFirstValue("account_status") ?? "ACTIVE",
-                short.TryParse(principal.FindFirstValue("district_id"), out var district) ? district : null,
-                principal.FindFirstValue("whatsapp"),
-                principal.FindFirstValue("facebook"),
-                bool.TryParse(principal.FindFirstValue("email_verified"), out var verified) && verified,
-                DateTimeOffset.Parse(principal.FindFirstValue("created_at") ?? DateTimeOffset.UtcNow.ToString("O")));
-
-            return Results.Ok(new { user = response });
+            var response = CurrentUser(http);
+            return response is null ? Results.Unauthorized() : Results.Ok(new { user = response });
         }).RequireAuthorization().WithName("CurrentUser");
+
+        // The answer a visitor gets before they are signed in. /me refuses an anonymous caller with
+        // 401, which every browser then logs as a failed request on every page, so the site asks this
+        // one instead and reads a null user as "nobody is signed in".
+        group.MapGet("/session", (HttpContext http) =>
+        {
+            var response = CurrentUser(http);
+            return Results.Ok(new { user = response });
+        }).WithName("CurrentSession");
 
         group.MapGet("/csrf", (HttpContext http, ISessionTokenService tokens) =>
         {
@@ -102,6 +96,29 @@ public static class AuthEndpoints
         }).WithName("CsrfToken");
 
         return app;
+    }
+
+    /// <summary>
+    /// The signed-in user behind the request's session cookie, or null for a visitor with no
+    /// session. /me and /session both answer from this, so the two can never disagree.
+    /// </summary>
+    private static UserResponse? CurrentUser(HttpContext http)
+    {
+        var principal = http.User;
+        if (principal.Identity?.IsAuthenticated != true) return null;
+
+        return new UserResponse(
+            Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!),
+            principal.FindFirstValue(ClaimTypes.Name) ?? string.Empty,
+            principal.FindFirstValue(ClaimTypes.Email),
+            principal.FindFirstValue("phone"),
+            principal.FindFirstValue("account_type") ?? "INDIVIDUAL",
+            principal.FindFirstValue("account_status") ?? "ACTIVE",
+            short.TryParse(principal.FindFirstValue("district_id"), out var district) ? district : null,
+            principal.FindFirstValue("whatsapp"),
+            principal.FindFirstValue("facebook"),
+            bool.TryParse(principal.FindFirstValue("email_verified"), out var verified) && verified,
+            DateTimeOffset.Parse(principal.FindFirstValue("created_at") ?? DateTimeOffset.UtcNow.ToString("O")));
     }
 
     private static Dictionary<string, string[]> ToProblem(IReadOnlyDictionary<string, string>? errors)

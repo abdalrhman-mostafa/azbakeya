@@ -48,6 +48,24 @@ public class AuthApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Session_Answers_A_Visitor_With_No_Session_Without_An_Error()
+    {
+        // The site asks this on every page load. An anonymous visitor has to get a 200 saying
+        // nobody is signed in, or every page leaves a failed request in the browser console.
+        var anonymous = _factory.CreateClient();
+        var response = await anonymous.GetAsync("/api/auth/session");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("user").ValueKind);
+
+        var client = _factory.CreateClient();
+        var email = Email();
+        await client.PostAsJsonAsync("/api/auth/register", Body(email));
+        var signedIn = await (await client.GetAsync("/api/auth/session")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(email, signedIn.GetProperty("user").GetProperty("email").GetString());
+    }
+
+    [Fact]
     public async Task Me_Without_Session_Is_Unauthorized()
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().GetAsync("/api/auth/me")).StatusCode);
