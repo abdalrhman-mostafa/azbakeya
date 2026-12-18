@@ -15,6 +15,12 @@ import type { NextConfig } from "next";
  * data into the HTML. Everything else stays same-origin: the site loads no third-party script, no
  * external font (the woff2 files are served from /fonts) and no external stylesheet.
  *
+ * `script-src` also has to allow `eval` while the dev server runs: React's development build
+ * reconstructs callstacks through `eval`, and without it every page throws "eval() is not supported
+ * in this environment" and the app never hydrates. That exemption is development only. The built
+ * site keeps `eval` out of the policy, because React never uses it in production and the whole
+ * point of this header is that an injected string cannot become code.
+ *
  * `img-src` allows any https host because a listing's cover is a URL the seller supplied, and the
  * object-storage domain is configured per deployment rather than known here.
  */
@@ -23,7 +29,9 @@ function securityHeaders(): { key: string; value: string }[] {
 
   const contentSecurityPolicy = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
+    production
+      ? "script-src 'self' 'unsafe-inline'"
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",

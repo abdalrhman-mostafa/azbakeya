@@ -77,7 +77,9 @@ Azbakeya is secure, compliant or audited. Every section separates four things:
   Referrer-Policy, a Permissions-Policy that keeps the camera for the ISBN scanner and refuses the
   microphone and geolocation, and HSTS in a production build. The CSP keeps script, style, font,
   connect and frame sources on the site's own origin; `script-src` allows inline scripts because
-  Next inlines its own bootstrap.
+  Next inlines its own bootstrap, and allows `eval` only while the dev server runs, because React's
+  development build needs it. The built site's policy has no `unsafe-eval`, so an injected string
+  cannot become code there.
 - Response headers on every API response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`,
   `Permissions-Policy` denying camera, microphone and geolocation, a deny-all `Content-Security-Policy`
