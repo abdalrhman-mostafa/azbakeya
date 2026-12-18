@@ -123,6 +123,12 @@ export interface ExchangeProposal {
   id: string;
   direction: "incoming" | "outgoing";
   wantedListingId: string;
+  /** The listing the proposal is about, read from the API, so no sample book stands in for it. */
+  targetTitle?: string;
+  targetAuthor?: string;
+  targetCoverUrl?: string | null;
+  targetIsbn?: string;
+  targetTone?: PlateTone;
   offeredTitle: string;
   offeredAuthor: string;
   cashDifferenceEgp: number | null;

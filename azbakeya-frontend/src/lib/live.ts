@@ -1,4 +1,5 @@
 import { apiGet, API_ORIGIN } from "@/lib/api";
+import { workingHoursText } from "@/lib/store-hours";
 import type {
   BookListing,
   Condition,
@@ -92,6 +93,11 @@ const TONE_FROM_CONDITION: Record<ApiListing["condition"], PlateTone> = {
   ACCEPTABLE: "acceptable",
 };
 
+/** The plate tone of a listing: the database's own field, then the condition rule behind it. */
+export function plateToneOf(listing: ApiListing): PlateTone {
+  return PLATE_TONES[listing.coverPlateTone ?? ""] ?? TONE_FROM_CONDITION[listing.condition];
+}
+
 /**
  * The small reference lists every listing render needs: governorate and district names, and the
  * genre list, which is the database's own (catalog.genres) rather than a copy kept here.
@@ -166,8 +172,7 @@ export function toBookListing(listing: ApiListing, names: ReferenceData): BookLi
     pageCount: listing.pageCount ?? null,
     catalogNo: listing.catalogNo ?? null,
     coverUrl: listing.coverUrl ?? null,
-    plateTone:
-      PLATE_TONES[listing.coverPlateTone ?? ""] ?? TONE_FROM_CONDITION[listing.condition],
+    plateTone: plateToneOf(listing),
     favoriteCount: 0,
     views: 0,
     status: STATUSES[listing.status] ?? "Active",
@@ -205,6 +210,27 @@ export async function liveListing(id: string): Promise<BookListing | null> {
   return toBookListing(detail.listing, names);
 }
 
+/** District and governorate names, so a branch address reads as a place and not as an id. */
+async function branchPlaces(): Promise<{
+  districts: Map<number, { name: string; governorateId: number }>;
+  governorates: Map<number, string>;
+}> {
+  const [governorates, districts] = await Promise.all([
+    apiGet<{ items: { id: number; nameEn: string }[] }>("/api/locations/governorates"),
+    apiGet<{ items: { id: number; nameEn: string; governorateId: number }[] }>("/api/locations/districts"),
+  ]);
+
+  return {
+    districts: new Map(
+      (districts?.items ?? []).map((item) => [
+        item.id,
+        { name: item.nameEn, governorateId: item.governorateId },
+      ]),
+    ),
+    governorates: new Map((governorates?.items ?? []).map((item) => [item.id, item.nameEn])),
+  };
+}
+
 export async function liveSeller(id: string, fallbackName = "Azbakeya seller"): Promise<Seller | null> {
   // One call answers the whole seller card: the display name (store name or person), the store
   // bio, and the two contact channels. A seller who has set neither still comes back with the
@@ -228,7 +254,14 @@ export async function liveSeller(id: string, fallbackName = "Azbakeya seller"): 
       bio: string | null;
       verified: boolean;
       activeListings: number;
-      branches: { id: string; label: string | null; streetAddress: string; phone: string | null }[];
+      branches: {
+        id: string;
+        label: string | null;
+        streetAddress: string;
+        districtId: number | null;
+        phone: string | null;
+        workingHours: string | null;
+      }[];
     }>(`/api/bookstores/${id}`),
   ]);
 
@@ -246,6 +279,13 @@ export async function liveSeller(id: string, fallbackName = "Azbakeya seller"): 
     };
   }
 
+  // A branch carries a district id and its hours as jsonb; the public card shows the names and
+  // the hours a store actually saved, not an empty line.
+  const branches = store?.branches ?? [];
+  const places = branches.some((branch) => branch.districtId !== null)
+    ? await branchPlaces()
+    : null;
+
   return {
     id: profile.id,
     name: profile.storeName ?? profile.displayName,
@@ -257,15 +297,19 @@ export async function liveSeller(id: string, fallbackName = "Azbakeya seller"): 
     joinedAt: profile.createdAt ? profile.createdAt.slice(0, 10) : "",
     whatsapp: profile.whatsappNumber ?? undefined,
     facebook: profile.facebookUrl ?? undefined,
-    branches: store?.branches.map((branch) => ({
-      id: branch.id,
-      name: branch.label ?? "Branch",
-      governorate: "",
-      district: "",
-      street: branch.streetAddress,
-      hours: "",
-      phone: branch.phone ?? undefined,
-    })),
+    branches: branches.map((branch) => {
+      const district = branch.districtId === null ? undefined : places?.districts.get(branch.districtId);
+      return {
+        id: branch.id,
+        name: branch.label ?? "Branch",
+        governorate:
+          district === undefined ? "" : (places?.governorates.get(district.governorateId) ?? ""),
+        district: district?.name ?? "",
+        street: branch.streetAddress,
+        hours: workingHoursText(branch.workingHours),
+        phone: branch.phone ?? undefined,
+      };
+    }),
   };
 }
 

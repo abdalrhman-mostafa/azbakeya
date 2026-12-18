@@ -7,7 +7,6 @@ import { BookCover } from "@/components/BookCover";
 import { useRouter } from "next/navigation";
 import { apiMutate } from "@/lib/api";
 import { ArrowRightIcon, SwapIcon } from "@/components/icons";
-import { bookById } from "@/data/books";
 import type { ExchangeProposal } from "@/data/types";
 import { formatDate } from "@/lib/format";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
@@ -89,22 +88,19 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
       ) : (
         <ul className="mt-4 space-y-2.5">
           {visible.map((proposal) => {
-            const wanted = bookById(proposal.wantedListingId);
             return (
               <li
                 key={proposal.id}
                 className="rounded-none bg-white p-4 border border-rule"
               >
                 <div className="flex items-start gap-4">
-                  {wanted && (
+                  {proposal.targetTone && (
                     <BookCover
-                      tone={wanted.plateTone}
-                      title={wanted.title}
-                      titleAr={wanted.titleAr}
-                      author={wanted.author}
-                      authorAr={wanted.authorAr}
-                      coverUrl={wanted.coverUrl}
-                      isbn={wanted.isbn}
+                      tone={proposal.targetTone}
+                      title={proposal.targetTitle ?? "Listing"}
+                      author={proposal.targetAuthor ?? ""}
+                      coverUrl={proposal.targetCoverUrl ?? null}
+                      isbn={proposal.targetIsbn}
                       size="sm"
                       className="w-14 shrink-0"
                     />
@@ -112,7 +108,7 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="truncate text-[14.5px] font-semibold text-charcoal">
-                        {wanted?.title ?? "Listing"}
+                        {proposal.targetTitle || "Listing"}
                       </p>
                       <ExchangeBadge status={proposal.status} />
                       <span className="text-[11.5px] text-taupe">

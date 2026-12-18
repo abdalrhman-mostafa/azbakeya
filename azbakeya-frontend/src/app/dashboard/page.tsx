@@ -14,8 +14,14 @@ export const metadata: Metadata = {
 };
 
 export default async function DashboardPage() {
-  const me = await apiGetServer<{ user: { id: string } }>("/api/auth/me");
+  const me = await apiGetServer<{
+    user: { id: string; accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" };
+  }>("/api/auth/me");
   if (!me) redirect("/login");
+
+  // Only a bookstore account has a store to manage; an individual account that saw this link
+  // landed on a page describing somebody else's shop.
+  const isBookstore = me.user.accountType === "BOOKSTORE";
 
   const listings = await liveMyListings();
 
@@ -38,13 +44,15 @@ export default async function DashboardPage() {
             <UserIcon size={16} />
             My profile
           </Link>
-          <Link
-            href="/dashboard/store"
-            className={cx(pillBase, pillSize.md, pill.oatmeal)}
-          >
-            <StoreIcon size={16} />
-            Bookstore profile
-          </Link>
+          {isBookstore && (
+            <Link
+              href="/dashboard/store"
+              className={cx(pillBase, pillSize.md, pill.oatmeal)}
+            >
+              <StoreIcon size={16} />
+              Bookstore profile
+            </Link>
+          )}
         </div>
       </div>
 

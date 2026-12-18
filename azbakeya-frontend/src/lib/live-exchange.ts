@@ -1,5 +1,5 @@
 import { apiGet } from "@/lib/api";
-import type { ApiListing, ApiProposal } from "@/lib/live";
+import { plateToneOf, type ApiListing, type ApiProposal } from "@/lib/live";
 import type { ExchangeProposal, ExchangeStatus } from "@/data/types";
 
 const STATUSES: Record<string, ExchangeStatus> = {
@@ -42,6 +42,11 @@ export async function toExchangeProposals(
         id: proposal.id,
         direction: outgoing ? ("outgoing" as const) : ("incoming" as const),
         wantedListingId: proposal.targetListingId,
+        targetTitle: wanted?.title ?? "",
+        targetAuthor: wanted?.authorText ?? "",
+        targetCoverUrl: wanted?.coverUrl ?? null,
+        targetIsbn: wanted?.isbn13 ?? undefined,
+        targetTone: wanted ? plateToneOf(wanted) : undefined,
         offeredTitle: offered?.title ?? "Offered book",
         offeredAuthor: offered?.authorText ?? "",
         cashDifferenceEgp: proposal.cashDifferenceEgp === 0 ? null : proposal.cashDifferenceEgp,
@@ -52,7 +57,6 @@ export async function toExchangeProposals(
         status: STATUSES[proposal.status] ?? "Pending",
         createdAt: proposal.createdAt,
         counterpartName: outgoing ? "a seller" : "a buyer",
-        targetTitle: wanted?.title ?? "",
       } as ExchangeProposal;
     }),
   );

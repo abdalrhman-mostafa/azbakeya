@@ -1,30 +1,209 @@
 "use client";
 
-import { useState } from "react";
-import { PlusIcon, TrashIcon } from "@/components/icons";
-import { districtsOf, useLocations } from "@/components/use-locations";
-import { SELLERS } from "@/data/sellers";
-import type { Branch } from "@/data/types";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { CheckIcon, PlusIcon, SpinnerIcon, TrashIcon } from "@/components/icons";
+import { fieldErrors } from "@/components/AuthForms";
+import { useSession } from "@/components/session";
+import { districtsOf } from "@/components/use-locations";
+import { apiMutate } from "@/lib/api";
+import { normalisePhone } from "@/lib/phone";
+import type { Locations } from "@/lib/live-locations";
+import { workingHoursPayload, workingHoursText, type ApiBranch } from "@/lib/store-hours";
 import { cx, field, label, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 
-export function StoreManager({ storeId }: { storeId: string }) {
-  const store = SELLERS.find((seller) => seller.id === storeId);
-  const { locations } = useLocations();
-  const [branches, setBranches] = useState<Branch[]>(store?.branches ?? []);
-  const [draft, setDraft] = useState({
-    name: "",
-    governorate: "",
-    district: "",
-    street: "",
-    hours: "",
-  });
+const EMPTY_BRANCH = {
+  name: "",
+  governorate: "",
+  district: "",
+  street: "",
+  hours: "",
+  phone: "",
+};
+
+/**
+ * The store the signed-in bookstore account actually owns: name, description, the WhatsApp number
+ * buyers reach it on, and its branches. Every save goes through the API, so what is shown here is
+ * what the public store page reads.
+ *
+ * The field rules are the API's own (store name 2-120 characters, description under 2000, a branch
+ * needs a street address and a district that exists, a phone must be dialable), so a save is
+ * refused here with the same wording the server would use rather than after a round trip.
+ */
+export function StoreManager({
+  storeName,
+  bio,
+  contact,
+  branches: initialBranches,
+  locations,
+  listingCap,
+  activeListings,
+}: {
+  storeName: string;
+  bio: string;
+  contact: string;
+  branches: ApiBranch[];
+  locations: Locations;
+  listingCap: number | null;
+  activeListings: number;
+}) {
+  const router = useRouter();
+  const { refresh } = useSession();
+
+  const [form, setForm] = useState({ name: storeName, contact, bio });
+  const [savedContact, setSavedContact] = useState(contact);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const [branches, setBranches] = useState<ApiBranch[]>(initialBranches);
+  const [draft, setDraft] = useState(EMPTY_BRANCH);
+  const [branchErrors, setBranchErrors] = useState<Record<string, string>>({});
+  const [branchPending, setBranchPending] = useState(false);
+  const [branchSaved, setBranchSaved] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
   const districts = districtsOf(locations, draft.governorate);
 
+  /** The API's field names land on the field they belong to. */
+  function storeErrors(cause: unknown): Record<string, string> {
+    const raw = fieldErrors(cause);
+    const mapped: Record<string, string> = {};
+    for (const [key, message] of Object.entries(raw)) {
+      mapped[key === "whatsappNumber" ? "phone" : key] = message;
+    }
+    return mapped;
+  }
+
+  async function saveStore() {
+    const next: Record<string, string> = {};
+    const name = form.name.trim();
+    const description = form.bio.trim();
+    const phone = form.contact.trim();
+
+    if (name.length < 2) next.storeName = "Enter the store name.";
+    else if (name.length > 120) next.storeName = "Keep the store name under 120 characters.";
+    if (description.length > 2000)
+      next.bio = "Keep the description under 2000 characters.";
+    // The same rule the link builder applies: if it cannot open a chat, it is not saved.
+    if (phone && !normalisePhone(phone))
+      next.phone = "Enter a number that works internationally, for example +20 100 123 4567.";
+
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    setPending(true);
+    try {
+      await apiMutate("/api/bookstores/me", "PUT", {
+        storeName: name,
+        bio: description,
+      });
+
+      // The store's contact is the account's WhatsApp number, which is what the public store page
+      // and every listing show, so it is saved on the account rather than in a second column.
+      if (phone !== savedContact) {
+        await apiMutate("/api/users/me", "PATCH", { whatsappNumber: phone });
+        setSavedContact(phone);
+      }
+
+      await refresh();
+      setSaved(true);
+      window.setTimeout(() => setSaved(false), 2500);
+    } catch (cause) {
+      setErrors(storeErrors(cause));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function addBranch(event: FormEvent) {
+    event.preventDefault();
+
+    const next: Record<string, string> = {};
+    const street = draft.street.trim();
+    const phone = draft.phone.trim();
+    const hours = draft.hours.trim();
+    const district = districts.find((item) => item.name === draft.district);
+
+    if (!street) next.streetAddress = "Enter the street address.";
+    // The district picker is filtered by governorate, so a chosen district is always inside it.
+    if (!district) next.districtId = "Choose a district for this branch.";
+    if (phone && !normalisePhone(phone))
+      next.phone = "Enter a number that works internationally, for example +20 100 123 4567.";
+
+    setBranchErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    setBranchPending(true);
+    try {
+      const created = await apiMutate<ApiBranch>(
+        "/api/bookstores/me/branches",
+        "POST",
+        {
+          label: draft.name.trim() || null,
+          streetAddress: street,
+          districtId: district?.id ?? null,
+          phone: phone ? normalisePhone(phone) : null,
+          workingHours: hours ? workingHoursPayload(hours) : null,
+        },
+      );
+
+      setBranches((current) => [...current, created]);
+      setDraft(EMPTY_BRANCH);
+      setBranchSaved(created.id);
+      window.setTimeout(() => setBranchSaved(null), 2500);
+      router.refresh();
+    } catch (cause) {
+      setBranchErrors(storeErrors(cause));
+    } finally {
+      setBranchPending(false);
+    }
+  }
+
+  async function removeBranch(branch: ApiBranch) {
+    setRemovingId(branch.id);
+    try {
+      await apiMutate(`/api/bookstores/me/branches/${branch.id}`, "DELETE");
+      setBranches((current) => current.filter((item) => item.id !== branch.id));
+      setConfirmingId(null);
+      setBranchErrors({});
+      router.refresh();
+    } catch (cause) {
+      setBranchErrors(storeErrors(cause));
+    } finally {
+      setRemovingId(null);
+    }
+  }
+
+  function placeOf(branch: ApiBranch): string {
+    const district = locations.districts.find((item) => item.id === branch.districtId);
+    const governorate = district
+      ? locations.governorates.find((item) => item.id === district.governorateId)?.name
+      : undefined;
+    return [branch.streetAddress, district?.name, governorate].filter(Boolean).join(", ");
+  }
+
   return (
     <div className="space-y-4">
-      <section className="rounded-none bg-white p-5 border border-rule">
-        <h2 className={cx(sectionTitle, "text-[20px]")}>Store information</h2>
+      <section className="border border-rule bg-white p-5">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <h2 className={cx(sectionTitle, "text-[20px]")}>Store information</h2>
+          <p className="text-[11.5px] text-taupe tabular-nums">
+            {activeListings} active {activeListings === 1 ? "listing" : "listings"}
+            {listingCap === null ? "" : ` · ${listingCap} allowed on your plan`}
+          </p>
+        </div>
+
+        {errors.form && (
+          <p
+            role="alert"
+            className="mt-4 border border-coral/40 bg-coral/8 px-3 py-2 text-[12.5px] font-medium text-coral"
+          >
+            {errors.form}
+          </p>
+        )}
+
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="store-name" className={label}>
@@ -32,23 +211,39 @@ export function StoreManager({ storeId }: { storeId: string }) {
             </label>
             <input
               id="store-name"
-              defaultValue={store?.name ?? ""}
+              value={form.name}
+              onChange={(event) => setForm({ ...form, name: event.target.value })}
               className={field}
+              aria-invalid={Boolean(errors.storeName)}
             />
+            {errors.storeName && (
+              <p className="mt-1.5 text-[12px] text-coral">{errors.storeName}</p>
+            )}
           </div>
           <div>
             <label htmlFor="store-phone" className={label}>
-              Store phone
+              Store phone (WhatsApp)
             </label>
             <input
               id="store-phone"
               type="tel"
               inputMode="tel"
-              defaultValue={store?.whatsapp ?? ""}
+              value={form.contact}
+              onChange={(event) => setForm({ ...form, contact: event.target.value })}
               className={field}
+              aria-invalid={Boolean(errors.phone)}
             />
+            {errors.phone ? (
+              <p className="mt-1.5 text-[12px] text-coral">{errors.phone}</p>
+            ) : (
+              <p className="mt-1.5 text-[12px] text-taupe">
+                This is the number buyers reach the store on, and it is also your account
+                contact.
+              </p>
+            )}
           </div>
         </div>
+
         <div className="mt-4">
           <label htmlFor="store-bio" className={label}>
             Store description
@@ -56,74 +251,118 @@ export function StoreManager({ storeId }: { storeId: string }) {
           <textarea
             id="store-bio"
             rows={3}
-            defaultValue={store?.bio ?? ""}
+            value={form.bio}
+            onChange={(event) => setForm({ ...form, bio: event.target.value })}
             className={field}
+            aria-invalid={Boolean(errors.bio)}
           />
+          {errors.bio && (
+            <p className="mt-1.5 text-[12px] text-coral">{errors.bio}</p>
+          )}
         </div>
-        <button
-          type="button"
-          className={cx(pillBase, pillSize.md, pill.lavender, "mt-4")}
-        >
-          Save store information
-        </button>
+
+        <div className="mt-4 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void saveStore()}
+            disabled={pending}
+            className={cx(pillBase, pillSize.md, pill.accent)}
+          >
+            {pending && <SpinnerIcon size={14} />}
+            {pending ? "Saving…" : "Save store information"}
+          </button>
+          {saved && (
+            <span className="inline-flex items-center gap-1.5 text-[12.5px] text-sage-ink">
+              <CheckIcon size={14} />
+              Saved
+            </span>
+          )}
+        </div>
       </section>
 
-      <section className="rounded-none bg-white p-5 border border-rule">
+      <section className="border border-rule bg-white p-5">
         <h2 className={cx(sectionTitle, "text-[20px]")}>Branches</h2>
         <p className="mt-1.5 text-[13px] text-taupe">
           Buyers see every branch on your public profile.
         </p>
 
-        <ul className="mt-4 space-y-2.5">
-          {branches.map((branch) => (
-            <li
-              key={branch.id}
-              className="flex items-start justify-between gap-3 rounded-none bg-oatmeal px-4 py-3"
-            >
-              <div className="min-w-0">
-                <p className="text-[13.5px] font-semibold text-charcoal">
-                  {branch.name}
-                </p>
-                <p className="mt-0.5 text-[12.5px] text-taupe">
-                  {branch.street}, {branch.district}, {branch.governorate}
-                </p>
-                <p className="mt-0.5 text-[12px] text-taupe">{branch.hours}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  setBranches((current) =>
-                    current.filter((item) => item.id !== branch.id),
-                  )
-                }
-                aria-label={`Remove ${branch.name} branch`}
-                className="flex size-8 shrink-0 items-center justify-center rounded-none text-coral transition-colors duration-[140ms] hover:bg-coral/10"
-              >
-                <TrashIcon size={15} />
-              </button>
-            </li>
-          ))}
-        </ul>
+        {branchErrors.form && (
+          <p
+            role="alert"
+            className="mt-4 border border-coral/40 bg-coral/8 px-3 py-2 text-[12.5px] font-medium text-coral"
+          >
+            {branchErrors.form}
+          </p>
+        )}
 
-        <form
-          className="mt-5 grid gap-3 sm:grid-cols-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!draft.name.trim() || !draft.street.trim()) return;
-            setBranches((current) => [
-              ...current,
-              {
-                id: `branch-${Date.now()}`,
-                name: draft.name.trim(),
-                governorate: draft.governorate,
-                district: draft.district,
-                street: draft.street.trim(),
-                hours: draft.hours.trim() || "Hours not set",
-              },
-            ]);
-            setDraft({ ...draft, name: "", street: "", hours: "" });
-          }}
-        >
+        {branches.length === 0 ? (
+          <p className="mt-4 bg-oatmeal px-4 py-6 text-center text-[13px] text-taupe">
+            No branches yet. Add the first one below, or leave the list empty if you sell
+            from one place and the store address is enough.
+          </p>
+        ) : (
+          <ul className="mt-4 space-y-2.5">
+            {branches.map((branch) => {
+              const hours = workingHoursText(branch.workingHours);
+              return (
+                <li
+                  key={branch.id}
+                  className="flex items-start justify-between gap-3 bg-oatmeal px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] font-semibold text-charcoal">
+                      {branch.label ?? "Branch"}
+                      {branchSaved === branch.id && (
+                        <span className="ml-2 inline-flex items-center gap-1 text-[11.5px] font-medium text-sage-ink">
+                          <CheckIcon size={12} />
+                          Added
+                        </span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-[12.5px] text-taupe">{placeOf(branch)}</p>
+                    {hours && <p className="mt-0.5 text-[12px] text-taupe">{hours}</p>}
+                    {branch.phone && (
+                      <p className="mt-0.5 text-[12px] text-taupe tabular-nums">
+                        {branch.phone}
+                      </p>
+                    )}
+                  </div>
+
+                  {confirmingId === branch.id ? (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void removeBranch(branch)}
+                        disabled={removingId === branch.id}
+                        className={cx(pillBase, pillSize.sm, pill.coral)}
+                      >
+                        {removingId === branch.id ? "Removing…" : "Remove"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingId(null)}
+                        className={cx(pillBase, pillSize.sm, pill.ghost)}
+                      >
+                        Keep
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingId(branch.id)}
+                      aria-label={`Remove ${branch.label ?? "this"} branch`}
+                      className="flex size-8 shrink-0 items-center justify-center text-coral transition-colors duration-[140ms] hover:bg-coral/10"
+                    >
+                      <TrashIcon size={15} />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        <form className="mt-5 grid gap-3 sm:grid-cols-2" onSubmit={addBranch} noValidate>
           <div>
             <label htmlFor="branch-name" className={label}>
               Branch name
@@ -143,12 +382,14 @@ export function StoreManager({ storeId }: { storeId: string }) {
             <input
               id="branch-street"
               value={draft.street}
-              onChange={(event) =>
-                setDraft({ ...draft, street: event.target.value })
-              }
+              onChange={(event) => setDraft({ ...draft, street: event.target.value })}
               className={field}
               placeholder="Baghdad Street"
+              aria-invalid={Boolean(branchErrors.streetAddress)}
             />
+            {branchErrors.streetAddress && (
+              <p className="mt-1.5 text-[12px] text-coral">{branchErrors.streetAddress}</p>
+            )}
           </div>
           <div>
             <label htmlFor="branch-governorate" className={label}>
@@ -167,9 +408,9 @@ export function StoreManager({ storeId }: { storeId: string }) {
               className={field}
             >
               <option value="">Choose</option>
-              {locations.governorates.map((g) => (
-                <option key={g.id} value={g.name}>
-                  {g.name}
+              {locations.governorates.map((governorate) => (
+                <option key={governorate.id} value={governorate.name}>
+                  {governorate.name}
                 </option>
               ))}
             </select>
@@ -181,17 +422,20 @@ export function StoreManager({ storeId }: { storeId: string }) {
             <select
               id="branch-district"
               value={draft.district}
-              onChange={(event) =>
-                setDraft({ ...draft, district: event.target.value })
-              }
+              onChange={(event) => setDraft({ ...draft, district: event.target.value })}
               className={field}
+              aria-invalid={Boolean(branchErrors.districtId)}
             >
-              {districts.map((d) => (
-                <option key={d.id} value={d.name}>
-                  {d.name}
+              <option value="">Choose</option>
+              {districts.map((district) => (
+                <option key={district.id} value={district.name}>
+                  {district.name}
                 </option>
               ))}
             </select>
+            {branchErrors.districtId && (
+              <p className="mt-1.5 text-[12px] text-coral">{branchErrors.districtId}</p>
+            )}
           </div>
           <div>
             <label htmlFor="branch-hours" className={label}>
@@ -205,13 +449,31 @@ export function StoreManager({ storeId }: { storeId: string }) {
               placeholder="10:00 – 22:00, daily"
             />
           </div>
-          <div className="flex items-end">
+          <div>
+            <label htmlFor="branch-phone" className={label}>
+              Branch phone (optional)
+            </label>
+            <input
+              id="branch-phone"
+              type="tel"
+              inputMode="tel"
+              value={draft.phone}
+              onChange={(event) => setDraft({ ...draft, phone: event.target.value })}
+              className={field}
+              aria-invalid={Boolean(branchErrors.phone)}
+            />
+            {branchErrors.phone && (
+              <p className="mt-1.5 text-[12px] text-coral">{branchErrors.phone}</p>
+            )}
+          </div>
+          <div className="flex items-end sm:col-span-2">
             <button
               type="submit"
-              className={cx(pillBase, pillSize.md, pill.coral, "w-full")}
+              disabled={branchPending}
+              className={cx(pillBase, pillSize.md, pill.outline)}
             >
-              <PlusIcon size={16} />
-              Add branch
+              {branchPending ? <SpinnerIcon size={14} /> : <PlusIcon size={16} />}
+              {branchPending ? "Adding…" : "Add branch"}
             </button>
           </div>
         </form>

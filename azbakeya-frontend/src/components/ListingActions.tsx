@@ -1,16 +1,16 @@
 "use client";
 
-import { ApiError, apiMutate } from "@/lib/api";
+import { ApiError, apiGet, apiMutate } from "@/lib/api";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { Modal } from "@/components/Modal";
 import { FacebookMark, WhatsAppMark } from "@/components/brand-icons";
 import { ArrowRightIcon, CheckIcon, FlagIcon, SwapIcon } from "@/components/icons";
-import { useLocalList } from "@/components/local-store";
-import { BOOKS } from "@/data/books";
-import type { BookListing, ExchangeProposal, Seller } from "@/data/types";
+import { useSession } from "@/components/session";
+import type { BookListing, Seller } from "@/data/types";
+import type { ApiListing } from "@/lib/live";
 import { contactMessage, facebookHref, whatsAppHref } from "@/lib/contact";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 
@@ -21,8 +21,12 @@ export function ListingActions({
   book: BookListing;
   seller: Seller;
 }) {
+  const { user } = useSession();
   const [contactOpen, setContactOpen] = useState(false);
   const [exchangeOpen, setExchangeOpen] = useState(false);
+
+  // A seller cannot propose an exchange on their own book, so the button is not offered there.
+  const ownListing = user !== null && user.id === book.sellerId;
 
   return (
     <div className="space-y-2.5">
@@ -35,7 +39,7 @@ export function ListingActions({
         <ArrowRightIcon size={17} />
       </button>
 
-      {book.listingType !== "For Sale" && (
+      {book.listingType !== "For Sale" && !ownListing && (
         <button
           type="button"
           onClick={() => setExchangeOpen(true)}
@@ -213,36 +217,109 @@ function ExchangeDialog({
   book: BookListing;
   seller: Seller;
 }) {
-  const { add } = useLocalList<ExchangeProposal>("azbakeya.exchanges", []);
-  const myBooks = BOOKS.filter(
-    (b) => b.sellerId === "s1" && b.status === "Active",
-  );
-  const [offeredId, setOfferedId] = useState(myBooks[0]?.id ?? "");
+  const { user, hydrated } = useSession();
+  const [mine, setMine] = useState<ApiListing[] | null>(null);
+  const [offeredId, setOfferedId] = useState("");
   const [difference, setDifference] = useState("");
   const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
 
-  const offered = myBooks.find((b) => b.id === offeredId);
-
-  function send() {
-    if (!offered) return;
-
-    // The id and the timestamp are the same instant, made once here in the click handler, so a
-    // proposal can never be stored with an id that does not match the time it was sent at.
-    const createdAt = new Date().toISOString();
-    add({
-      id: `ex-local-${createdAt}`,
-      direction: "outgoing",
-      wantedListingId: book.id,
-      offeredTitle: offered.title,
-      offeredAuthor: offered.author,
-      cashDifferenceEgp: difference ? Number(difference) : null,
-      message: message.trim() || "No message added.",
-      status: "Pending",
-      createdAt,
-      counterpartName: seller.name,
+  // The books a proposal can offer are the signed-in user's own active listings, read from the
+  // API when the dialog opens. Nothing is offered from a sample shelf.
+  useEffect(() => {
+    if (!open || !user) return;
+    let cancelled = false;
+    apiGet<{ items: ApiListing[] }>("/api/listings/mine?pageSize=60").then((body) => {
+      if (cancelled) return;
+      setError(null);
+      const active = (body?.items ?? []).filter(
+        (item) => item.status === "ACTIVE" && item.quantity > 0,
+      );
+      setMine(active);
+      setOfferedId(active[0]?.id ?? "");
     });
-    setSent(true);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, user]);
+
+  async function send() {
+    const offered = mine?.find((item) => item.id === offeredId);
+    if (!offered) {
+      setError("Choose one of your books to offer.");
+      return;
+    }
+
+    const cash = difference.trim() ? Number(difference) : 0;
+    if (!Number.isFinite(cash) || cash < 0) {
+      setError("Enter the cash difference as a number, or leave it empty.");
+      return;
+    }
+
+    setSending(true);
+    setError(null);
+    try {
+      const created = await apiMutate<{
+        proposal: { id: string; conversationId: string };
+      }>("/api/exchange/proposals", "POST", {
+        targetListingId: book.id,
+        offeredListingIds: [offered.id],
+        cashDifferenceEgp: cash,
+      });
+
+      // A proposal carries no message of its own, so the note goes into the conversation the
+      // proposal opens. A note that fails does not undo the proposal.
+      const note = message.trim();
+      if (note && created?.proposal?.conversationId) {
+        await apiMutate(
+          `/api/chat/conversations/${created.proposal.conversationId}/messages`,
+          "POST",
+          { body: note },
+        ).catch(() => undefined);
+      }
+
+      setSent(true);
+    } catch (cause) {
+      setError(
+        cause instanceof ApiError
+          ? cause.message
+          : "The proposal did not send. Try again in a moment.",
+      );
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (!hydrated) {
+    return (
+      <Modal open={open} onClose={onClose} title={`Propose an exchange with ${seller.name}`}>
+        <p className="t-body-sm text-taupe">Checking who is signed in…</p>
+      </Modal>
+    );
+  }
+
+  if (!user) {
+    return (
+      <Modal
+        open={open}
+        onClose={onClose}
+        title={`Propose an exchange with ${seller.name}`}
+        description={`You are offering a book for ${book.title}. Both sides arrange the swap directly.`}
+      >
+        <p className="t-body-sm text-brown-2">
+          Sign in to propose an exchange. Your own listings are what you can offer, so the
+          proposal needs your account.
+        </p>
+        <Link
+          href={`/login?next=/books/${book.id}`}
+          className={cx(pillBase, pillSize.lg, pill.accent, "mt-4 w-full")}
+        >
+          Sign in
+        </Link>
+      </Modal>
+    );
   }
 
   return (
@@ -272,62 +349,88 @@ function ExchangeDialog({
         </div>
       ) : (
         <div className="space-y-4">
-          <div>
-            <label htmlFor="offered-book" className={label}>
-              Book you offer
-            </label>
-            <select
-              id="offered-book"
-              value={offeredId}
-              onChange={(event) => setOfferedId(event.target.value)}
-              className={field}
-            >
-              {myBooks.map((mine) => (
-                <option key={mine.id} value={mine.id}>
-                  {mine.title} · {mine.condition}
-                </option>
-              ))}
-            </select>
-          </div>
+          {error && (
+            <p role="alert" className="border border-coral/40 bg-coral/8 px-3 py-2 text-[12.5px] font-medium text-coral">
+              {error}
+            </p>
+          )}
 
-          <div>
-            <label htmlFor="difference" className={label}>
-              Cash difference in EGP (optional)
-            </label>
-            <input
-              id="difference"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={difference}
-              onChange={(event) => setDifference(event.target.value)}
-              placeholder="0"
-              className={cx(field, "tabular-nums")}
-            />
-          </div>
+          {mine === null ? (
+            <p className="t-body-sm text-taupe">Loading your listings…</p>
+          ) : mine.length === 0 ? (
+            <div>
+              <p className="t-body-sm text-brown-2">
+                You have no active listing to offer yet. Publish a book first, then propose the
+                swap from this page.
+              </p>
+              <Link
+                href="/sell"
+                className={cx(pillBase, pillSize.md, pill.outline, "mt-3 w-full")}
+              >
+                List a book
+              </Link>
+            </div>
+          ) : (
+            <>
+              <div>
+                <label htmlFor="offered-book" className={label}>
+                  Book you offer
+                </label>
+                <select
+                  id="offered-book"
+                  value={offeredId}
+                  onChange={(event) => setOfferedId(event.target.value)}
+                  className={field}
+                >
+                  {mine.map((listing) => (
+                    <option key={listing.id} value={listing.id}>
+                      {listing.title}
+                      {listing.priceEgp === null ? "" : ` · ${listing.priceEgp} EGP`}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div>
-            <label htmlFor="exchange-message" className={label}>
-              Message
-            </label>
-            <textarea
-              id="exchange-message"
-              rows={3}
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-              placeholder="Tell them about the copy you are offering"
-              className={field}
-            />
-          </div>
+              <div>
+                <label htmlFor="difference" className={label}>
+                  Cash difference in EGP (optional)
+                </label>
+                <input
+                  id="difference"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={difference}
+                  onChange={(event) => setDifference(event.target.value)}
+                  placeholder="0"
+                  className={cx(field, "tabular-nums")}
+                />
+              </div>
 
-          <button
-            type="button"
-            onClick={send}
-            disabled={!offered}
-            className={cx(pillBase, pillSize.lg, pill.coral, "w-full")}
-          >
-            Send Exchange Proposal
-          </button>
+              <div>
+                <label htmlFor="exchange-message" className={label}>
+                  Message (optional)
+                </label>
+                <textarea
+                  id="exchange-message"
+                  rows={3}
+                  value={message}
+                  onChange={(event) => setMessage(event.target.value)}
+                  placeholder="Tell them about the copy you are offering"
+                  className={field}
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void send()}
+                disabled={sending}
+                className={cx(pillBase, pillSize.lg, pill.accent, "w-full")}
+              >
+                {sending ? "Sending…" : "Send Exchange Proposal"}
+              </button>
+            </>
+          )}
         </div>
       )}
     </Modal>

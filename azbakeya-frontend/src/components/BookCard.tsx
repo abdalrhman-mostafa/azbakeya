@@ -2,7 +2,6 @@ import Link from "next/link";
 import { BookCover } from "@/components/BookCover";
 import { ConditionBadge } from "@/components/Badges";
 import { FavoriteButton } from "@/components/FavoriteButton";
-import { SELLERS } from "@/data/sellers";
 import type { BookListing } from "@/data/types";
 import { cx } from "@/lib/ui";
 
@@ -17,7 +16,6 @@ export function BookCard({
   variant?: "grid" | "compact";
   className?: string;
 }) {
-  const seller = SELLERS.find((s) => s.id === book.sellerId);
   const price =
     book.priceEgp === null ? "Exchange" : book.priceAsEntered;
   const number =
@@ -107,9 +105,7 @@ export function BookCard({
         </div>
 
         <p className="mt-1.5 text-[9.5px] tracking-[0.06em] uppercase text-muted">
-          {[book.district, book.governorate, book.sellerType ?? seller?.type ?? "Individual"]
-            .filter(Boolean)
-            .join(" · ")}
+          {[book.district, book.governorate, book.sellerType].filter(Boolean).join(" · ")}
         </p>
       </Link>
     </article>
