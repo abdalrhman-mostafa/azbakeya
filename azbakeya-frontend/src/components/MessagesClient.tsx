@@ -13,11 +13,13 @@ export function MessagesClient({
   seed,
   books = [],
   openConversationId,
+  initialDraft = "",
 }: {
   seed: Conversation[];
   books?: BookListing[];
   /** The `?c=` thread from a contact link: the conversation to show first. */
   openConversationId?: string;
+  initialDraft?: string;
 }) {
   const [threads, setThreads] = useState(() =>
     // A thread opened from a contact link is being read right now, so it starts with no unread.
@@ -26,11 +28,13 @@ export function MessagesClient({
     ),
   );
   const [activeId, setActiveId] = useState(
-    seed.find((thread) => thread.id === openConversationId)?.id ?? seed[0]?.id ?? "",
+    openConversationId
+      ? seed.find((thread) => thread.id === openConversationId)?.id ?? ""
+      : seed[0]?.id ?? "",
   );
   const markedOpen = useRef(false);
 
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(initialDraft);
   const [error, setError] = useState<string | null>(null);
 
   const active = threads.find((thread) => thread.id === activeId);
@@ -47,6 +51,10 @@ export function MessagesClient({
   }, [openConversationId, seed]);
 
   function open(id: string) {
+    if (id !== activeId) {
+      setDraft("");
+      setError(null);
+    }
     setActiveId(id);
     // Reading a thread clears its unread counter on the server too.
     void apiMutate(`/api/chat/conversations/${id}/read`, "POST").catch(() => undefined);
@@ -146,7 +154,11 @@ export function MessagesClient({
           <div className="flex items-center gap-3 border-b border-sand/60 px-4 py-3">
             <button
               type="button"
-              onClick={() => setActiveId("")}
+              onClick={() => {
+                setActiveId("");
+                setDraft("");
+                setError(null);
+              }}
               aria-label="Back to conversations"
               className="flex size-9 items-center justify-center rounded-none bg-oatmeal text-charcoal lg:hidden"
             >
@@ -202,7 +214,7 @@ export function MessagesClient({
           </ul>
 
           <form
-            className="flex items-center gap-2 border-t border-sand/60 p-3"
+            className="flex items-end gap-2 border-t border-sand/60 p-3"
             onSubmit={(event) => {
               event.preventDefault();
               send();
@@ -211,13 +223,20 @@ export function MessagesClient({
             <label htmlFor="message-input" className="sr-only">
               Write a message
             </label>
-            <input
+            <textarea
               id="message-input"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
               placeholder="Write a message"
               autoComplete="off"
-              className={cx(field, "h-11 py-0")}
+              rows={3}
+              className={cx(field, "min-h-11 max-h-40 resize-y py-2.5 [field-sizing:content]")}
             />
             <button
               type="submit"

@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { liveConversationsFor } from "@/lib/live-chat";
 import { liveMe, liveListingsByIds } from "@/lib/live";
 import { readParam } from "@/lib/browse";
+import { contactMessage } from "@/lib/contact";
 import { pageTitle } from "@/lib/ui";
 
 export const metadata: Metadata = {
@@ -16,6 +17,12 @@ export default async function MessagesPage({ searchParams }: PageProps<"/message
   const me = await liveMe();
   const threads = me ? await liveConversationsFor((await cookies()).toString(), me.id) : [];
   const books = await liveListingsByIds(threads.map((thread) => thread.listingId));
+  const conversationId = readParam(sp.c);
+  const selected = threads.find((thread) => thread.id === conversationId);
+  const listing = books.find((book) => book.id === selected?.listingId);
+  const initialDraft = readParam(sp.compose) === "1" && selected?.messages.length === 0 && listing
+    ? contactMessage(selected.buyerName, listing.title, listing.priceAsEntered || null)
+    : "";
 
   return (
     <div className="mx-auto max-w-[1100px] px-4 py-10 sm:px-6">
@@ -28,7 +35,9 @@ export default async function MessagesPage({ searchParams }: PageProps<"/message
         <MessagesClient
           seed={threads}
           books={books}
-          openConversationId={readParam(sp.c)}
+          key={JSON.stringify([conversationId, readParam(sp.compose)])}
+          openConversationId={conversationId}
+          initialDraft={initialDraft}
         />
       </div>
     </div>

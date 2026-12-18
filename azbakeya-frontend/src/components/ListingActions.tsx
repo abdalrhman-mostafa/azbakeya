@@ -3,6 +3,7 @@
 import { ApiError, apiGet, apiMutate } from "@/lib/api";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { Modal } from "@/components/Modal";
@@ -100,6 +101,7 @@ function ContactDialog({
   ownListing: boolean;
 }) {
   const { user, hydrated } = useSession();
+  const router = useRouter();
   const [starting, setStarting] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
 
@@ -120,27 +122,16 @@ function ContactDialog({
       const conversationId = started?.conversationId;
       if (!conversationId) throw new Error("The API did not return a conversation.");
 
-      // The thread is opened on this listing, so the seller already sees which book it is about.
-      // The opening line says what the WhatsApp button pre-fills, and it is written only into an
-      // empty thread: opening the dialog twice must not post the same sentence twice.
-      const existing = await apiGet<{ items: unknown[] }>(
-        `/api/chat/conversations/${conversationId}/messages?limit=1`,
-      );
-      if (existing && existing.items.length === 0) {
-        await apiMutate(
-          `/api/chat/conversations/${conversationId}/messages`,
-          "POST",
-          { body: message },
-        ).catch(() => undefined);
-      }
-
-      window.location.href = `/messages?c=${conversationId}`;
+      const query = new URLSearchParams({ c: conversationId, compose: "1" });
+      onClose();
+      router.push(`/messages?${query}`);
     } catch (cause) {
-      setChatError(
-        cause instanceof ApiError && cause.status === 401
-          ? "Sign in to message the seller here on Azbakeya."
-          : "The message thread could not start. Try again, or open the seller's profile.",
-      );
+      if (cause instanceof ApiError && cause.status === 401) {
+        router.push(`/login?next=/books/${book.id}`);
+        return;
+      }
+      setChatError("The message thread could not start. Try again.");
+    } finally {
       setStarting(false);
     }
   }

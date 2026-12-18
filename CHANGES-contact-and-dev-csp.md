@@ -33,24 +33,21 @@ number nor a Facebook page, as a last resort. It is now a channel in its own rig
 | your own listing | no on-site row at all, and a line saying buyers reach you through your profile |
 
 The thread is the messaging that already existed. `POST /api/chat/conversations` opens (or returns)
-the conversation for that listing, so the seller sees which book it is about, and the first message
-carries the same words the WhatsApp button pre-fills: the book, the price, and the question. That
-first message is written only into an empty thread, so opening the dialog twice cannot post the same
-sentence twice.
+the conversation for that listing, so both participants can see which book it is about. For an
+empty conversation, the composer suggests a first message with the book, the price and an
+availability question. The buyer can edit it, send it, or leave without sending anything.
 
 Two bugs came out of the way and are fixed with it:
 
 - The dialog read `started.id` from the response, but the API returns `conversationId`, so a buyer
   landed on an unfiltered `/messages` instead of the thread. It now uses the id the API sends.
 - `/messages?c={id}` was in the link but the page ignored the parameter. `MessagesClient` now opens
-  that thread, marks it read, and falls back to the first conversation when the id is not one of
-  the buyer's.
+  that thread and marks it read. An unknown thread ID opens no conversation, so a buyer does not
+  accidentally message somebody in a different thread.
 
 ## What was checked
 
-Lint (0 errors, the same 12 pre-existing warnings), `tsc --noEmit`, and `next build` all pass. The
+Lint (0 errors, the same 11 pre-existing warnings), `tsc --noEmit`, and `next build` all pass. The
 dialog states were opened in Chrome against a local stand-in for the API: seller with both
-channels, seller with neither, signed out, own listing, and 390px wide. The on-site row was clicked
-end to end and the API log shows the conversation POST followed by the one message POST carrying
-"Clean Code" and "180 EGP"; a second click on an existing thread posts the conversation and no
-message.
+channels, seller with neither, signed out, own listing, and 390px wide. The contact flow opens
+the right thread and does not post a message until the buyer presses Send.
