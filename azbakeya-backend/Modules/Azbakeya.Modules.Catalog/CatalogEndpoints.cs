@@ -511,6 +511,14 @@ public static class CatalogEndpoints
             return false;
         }
 
+        // A seller id that is not a GUID matches no seller. Dropping it instead of refusing it
+        // would answer with the whole catalogue, which reads as that seller's stock.
+        if (!string.IsNullOrWhiteSpace(q["sellerId"]) && ParseGuid("sellerId") is null)
+        {
+            problem = Results.ValidationProblem(Problem("sellerId", "sellerId must be a seller id."));
+            return false;
+        }
+
         var minPrice = ParseDecimal("minPrice");
         var maxPrice = ParseDecimal("maxPrice");
         if (minPrice is not null && maxPrice is not null && minPrice > maxPrice)

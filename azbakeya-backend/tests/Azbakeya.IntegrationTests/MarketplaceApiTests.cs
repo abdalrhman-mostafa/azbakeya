@@ -219,6 +219,22 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task A_Seller_Filter_That_Is_Not_An_Id_Returns_Nothing_Instead_Of_Everything()
+    {
+        // /sellers/1 asks for one seller's stock. Answering with the whole catalogue would show a
+        // visitor every listing on the site under a seller that does not exist.
+        var (client, _) = await SignedInAsync(_factory);
+        await CreateListingAsync(client, "A seller filter test copy", 60m);
+
+        var malformed = await client.GetAsync("/api/listings?sellerId=1");
+        Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
+
+        var unknown = await client.GetFromJsonAsync<JsonElement>($"/api/listings?sellerId={Guid.NewGuid()}");
+        Assert.Equal(0, unknown.GetProperty("total").GetInt32());
+        Assert.Empty(unknown.GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
     public async Task Photos_Get_A_Working_Upload_Target_When_R2_Is_Not_Configured()
     {
         // The test host runs in Development, where an unconfigured server keeps uploads on local
