@@ -40,7 +40,11 @@ public sealed record Listing
 
 public sealed record ListingPhoto(Guid Id, Guid ListingId, string ImageUrl, short SortOrder);
 
-public sealed record Genre(short Id, string Slug, string NameEn, string NameAr);
+/// <summary>
+/// One genre. <paramref name="ImportanceRank"/> is the editorial order the taxonomy is presented
+/// in (1 first), stored on the row so the site reads the order from here rather than keeping one.
+/// </summary>
+public sealed record Genre(short Id, string Slug, string NameEn, string NameAr, short ImportanceRank);
 
 public sealed record MasterBook(
     Guid Id, string? TitleEn, string? TitleAr, string TitleNormalized, short? GenreId, string? Description);

@@ -19,7 +19,7 @@ const LISTING_TYPES: ListingType[] = [
 const SELLER_TYPES = ["Individual", "Bookstore"] as const;
 
 /** How many genres show before See more. The rest are one press away. */
-const GENRE_PREVIEW = 5;
+const GENRE_PREVIEW = 6;
 
 export function Filters({
   params,
@@ -31,7 +31,7 @@ export function Filters({
   params: BrowseParams;
   resultCount: number;
   locations: Locations;
-  /** The whole taxonomy, from GET /api/genres. The chips are built from it, not from a copy. */
+  /** The whole taxonomy, from GET /api/genres, already in the API's importance order. */
   genres: { id: number; nameEn: string }[];
   genreCounts?: Map<number, number>;
 }) {
@@ -370,12 +370,17 @@ function FilterControls({
 }
 
 /**
- * The genre chips, five at rest.
+ * The genre chips, six at rest.
  *
- * The five shown are the ones with the most listings, so the visible row is the useful one.
- * The rest sit behind See more and come back in place. A genre that is filtering the page is
- * never hidden by the collapse: if it falls outside the first five it stays in the list anyway,
- * so the buyer can always see and clear what they picked.
+ * The order is the taxonomy's own importance order, which the API sends with the genres
+ * (catalog.genres.importance_rank, migration 009): fiction first, because that is what a used-book
+ * market actually sells. Nothing here keeps a second copy of that order to drift out of date.
+ *
+ * The six shown are the first six by that order that hold at least one listing, so the row never
+ * opens on an empty shelf; if fewer than six hold stock, the rest of the row is filled from the
+ * importance order anyway. The remainder sit behind See more and come back in place. A genre that
+ * is filtering the page is never hidden by the collapse: if it falls outside the visible six it
+ * stays in the list anyway, so the buyer can always see and clear what they picked.
  */
 function GenreChips({
   genres,
@@ -391,24 +396,30 @@ function GenreChips({
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
 
-  // Most listings first; equal counts keep the order the API sent.
-  const ordered = [...genres].sort(
-    (a, b) => (genreCounts?.get(b.id) ?? 0) - (genreCounts?.get(a.id) ?? 0),
-  );
-  const preview = ordered.slice(0, GENRE_PREVIEW);
-  const collapsible = ordered.length > GENRE_PREVIEW;
+  // The API's order is the order. Counts decide which of those genres fill the six slots, not the
+  // order they sit in.
+  const ranked = genres;
+  const countOf = (genre: { id: number }) => genreCounts?.get(genre.id) ?? 0;
+  const withListings = genreCounts
+    ? ranked.filter((genre) => countOf(genre) > 0)
+    : ranked;
+  const withoutListings = genreCounts
+    ? ranked.filter((genre) => countOf(genre) === 0)
+    : [];
+  const preview = [...withListings, ...withoutListings].slice(0, GENRE_PREVIEW);
+  const collapsible = ranked.length > GENRE_PREVIEW;
   const selectedGenre = selected
-    ? ordered.find((genre) => genre.nameEn === selected)
+    ? ranked.find((genre) => genre.nameEn === selected)
     : undefined;
 
-  let visible = ordered;
+  let visible = ranked;
   if (collapsible && !expanded) {
     const pinned =
       selectedGenre && !preview.some((genre) => genre.id === selectedGenre.id)
         ? selectedGenre
         : undefined;
     visible = pinned
-      ? ordered.filter((genre) => preview.includes(genre) || genre.id === pinned.id)
+      ? ranked.filter((genre) => preview.includes(genre) || genre.id === pinned.id)
       : preview;
   }
 
@@ -453,7 +464,7 @@ function GenreChips({
           {expanded ? "See less" : "See more"}
           {!expanded && (
             <span aria-hidden="true" className="tabular-nums text-muted">
-              {ordered.length - visible.length}
+              {ranked.length - visible.length}
             </span>
           )}
           <ChevronDownIcon

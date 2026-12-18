@@ -148,6 +148,7 @@ psql -d azbakeya -c "select count(*) from information_schema.tables where table_
 psql -d azbakeya -c "select count(*) from auth.governorates;"     # expect 27
 psql -d azbakeya -c "select count(*) from auth.districts;"        # expect 399
 psql -d azbakeya -c "select count(*) from catalog.genres;"        # one row per genre the migrations seed, not a fixed number
+psql -d azbakeya -c "select slug, importance_rank from catalog.genres order by importance_rank;"  # the order the site shows them in; edit these numbers to change it
 ```
 
 ## Step 4: start the API

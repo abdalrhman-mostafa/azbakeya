@@ -74,6 +74,25 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Genres_Come_Back_In_Importance_Order()
+    {
+        var client = _factory.CreateClient();
+        var body = await client.GetFromJsonAsync<JsonElement>("/api/genres");
+        var genres = body.GetProperty("items").EnumerateArray().ToList();
+
+        // The six the browse filter shows before See more, which is the editorial order rather than
+        // whatever has stock on the day.
+        Assert.Equal(
+            new[] { "fiction", "fantasy", "science-fiction", "horror", "mystery-thriller", "romance" },
+            genres.Take(6).Select(genre => genre.GetProperty("slug").GetString()).ToArray());
+
+        // Every genre carries a rank, and the list arrives sorted by it.
+        var ranks = genres.Select(genre => genre.GetProperty("importanceRank").GetInt16()).ToList();
+        Assert.All(ranks, rank => Assert.True(rank > 0));
+        Assert.Equal(ranks.OrderBy(rank => rank).ToList(), ranks);
+    }
+
+    [Fact]
     public async Task Create_Listing_Requires_Auth()
     {
         var client = _factory.CreateClient();

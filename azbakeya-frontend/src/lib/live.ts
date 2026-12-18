@@ -107,9 +107,11 @@ export interface ApiGenre {
   slug: string;
   nameEn: string;
   nameAr: string;
+  /** Editorial order of the taxonomy, 1 first. The API returns the list already sorted by it. */
+  importanceRank: number;
 }
 
-/** The whole genre taxonomy, in the order the database keeps it. */
+/** The whole genre taxonomy, in the editorial order the database keeps it in. */
 export async function liveGenres(): Promise<ApiGenre[]> {
   const body = await apiGet<{ items: ApiGenre[] }>("/api/genres");
   return body?.items ?? [];

@@ -19,8 +19,15 @@ public sealed class CatalogRepository : ICatalogRepository
     public async Task<IReadOnlyList<Genre>> GetGenresAsync(CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
+        // Ordered by the taxonomy's own editorial rank, not by id: this is the order the browse
+        // filter and the category strip present, so the client never re-sorts what it is given.
         var rows = await db.QueryAsync<Genre>(
-            "select id as Id, slug as Slug, name_en as NameEn, name_ar as NameAr from catalog.genres order by id");
+            """
+            select id as Id, slug as Slug, name_en as NameEn, name_ar as NameAr,
+                   importance_rank as ImportanceRank
+              from catalog.genres
+             order by importance_rank, id
+            """);
         return rows.ToList();
     }
 
