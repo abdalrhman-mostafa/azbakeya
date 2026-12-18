@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Azbakeya.Application.Abstractions;
+using Microsoft.Extensions.Logging;
 using Azbakeya.Modules.Auth.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -23,13 +24,29 @@ public static class AuthEndpoints
     {
         var group = app.MapGroup("/api/auth").WithTags("Authentication");
 
-        group.MapPost("/register", async (RegisterRequest request, HttpContext http, AuthService auth, CancellationToken ct) =>
+        group.MapPost("/register", async (RegisterRequest request, HttpContext http, AuthService auth,
+            EmailAuthService emailAuth, ILoggerFactory logs, CancellationToken ct) =>
         {
             var (outcome, errors) = await auth.RegisterAsync(request, http.Request.Headers.UserAgent.ToString(), http.Connection.RemoteIpAddress?.ToString(), ct);
             if (!outcome.Succeeded)
                 return Results.ValidationProblem(ToProblem(errors), outcome.Error, statusCode: outcome.StatusCode);
 
             SetSessionCookie(http, outcome.SessionToken!, options);
+
+            // The account exists either way. A mail server that is down must never turn a created
+            // account into a 500, so the confirmation link is best effort and the user can ask for
+            // another one from /profile.
+            try
+            {
+                await emailAuth.SendVerificationAsync(
+                    outcome.User!, http.Connection.RemoteIpAddress?.ToString(), ct);
+            }
+            catch (Exception cause)
+            {
+                logs.CreateLogger("Azbakeya.Modules.Auth.Register")
+                    .LogWarning(cause, "The verification email could not be sent.");
+            }
+
             return Results.Created("/api/auth/me", new { user = UserResponse.From(outcome.User!) });
         }).RequireRateLimiting("auth").WithName("Register");
 

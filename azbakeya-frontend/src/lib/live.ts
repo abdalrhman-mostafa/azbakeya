@@ -2,7 +2,6 @@ import { apiGet, API_ORIGIN } from "@/lib/api";
 import type {
   BookListing,
   Condition,
-  Genre,
   ListingStatus,
   ListingType,
   PlateTone,
@@ -46,21 +45,6 @@ interface PagedResponse<T> {
   total: number;
   totalPages: number;
 }
-
-const GENRES: Record<number, Genre> = {
-  1: "Fiction",
-  2: "Other",
-  3: "Education",
-  4: "Education",
-  5: "Children",
-  6: "Other",
-  7: "Self-Development",
-  8: "History",
-  9: "Science",
-  10: "Fiction",
-  11: "Other",
-  12: "Other",
-};
 
 const CONDITIONS: Record<ApiListing["condition"], Condition> = {
   NEW: "New",
@@ -108,32 +92,60 @@ const TONE_FROM_CONDITION: Record<ApiListing["condition"], PlateTone> = {
   ACCEPTABLE: "acceptable",
 };
 
-export interface LocationNames {
+/**
+ * The small reference lists every listing render needs: governorate and district names, and the
+ * genre list, which is the database's own (catalog.genres) rather than a copy kept here.
+ */
+export interface ReferenceData {
   governorates: Map<number, string>;
   districts: Map<number, string>;
+  genres: Map<number, string>;
+}
+
+export interface ApiGenre {
+  id: number;
+  slug: string;
+  nameEn: string;
+  nameAr: string;
+}
+
+/** The whole genre taxonomy, in the order the database keeps it. */
+export async function liveGenres(): Promise<ApiGenre[]> {
+  const body = await apiGet<{ items: ApiGenre[] }>("/api/genres");
+  return body?.items ?? [];
+}
+
+/** Active listings per genre, for the index strip and the filter counts. */
+export async function liveGenreCounts(): Promise<Map<number, number>> {
+  const body = await apiGet<{ items: { genreId: number; count: number }[] }>(
+    "/api/listings/genre-counts",
+  );
+  return new Map((body?.items ?? []).map((item) => [item.genreId, item.count]));
 }
 
 /** One call each, so a listing's numeric ids become the names the UI already renders. */
-export async function locationNames(): Promise<LocationNames> {
-  const [governorates, districts] = await Promise.all([
+export async function referenceData(): Promise<ReferenceData> {
+  const [governorates, districts, genres] = await Promise.all([
     apiGet<{ items: { id: number; nameEn: string }[] }>("/api/locations/governorates"),
     apiGet<{ items: { id: number; nameEn: string }[] }>("/api/locations/districts"),
+    apiGet<{ items: ApiGenre[] }>("/api/genres"),
   ]);
 
   return {
     governorates: new Map((governorates?.items ?? []).map((g) => [g.id, g.nameEn])),
     districts: new Map((districts?.items ?? []).map((d) => [d.id, d.nameEn])),
+    genres: new Map((genres?.items ?? []).map((g) => [g.id, g.nameEn])),
   };
 }
 
-export function toBookListing(listing: ApiListing, names: LocationNames): BookListing {
+export function toBookListing(listing: ApiListing, names: ReferenceData): BookListing {
   const price = listing.priceEgp;
   return {
     id: listing.id,
     title: listing.title,
     author: listing.authorText ?? "",
     isbn: listing.isbn13 ?? undefined,
-    genre: GENRES[listing.genreId] ?? "Other",
+    genre: names.genres.get(listing.genreId) ?? "Other",
     language: LANGUAGES[listing.language] ?? "English",
     condition: CONDITIONS[listing.condition],
     listingType: TYPES[listing.listingType],
@@ -171,7 +183,7 @@ export interface LiveListingsResult {
 export async function liveListings(query: string): Promise<LiveListingsResult> {
   const [page, names] = await Promise.all([
     apiGet<PagedResponse<ApiListing>>(`/api/listings?${query}`),
-    locationNames(),
+    referenceData(),
   ]);
 
   if (!page) return { listings: [], total: 0, reachable: false };
@@ -185,24 +197,41 @@ export async function liveListings(query: string): Promise<LiveListingsResult> {
 export async function liveListing(id: string): Promise<BookListing | null> {
   const [detail, names] = await Promise.all([
     apiGet<{ listing: ApiListing }>(`/api/listings/${id}`),
-    locationNames(),
+    referenceData(),
   ]);
   if (!detail) return null;
   return toBookListing(detail.listing, names);
 }
 
 export async function liveSeller(id: string, fallbackName = "Azbakeya seller"): Promise<Seller | null> {
-  const store = await apiGet<{
-    userId: string;
-    storeName: string;
-    bio: string | null;
-    verified: boolean;
-    activeListings: number;
-    branches: { id: string; label: string | null; streetAddress: string; phone: string | null }[];
-  }>(`/api/bookstores/${id}`);
+  // One call answers the whole seller card: the display name (store name or person), the store
+  // bio, and the two contact channels. A seller who has set neither still comes back with the
+  // name, so the page can say so plainly instead of showing an empty contact box.
+  const [profile, store] = await Promise.all([
+    apiGet<{
+      id: string;
+      displayName: string;
+      accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN";
+      verified: boolean;
+      bio: string | null;
+      whatsappNumber: string | null;
+      facebookUrl: string | null;
+      districtId: number | null;
+      createdAt: string;
+      storeName: string | null;
+    }>(`/api/users/${id}/public`),
+    apiGet<{
+      userId: string;
+      storeName: string;
+      bio: string | null;
+      verified: boolean;
+      activeListings: number;
+      branches: { id: string; label: string | null; streetAddress: string; phone: string | null }[];
+    }>(`/api/bookstores/${id}`),
+  ]);
 
-  if (!store) {
-    // An individual seller has no store profile; the listing itself is the only source.
+  if (!profile) {
+    // The account itself could not be read. Better an honest placeholder than a wrong name.
     return {
       id,
       name: fallbackName,
@@ -216,15 +245,17 @@ export async function liveSeller(id: string, fallbackName = "Azbakeya seller"): 
   }
 
   return {
-    id: store.userId,
-    name: store.storeName,
-    type: "Bookstore",
-    verified: store.verified,
+    id: profile.id,
+    name: profile.storeName ?? profile.displayName,
+    type: profile.accountType === "BOOKSTORE" ? "Bookstore" : "Individual",
+    verified: profile.verified,
     governorate: "",
     district: "",
-    bio: store.bio ?? "",
-    joinedAt: "",
-    branches: store.branches.map((branch) => ({
+    bio: profile.bio ?? "",
+    joinedAt: profile.createdAt ? profile.createdAt.slice(0, 10) : "",
+    whatsapp: profile.whatsappNumber ?? undefined,
+    facebook: profile.facebookUrl ?? undefined,
+    branches: store?.branches.map((branch) => ({
       id: branch.id,
       name: branch.label ?? "Branch",
       governorate: "",
@@ -313,7 +344,7 @@ export async function liveProposals(): Promise<ApiProposal[]> {
 export async function liveListingsBySeller(sellerId: string): Promise<BookListing[]> {
   const page = await apiGet<PagedResponse<ApiListing>>(`/api/listings?sellerId=${sellerId}&pageSize=60`);
   if (!page) return [];
-  const names = await locationNames();
+  const names = await referenceData();
   return page.items.map((item) => toBookListing(item, names));
 }
 
@@ -326,7 +357,7 @@ export async function liveFavoriteBooks(): Promise<BookListing[]> {
   const { apiGetServer } = await import("@/lib/api-server");
   const page = await apiGetServer<PagedResponse<ApiListing>>("/api/favorites?pageSize=60");
   if (!page) return [];
-  const names = await locationNames();
+  const names = await referenceData();
   return page.items.map((item) => toBookListing(item, names));
 }
 
@@ -334,14 +365,14 @@ export async function liveMyListings(): Promise<BookListing[]> {
   const { apiGetServer } = await import("@/lib/api-server");
   const page = await apiGetServer<PagedResponse<ApiListing>>("/api/listings/mine?pageSize=60");
   if (!page) return [];
-  const names = await locationNames();
+  const names = await referenceData();
   return page.items.map((item) => toBookListing(item, names));
 }
 
 /** The API has no batch read, so a favourite list is resolved one listing at a time. */
 export async function liveListingsByIds(ids: string[]): Promise<BookListing[]> {
   if (ids.length === 0) return [];
-  const names = await locationNames();
+  const names = await referenceData();
   const results = await Promise.all(
     ids.map(async (id) => {
       const detail = await apiGet<{ listing: ApiListing }>(`/api/listings/${id}`);

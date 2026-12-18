@@ -3,6 +3,7 @@ using Azbakeya.Api.Auth;
 using Azbakeya.Api.Middleware;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Infrastructure.Database;
+using Azbakeya.Infrastructure.Email;
 using Azbakeya.Infrastructure.Security;
 using Azbakeya.Infrastructure.Storage;
 using Azbakeya.Modules.Ads;
@@ -15,6 +16,7 @@ using Azbakeya.Modules.Auth;
 using Azbakeya.Modules.Users;
 using Dapper;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -28,6 +30,28 @@ builder.Services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
 builder.Services.AddSingleton<ISessionTokenService, SessionTokenService>();
 builder.Services.AddSingleton<IClock, Azbakeya.Infrastructure.Time.SystemClock>();
 
+builder.Services.Configure<EmailOptions>(config.GetSection("Email"));
+builder.Services.Configure<GoogleOptions>(config.GetSection("Google"));
+
+// One switch decides where email goes. With no configuration at all it stays on the console
+// sender, which writes the whole message to the log: the verification and reset flows work on a
+// fresh checkout with no account anywhere, and nothing leaves the machine.
+var emailProvider = (config["Email:Provider"] ?? "console").Trim();
+if (emailProvider.Equals("smtp", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+}
+else
+{
+    builder.Services.AddSingleton<IEmailSender, ConsoleEmailSender>();
+}
+
+builder.Services.AddScoped<IEmailTokenRepository, EmailTokenRepository>();
+builder.Services.AddScoped<IOAuthLoginStateStore, OAuthLoginStateStore>();
+builder.Services.AddHttpClient<IGoogleOAuthClient, GoogleOAuthClient>();
+builder.Services.AddScoped<EmailAuthService>();
+builder.Services.AddScoped<GoogleAuthService>();
+
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ISessionRepository, SessionRepository>();
 builder.Services.AddScoped<ILocationRepository, LocationRepository>();
@@ -35,6 +59,7 @@ builder.Services.AddScoped<AuthService>();
 
 builder.Services.AddScoped<ICatalogRepository, CatalogRepository>();
 builder.Services.AddScoped<IListingRepository, ListingRepository>();
+builder.Services.AddScoped<BulkImportService>();
 builder.Services.AddScoped<IFavoriteRepository, FavoriteRepository>();
 builder.Services.AddScoped<IChatRepository, ChatRepository>();
 builder.Services.AddSingleton<IObjectStorage, R2ObjectStorage>();
@@ -113,15 +138,24 @@ app.MapGet("/health/ready", async (IDbConnectionFactory factory, CancellationTok
     return ok ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503);
 }).WithTags("Health");
 
-app.MapAuthEndpoints(new AuthOptions { SecureCookies = !isDevelopment, AllowedOrigins = allowedOrigins });
+var authOptions = new AuthOptions { SecureCookies = !isDevelopment, AllowedOrigins = allowedOrigins };
+
+app.MapAuthEndpoints(authOptions);
+app.MapEmailAuthEndpoints();
+app.MapGoogleAuthEndpoints(authOptions);
 app.MapUsersEndpoints();
 app.MapCatalogEndpoints();
+app.MapBulkImportEndpoints();
 app.MapEngagementEndpoints();
 app.MapExchangeEndpoints();
 app.MapBookstoreEndpoints();
 app.MapModerationEndpoints();
 app.MapNotificationEndpoints();
 app.MapAdsEndpoints();
+
+app.Logger.LogInformation("Email provider: {Provider}. Google sign-in configured: {Google}.",
+    emailProvider,
+    app.Services.GetRequiredService<IOptions<GoogleOptions>>().Value.IsConfigured);
 
 app.Run();
 return 0;

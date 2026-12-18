@@ -31,7 +31,7 @@ public sealed record ListingResponse(
     string? CoverUrl, string SourceMethod, string Status, DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? SoldAt,
     IReadOnlyList<PhotoResponse> Photos, string? Publisher, string? Edition, int? PageCount,
-    long CatalogNo, string? CoverPlateTone);
+    long CatalogNo, string? CoverPlateTone, Guid? BranchId);
 
 public sealed record PagedResponse<T>(IReadOnlyList<T> Items, int Page, int PageSize, int Total, int TotalPages)
 {
@@ -56,5 +56,5 @@ public static class ListingMapper
         listing.PriceEgp, listing.Quantity, listing.CoverUrl, listing.SourceMethod.ToString(),
         listing.Status.ToString(), listing.CreatedAt, listing.UpdatedAt, listing.ExpiresAt, listing.SoldAt,
         photos.Select(p => new PhotoResponse(p.Id, p.ImageUrl, p.SortOrder)).ToList(), listing.Publisher,
-        listing.Edition, listing.PageCount, listing.CatalogNo, listing.CoverPlateTone);
+        listing.Edition, listing.PageCount, listing.CatalogNo, listing.CoverPlateTone, listing.BranchId);
 }

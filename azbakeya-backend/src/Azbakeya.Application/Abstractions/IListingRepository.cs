@@ -23,6 +23,8 @@ public sealed record NewListing
     public decimal? PriceEgp { get; init; }
     public required int Quantity { get; init; }
     public string? CoverUrl { get; init; }
+    /// <summary>The shop branch this listing belongs to, when the seller named one.</summary>
+    public Guid? BranchId { get; init; }
     public required SourceMethod SourceMethod { get; init; }
     public required ListingStatus Status { get; init; }
 }
@@ -67,12 +69,26 @@ public sealed record ListingQuery
 
 public sealed record ListingPage(IReadOnlyList<Listing> Items, int Total);
 
+public sealed record GenreCount(short GenreId, int Count);
+
 public interface IListingRepository
 {
     Task<Listing?> GetByIdAsync(Guid id, CancellationToken ct);
     Task<ListingPage> SearchAsync(ListingQuery query, CancellationToken ct);
     Task<ListingPage> ListBySellerAsync(Guid sellerId, int page, int pageSize, CancellationToken ct);
+
+    /// <summary>Active listings per genre. The browse index prints these numbers next to a genre.</summary>
+    Task<IReadOnlyList<GenreCount>> GenreCountsAsync(CancellationToken ct);
     Task<Listing> CreateAsync(NewListing listing, CancellationToken ct);
+
+    /// <summary>
+    /// Inserts every listing in one transaction: either the whole sheet lands or none of it does.
+    /// Returns the new ids in the order they were given.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> CreateManyAsync(IReadOnlyList<NewListing> listings, CancellationToken ct);
+
+    /// <summary>Records a completed sheet import. Written after the listings are committed.</summary>
+    Task<Guid> RecordBulkImportAsync(Guid sellerId, string accountType, int rowCount, int imported, int failed, CancellationToken ct);
     Task<bool> UpdateAsync(Guid id, Guid sellerId, ListingPatch patch, CancellationToken ct);
     Task<bool> UpdateStatusAsync(Guid id, Guid sellerId, ListingStatus status, DateTimeOffset? soldAt, CancellationToken ct);
     Task<IReadOnlyList<ListingPhoto>> GetPhotosAsync(Guid listingId, CancellationToken ct);

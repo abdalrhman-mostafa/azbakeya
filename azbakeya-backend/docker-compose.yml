@@ -37,6 +37,16 @@ services:
       Google__ClientId: ${GOOGLE_CLIENT_ID:-}
       Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
       Google__RedirectUri: ${GOOGLE_REDIRECT_URI:-}
+      Google__FrontendOrigin: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      # console keeps the links in the container log; smtp sends them for real.
+      Email__Provider: ${EMAIL_PROVIDER:-console}
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:-no-reply@azbakeya.local}
+      Email__AppBaseUrl: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      Email__Smtp__Host: ${EMAIL_SMTP_HOST:-}
+      Email__Smtp__Port: ${EMAIL_SMTP_PORT:-587}
+      Email__Smtp__Username: ${EMAIL_SMTP_USERNAME:-}
+      Email__Smtp__Password: ${EMAIL_SMTP_PASSWORD:-}
+      Email__Smtp__Security: ${EMAIL_SMTP_SECURITY:-starttls}
     ports:
       - "${API_PORT:-8080}:8080"
 

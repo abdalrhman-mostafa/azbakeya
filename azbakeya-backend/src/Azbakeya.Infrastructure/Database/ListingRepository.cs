@@ -14,6 +14,7 @@ public sealed class ListingRepository : IListingRepository
         l.publisher AS Publisher, l.edition AS Edition, l.page_count AS PageCount,
         l.catalog_no AS CatalogNo, l.cover_plate_tone AS CoverPlateTone,
         l.price_egp AS PriceEgp, l.quantity AS Quantity, l.cover_url AS CoverUrl,
+        l.branch_id AS BranchId,
         l.source_method AS SourceMethod, l.status AS Status, l.created_at AS CreatedAt,
         l.updated_at AS UpdatedAt, l.expires_at AS ExpiresAt, l.sold_at AS SoldAt
         """;
@@ -64,6 +65,18 @@ public sealed class ListingRepository : IListingRepository
         return new ListingPage(rows.Select(r => r.ToDomain()).ToList(), total);
     }
 
+    public async Task<IReadOnlyList<GenreCount>> GenreCountsAsync(CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var rows = await db.QueryAsync<GenreCount>("""
+            select genre_id as GenreId, count(*)::int as Count
+              from catalog.listings
+             where status = 'ACTIVE'
+             group by genre_id
+            """);
+        return rows.ToList();
+    }
+
     public async Task<Listing> CreateAsync(NewListing listing, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
@@ -71,11 +84,11 @@ public sealed class ListingRepository : IListingRepository
             insert into catalog.listings
                 (seller_id, seller_type, book_edition_id, title, author_text, isbn_13, language, genre_id,
                  governorate_id, district_id, listing_type, condition, description, publisher, edition,
-                 page_count, price_egp, quantity, cover_url, source_method, status)
+                 page_count, price_egp, quantity, cover_url, branch_id, source_method, status)
             values
                 (@SellerId, @SellerType, @BookEditionId, @Title, @AuthorText, @Isbn13, @Language, @GenreId,
                  @GovernorateId, @DistrictId, @ListingType, @Condition, @Description, @Publisher, @Edition,
-                 @PageCount, @PriceEgp, @Quantity, @CoverUrl, @SourceMethod, @Status)
+                 @PageCount, @PriceEgp, @Quantity, @CoverUrl, @BranchId, @SourceMethod, @Status)
             returning id as Id, seller_id as SellerId, seller_type as SellerType, book_edition_id as BookEditionId,
                       title as Title, author_text as AuthorText, isbn_13 as Isbn13, language as Language,
                       genre_id as GenreId, governorate_id as GovernorateId, district_id as DistrictId,
@@ -83,6 +96,7 @@ public sealed class ListingRepository : IListingRepository
                       publisher as Publisher, edition as Edition, page_count as PageCount,
                       catalog_no as CatalogNo, cover_plate_tone as CoverPlateTone,
                       price_egp as PriceEgp, quantity as Quantity, cover_url as CoverUrl,
+                      branch_id as BranchId,
                       source_method as SourceMethod, status as Status, created_at as CreatedAt,
                       updated_at as UpdatedAt, expires_at as ExpiresAt, sold_at as SoldAt
             """, new
@@ -106,11 +120,87 @@ public sealed class ListingRepository : IListingRepository
             listing.PriceEgp,
             listing.Quantity,
             listing.CoverUrl,
+            listing.BranchId,
             SourceMethod = listing.SourceMethod.ToString(),
             Status = listing.Status.ToString()
         });
 
         return row.ToDomain();
+    }
+
+    public async Task<IReadOnlyList<Guid>> CreateManyAsync(IReadOnlyList<NewListing> listings, CancellationToken ct)
+    {
+        if (listings.Count == 0) return Array.Empty<Guid>();
+
+        using var db = await _factory.OpenAsync(ct);
+        using var tx = db.BeginTransaction();
+
+        var ids = new List<Guid>(listings.Count);
+        foreach (var listing in listings)
+        {
+            // One statement per row inside ONE transaction: a failure anywhere rolls the sheet back,
+            // so a bad row can never leave half a sheet imported.
+            var id = await db.ExecuteScalarAsync<Guid>("""
+                insert into catalog.listings
+                    (seller_id, seller_type, title, author_text, isbn_13, language, genre_id,
+                     governorate_id, district_id, listing_type, condition, description, publisher, edition,
+                     page_count, price_egp, quantity, cover_url, branch_id, source_method, status)
+                values
+                    (@SellerId, @SellerType, @Title, @AuthorText, @Isbn13, @Language, @GenreId,
+                     @GovernorateId, @DistrictId, @ListingType, @Condition, @Description, @Publisher, @Edition,
+                     @PageCount, @PriceEgp, @Quantity, @CoverUrl, @BranchId, @SourceMethod, @Status)
+                returning id
+                """, new
+            {
+                listing.SellerId,
+                SellerType = listing.SellerType.ToString(),
+                listing.Title,
+                listing.AuthorText,
+                listing.Isbn13,
+                listing.Language,
+                listing.GenreId,
+                listing.GovernorateId,
+                listing.DistrictId,
+                ListingType = listing.ListingType.ToString(),
+                Condition = listing.Condition.ToString(),
+                listing.Description,
+                listing.Publisher,
+                listing.Edition,
+                listing.PageCount,
+                listing.PriceEgp,
+                listing.Quantity,
+                listing.CoverUrl,
+                listing.BranchId,
+                SourceMethod = listing.SourceMethod.ToString(),
+                Status = listing.Status.ToString()
+            }, tx);
+
+            ids.Add(id);
+        }
+
+        tx.Commit();
+        return ids;
+    }
+
+    public async Task<Guid> RecordBulkImportAsync(Guid sellerId, string accountType, int rowCount, int imported, int failed, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteScalarAsync<Guid>("""
+            insert into catalog.bulk_import_jobs
+                (bookstore_user_id, file_url, status, total_rows, row_count, imported_count, failed_count,
+                 account_type, finished_at)
+            values
+                (@sellerId, null, @status, @rowCount, @rowCount, @imported, @failed, @accountType, now())
+            returning id
+            """, new
+        {
+            sellerId,
+            status = failed > 0 ? "FAILED" : "DONE",
+            rowCount,
+            imported,
+            failed,
+            accountType
+        });
     }
 
     public async Task<bool> UpdateAsync(Guid id, Guid sellerId, ListingPatch patch, CancellationToken ct)
@@ -285,6 +375,7 @@ public sealed class ListingRepository : IListingRepository
         public decimal? PriceEgp { get; init; }
         public int Quantity { get; init; }
         public string? CoverUrl { get; init; }
+        public Guid? BranchId { get; init; }
         public string SourceMethod { get; init; } = "PHOTO_MANUAL";
         public string Status { get; init; } = "DRAFT";
         public DateTimeOffset CreatedAt { get; init; }
@@ -316,6 +407,7 @@ public sealed class ListingRepository : IListingRepository
             PriceEgp = PriceEgp,
             Quantity = Quantity,
             CoverUrl = CoverUrl,
+            BranchId = BranchId,
             SourceMethod = Enum.Parse<SourceMethod>(SourceMethod),
             Status = Enum.Parse<ListingStatus>(Status),
             CreatedAt = CreatedAt,

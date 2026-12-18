@@ -1,0 +1,164 @@
+using Azbakeya.Application.Abstractions;
+using Azbakeya.Domain.Users;
+using Azbakeya.Infrastructure.Email;
+using Microsoft.Extensions.Options;
+
+namespace Azbakeya.Modules.Auth;
+
+public enum PasswordResetStatus
+{
+    Done,
+    InvalidToken,
+    WeakPassword,
+    UnknownUser
+}
+
+/// <summary>
+/// The two emailed links: "confirm this is your address" and "choose a new password".
+///
+/// Both follow the same shape. A random token is generated, only its hash is stored, it expires,
+/// and the consume is a single atomic statement, so a link works exactly once. Nothing here trusts
+/// a caller's claim about who they are: the token is the only credential.
+/// </summary>
+public sealed class EmailAuthService
+{
+    private readonly IUserRepository _users;
+    private readonly IEmailTokenRepository _tokens;
+    private readonly ISessionRepository _sessions;
+    private readonly IEmailSender _email;
+    private readonly ISessionTokenService _tokenService;
+    private readonly IPasswordHasher _hasher;
+    private readonly IClock _clock;
+    private readonly EmailOptions _options;
+
+    public EmailAuthService(
+        IUserRepository users,
+        IEmailTokenRepository tokens,
+        ISessionRepository sessions,
+        IEmailSender email,
+        ISessionTokenService tokenService,
+        IPasswordHasher hasher,
+        IClock clock,
+        IOptions<EmailOptions> options)
+    {
+        _users = users;
+        _tokens = tokens;
+        _sessions = sessions;
+        _email = email;
+        _tokenService = tokenService;
+        _hasher = hasher;
+        _clock = clock;
+        _options = options.Value;
+    }
+
+    private string Site => _options.AppBaseUrl.TrimEnd('/');
+
+    // ------------------------------------------------------------------ verification
+
+    /// <summary>Issues a fresh verification link and emails it. False when the account has no address.</summary>
+    public async Task<bool> SendVerificationAsync(User user, string? ip, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(user.Email)) return false;
+        if (user.EmailVerifiedAt is not null) return false;
+
+        var token = _tokenService.CreateToken();
+        var expiresAt = _clock.UtcNow.AddHours(Math.Max(_options.VerifyTokenHours, 1));
+
+        await _tokens.IssueAsync(user.Id, EmailTokenPurposes.VerifyEmail, _tokenService.Hash(token), expiresAt, ip, ct);
+
+        var link = $"{Site}/verify-email?token={Uri.EscapeDataString(token)}";
+        await _email.SendAsync(new EmailMessage(
+            user.Email,
+            "Confirm your email address on Azbakeya",
+            $"""
+            Hello {user.FullName},
+
+            Confirm this address so buyers and sellers know the account is yours. The link works once
+            and expires in {Math.Max(_options.VerifyTokenHours, 1)} hours:
+
+            {link}
+
+            أهلاً {user.FullName}،
+            اضغط على الرابط لتأكيد بريدك على أزبكية. الرابط يشتغل مرة واحدة وينتهي بعد {Math.Max(_options.VerifyTokenHours, 1)} ساعة.
+
+            If you did not create an Azbakeya account, ignore this message: nothing has changed.
+            """,
+            $"<p>Hello {user.FullName},</p><p>Confirm this address so buyers and sellers know the account is yours. The link works once and expires in {Math.Max(_options.VerifyTokenHours, 1)} hours.</p><p><a href=\"{link}\">Confirm my email address</a></p><p dir=\"rtl\">اضغط على الرابط لتأكيد بريدك على أزبكية. الرابط يشتغل مرة واحدة وينتهي بعد {Math.Max(_options.VerifyTokenHours, 1)} ساعة.</p><p>If you did not create an Azbakeya account, ignore this message.</p>"),
+            ct);
+
+        return true;
+    }
+
+    /// <summary>Spends a verification link. False when it is unknown, used or expired.</summary>
+    public async Task<bool> ConfirmVerificationAsync(string? token, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return false;
+
+        var userId = await _tokens.ConsumeAsync(
+            _tokenService.Hash(token.Trim()), EmailTokenPurposes.VerifyEmail, _clock.UtcNow, ct);
+        if (userId is not { } id) return false;
+
+        return await _users.SetEmailVerifiedAsync(id, _clock.UtcNow, ct);
+    }
+
+    // ------------------------------------------------------------------ password reset
+
+    /// <summary>
+    /// Always the same outcome, whether or not the address has an account: the caller returns the
+    /// same message either way, so this endpoint cannot be used to find out who is registered.
+    /// </summary>
+    public async Task RequestPasswordResetAsync(string? email, string? ip, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return;
+
+        var user = await _users.FindByEmailAsync(email.Trim(), ct);
+        if (user?.Email is null) return;
+
+        var token = _tokenService.CreateToken();
+        var minutes = Math.Max(_options.ResetTokenMinutes, 5);
+        var expiresAt = _clock.UtcNow.AddMinutes(minutes);
+
+        await _tokens.IssueAsync(user.Id, EmailTokenPurposes.ResetPassword, _tokenService.Hash(token), expiresAt, ip, ct);
+
+        var link = $"{Site}/reset-password?token={Uri.EscapeDataString(token)}";
+        await _email.SendAsync(new EmailMessage(
+            user.Email,
+            "Choose a new Azbakeya password",
+            $"""
+            Hello {user.FullName},
+
+            Someone asked to reset the password on this address. The link works once and expires in
+            {minutes} minutes:
+
+            {link}
+
+            Choosing a new password signs out every other device.
+
+            إذا لم تطلب هذا، تجاهل الرسالة: كلمة السر القديمة لم تتغير.
+            """,
+            $"<p>Hello {user.FullName},</p><p>Someone asked to reset the password on this address. The link works once and expires in {minutes} minutes.</p><p><a href=\"{link}\">Choose a new password</a></p><p>Choosing a new password signs out every other device.</p><p dir=\"rtl\">إذا لم تطلب هذا، تجاهل الرسالة: كلمة السر القديمة لم تتغير.</p>"),
+            ct);
+    }
+
+    /// <summary>
+    /// Spends a reset link and sets the new password. Every existing session is revoked in the same
+    /// call, because a reset usually means the old password is not trusted any more.
+    /// </summary>
+    public async Task<PasswordResetStatus> ResetPasswordAsync(string? token, string? password, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return PasswordResetStatus.InvalidToken;
+
+        var problem = AuthValidator.ValidatePassword(password);
+        if (problem is not null) return PasswordResetStatus.WeakPassword;
+
+        var userId = await _tokens.ConsumeAsync(
+            _tokenService.Hash(token.Trim()), EmailTokenPurposes.ResetPassword, _clock.UtcNow, ct);
+        if (userId is not { } id) return PasswordResetStatus.InvalidToken;
+
+        var updated = await _users.SetPasswordHashAsync(id, _hasher.Hash(password!), ct);
+        if (!updated) return PasswordResetStatus.UnknownUser;
+
+        await _sessions.RevokeAllForUserAsync(id, _clock.UtcNow, ct);
+        return PasswordResetStatus.Done;
+    }
+}

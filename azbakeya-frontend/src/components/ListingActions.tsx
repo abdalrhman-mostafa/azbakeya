@@ -1,6 +1,6 @@
 "use client";
 
-import { apiMutate } from "@/lib/api";
+import { ApiError, apiMutate } from "@/lib/api";
 
 import Link from "next/link";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { ArrowRightIcon, CheckIcon, FlagIcon, SwapIcon } from "@/components/icon
 import { useLocalList } from "@/components/local-store";
 import { BOOKS } from "@/data/books";
 import type { BookListing, ExchangeProposal, Seller } from "@/data/types";
+import { contactMessage, facebookHref, whatsAppHref } from "@/lib/contact";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 
 export function ListingActions({
@@ -83,13 +84,32 @@ function ContactDialog({
   book: BookListing;
   seller: Seller;
 }) {
-  const waNumber = (seller.whatsapp ?? "").replace(/[^0-9]/g, "");
-  const priceLine = book.priceAsEntered
-    ? `${book.priceAsEntered} EGP`
-    : "an exchange";
-  const waHref = `https://wa.me/${waNumber}?text=${encodeURIComponent(
-    `Hi ${seller.name}, I saw your listing for ${book.title} on Azbakeya (${priceLine}). Is it still available?`,
-  )}`;
+  const [starting, setStarting] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+
+  const message = contactMessage(seller.name, book.title, book.priceAsEntered || null);
+  const waHref = whatsAppHref(seller.whatsapp, message);
+  const fbHref = facebookHref(seller.facebook);
+  const hasContact = Boolean(waHref || fbHref);
+
+  // The honest path when a seller has set neither channel: the listing is real, the contact is
+  // simply not there, and the buyer is told so with a way forward instead of an empty dialog.
+  async function messageOnAzbakeya() {
+    setStarting(true);
+    try {
+      const started = await apiMutate<{ id: string }>("/api/chat/conversations", "POST", {
+        listingId: book.id,
+      });
+      window.location.href = started?.id ? `/messages?c=${started.id}` : "/messages";
+    } catch (cause) {
+      setChatError(
+        cause instanceof ApiError && cause.status === 401
+          ? "Sign in to message the seller here on Azbakeya."
+          : "The message thread could not start. Try again, or open the seller's profile.",
+      );
+      setStarting(false);
+    }
+  }
 
   return (
     <Modal
@@ -98,59 +118,85 @@ function ContactDialog({
       title={`Contact ${seller.name}`}
       description="Azbakeya takes no payment and no commission. You agree the price and the handover directly with the seller."
     >
-      <ul className="space-y-2.5">
-        {waNumber && (
-          <li>
-            <a
-              href={waHref}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="flex items-center gap-3 rounded-none bg-sage/12 p-4 transition-colors duration-[140ms] ease-out hover:bg-sage/18"
-            >
-              <span className="flex size-10 items-center justify-center rounded-none bg-sage text-white">
-                <WhatsAppMark size={19} />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[14px] font-semibold text-charcoal">
-                  Message on WhatsApp
+      {hasContact ? (
+        <ul className="space-y-2.5">
+          {waHref && (
+            <li>
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="flex items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
+              >
+                <span className="flex size-10 items-center justify-center bg-accent text-cream-2">
+                  <WhatsAppMark size={19} />
                 </span>
-                <span className="block truncate text-[12.5px] text-taupe tabular-nums">
-                  {seller.whatsapp}
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-semibold text-brown">
+                    Message on WhatsApp
+                  </span>
+                  <span className="block truncate text-[12.5px] text-muted tabular-nums">
+                    {seller.whatsapp}
+                  </span>
                 </span>
-              </span>
-              <ArrowRightIcon size={17} className="ml-auto text-taupe" />
-            </a>
-          </li>
-        )}
+                <ArrowRightIcon size={17} className="ml-auto text-muted" />
+              </a>
+            </li>
+          )}
 
-        {seller.facebook && (
-          <li>
-            <a
-              href={`https://${seller.facebook}`}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="flex items-center gap-3 rounded-none bg-slate/10 p-4 transition-colors duration-[140ms] ease-out hover:bg-slate/16"
-            >
-              <span className="flex size-10 items-center justify-center rounded-none bg-slate text-white">
-                <FacebookMark size={19} />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[14px] font-semibold text-charcoal">
-                  Message on Facebook
+          {fbHref && (
+            <li>
+              <a
+                href={fbHref}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="flex items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
+              >
+                <span className="flex size-10 items-center justify-center border border-brown text-brown">
+                  <FacebookMark size={19} />
                 </span>
-                <span className="block truncate text-[12.5px] text-taupe">
-                  {seller.facebook}
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-semibold text-brown">
+                    Message on Facebook
+                  </span>
+                  <span className="block truncate text-[12.5px] text-muted">
+                    {seller.facebook?.replace(/^https:\/\/(www\.)?facebook\.com\//, "facebook.com/")}
+                  </span>
                 </span>
-              </span>
-              <ArrowRightIcon size={17} className="ml-auto text-taupe" />
-            </a>
-          </li>
-        )}
-      </ul>
+                <ArrowRightIcon size={17} className="ml-auto text-muted" />
+              </a>
+            </li>
+          )}
+        </ul>
+      ) : (
+        <div className="border-t border-rule pt-4">
+          <p className="t-body-sm text-brown-2">
+            {seller.name} has not added a WhatsApp number or a Facebook page yet, so there is no
+            link to open. The listing itself is still live.
+          </p>
+          <button
+            type="button"
+            onClick={() => void messageOnAzbakeya()}
+            disabled={starting}
+            className={cx(pillBase, pillSize.md, pill.outline, "mt-3 w-full")}
+          >
+            {starting ? "Opening a thread…" : "Message on Azbakeya instead"}
+          </button>
+          {chatError && (
+            <p role="alert" className="mt-2 text-[12.5px] text-accent">
+              {chatError}
+            </p>
+          )}
+          <p className="t-meta mt-3 text-muted">
+            Sellers set their contact details on their profile. If this is your listing, add them
+            on My profile so buyers can reach you.
+          </p>
+        </div>
+      )}
 
-      <p className="mt-4 rounded-none bg-oatmeal px-4 py-3 text-[12.5px] leading-relaxed text-taupe">
-        The seller set this price. It is shown here exactly as they entered it
-        and Azbakeya never changes it.
+      <p className="mt-4 bg-oatmeal px-4 py-3 text-[12.5px] leading-relaxed text-muted">
+        The seller set this price. It is shown here exactly as they entered it and Azbakeya never
+        changes it.
       </p>
     </Modal>
   );

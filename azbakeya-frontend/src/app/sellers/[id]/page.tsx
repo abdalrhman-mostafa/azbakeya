@@ -6,6 +6,7 @@ import { SellerTypePill, VerifiedPill } from "@/components/Badges";
 import { FacebookMark, WhatsAppMark } from "@/components/brand-icons";
 import { MapPinIcon } from "@/components/icons";
 import { liveListingsBySeller, liveSeller } from "@/lib/live";
+import { facebookHref, whatsAppHref } from "@/lib/contact";
 import { formatDate, initials } from "@/lib/format";
 import { cx, pageTitle, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 
@@ -26,7 +27,8 @@ export default async function SellerPage({
   if (!seller) notFound();
 
   const listings = await liveListingsBySeller(seller.id);
-  const waNumber = (seller.whatsapp ?? "").replace(/[^0-9]/g, "");
+  const waHref = whatsAppHref(seller.whatsapp);
+  const fbHref = facebookHref(seller.facebook);
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6">
@@ -55,27 +57,33 @@ export default async function SellerPage({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {waNumber && (
+            {waHref && (
               <a
-                href={`https://wa.me/${waNumber}`}
+                href={waHref}
                 target="_blank"
                 rel="noreferrer noopener"
-                className={cx(pillBase, pillSize.md, pill.sage)}
+                className={cx(pillBase, pillSize.md, pill.accent)}
               >
                 <WhatsAppMark size={16} />
                 WhatsApp
               </a>
             )}
-            {seller.facebook && (
+            {fbHref && (
               <a
-                href={`https://${seller.facebook}`}
+                href={fbHref}
                 target="_blank"
                 rel="noreferrer noopener"
-                className={cx(pillBase, pillSize.md, pill.slate)}
+                className={cx(pillBase, pillSize.md, pill.outline)}
               >
                 <FacebookMark size={16} />
                 Facebook
               </a>
+            )}
+            {!waHref && !fbHref && (
+              <p className="t-meta max-w-[260px] text-muted">
+                {seller.name} has not added a contact channel yet. Open one of the listings below to
+                message them here.
+              </p>
             )}
           </div>
         </div>

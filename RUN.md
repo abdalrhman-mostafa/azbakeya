@@ -82,10 +82,38 @@ server`. Nothing else breaks.
 | `Storage__MaxPhotosPerListing` | `8` |
 | `Storage__UploadUrlTtlSeconds` | `900` |
 
-### Google sign-in, optional and not implemented
+### Google sign-in, optional
 
-`Google__ClientId`, `Google__ClientSecret`, `Google__RedirectUri` are read from configuration but the
-OAuth flow is **not written**. Setting them changes nothing.
+| Variable | Example | What it is |
+| --- | --- | --- |
+| `Google__ClientId` | `1234.apps.googleusercontent.com` | From Google Cloud Console |
+| `Google__ClientSecret` | `GOCSPX-...` | From Google Cloud Console |
+| `Google__RedirectUri` | `https://azbakeya.com/api/auth/google/callback` | Must match the console exactly. It is on the **site's** origin, not the API's |
+| `Google__FrontendOrigin` | `https://azbakeya.com` | Where the callback sends the browser afterwards |
+
+Leave any of the first three empty and the two Google routes answer 503 with a message saying so;
+nothing else changes. The exact console steps (consent screen, client, redirect URIs, scopes) are in
+`CHANGES-contact-auth-import-ci.md`.
+
+### Email, for the verification and reset links
+
+`Email__Provider` is `console` by default: the whole message, link included, is written to the API's
+log, which is how the flows work on a fresh checkout with no account anywhere. Set it to `smtp` to
+send for real.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `Email__Provider` | `console` | `console` or `smtp` |
+| `Email__FromAddress` | `no-reply@azbakeya.local` | The From address |
+| `Email__FromName` | `Azbakeya` | The From name |
+| `Email__AppBaseUrl` | `http://localhost:3000` | Where the emailed links point: the site, not the API |
+| `Email__VerifyTokenHours` | `24` | How long a confirmation link lives |
+| `Email__ResetTokenMinutes` | `60` | How long a reset link lives |
+| `Email__Smtp__Host` | empty | Provider SMTP host |
+| `Email__Smtp__Port` | `587` | |
+| `Email__Smtp__Username` | empty | |
+| `Email__Smtp__Password` | empty | Never commit this |
+| `Email__Smtp__Security` | `starttls` | `starttls`, `ssl` or `none` |
 
 ### The worker
 
@@ -204,6 +232,22 @@ curl -s http://localhost:3000/api/locations/governorates | head -c 80   # JSON t
 Then in a browser: open http://localhost:3000/browse, create an account at /register, list a book at
 /sell, and it appears on /browse and in /dashboard.
 
+## Bulk import
+
+`/sell/bulk` (signed in) lists many books at once from a CSV. The template is
+`GET /api/listings/bulk/template`, or the "Download the template" button on the page.
+
+The file is parsed in the browser and never uploaded, so it is read once. "Check the sheet" sends the
+rows to `POST /api/listings/bulk/preview`, which writes nothing and answers with a verdict per row;
+"Import" sends the same rows to `POST /api/listings/bulk/commit`, which re-checks them and inserts the
+whole sheet in one transaction. If any row would fail, nothing is created and the sheet comes back
+with the reasons.
+
+Columns: `title, author, publisher, condition, price, genre, isbn, copies, cover_url, governorate,
+district, language, branch`. Save from Excel as **CSV UTF-8**. Arabic values work in every column
+(genre, governorate and district are matched in English or Arabic, and Arabic-Indic digits in a price
+are read as numbers). One sheet holds up to 500 rows.
+
 ## Covers, districts and ISBN scanning
 
 **Districts.** `auth.districts` holds the full administrative list: 399 units (qism, markaz, new
@@ -215,13 +259,15 @@ include villages (5,773 of them exist) or informal neighbourhood names that are 
 units, so a seller picks the district the post office would use. Counts run from 6 (New Valley) to
 43 (Cairo).
 
-**Covers.** A listing shows the real cover image when there is one:
+**Covers.** A listing shows the real cover image when there is one, in this order:
 
 1. the image the seller uploaded, or the cover the ISBN lookup returned, stored in
    `catalog.listings.cover_url`;
-2. otherwise `GET /covers/{isbn}` in the frontend, which reads the Open Library cover for that ISBN
-   once and then serves it from the Next cache for 30 days;
-3. otherwise the colour block the site always drew.
+2. otherwise `GET /covers/{isbn}` in the frontend, which asks Open Library first and Google Books
+   second (Google Books is much better for Arabic titles), renders the result once as 1200px WebP and
+   caches it per ISBN for 30 days. A source that is slow or down is a miss, not a delay: each gets
+   2.5 seconds;
+3. otherwise the colour block the site always drew, whose tone follows the copy's condition.
 
 A cover that 404s or fails to load never breaks a card: it falls back to the next step. The colour
 picker in the sell form is labelled as the fallback colour.
@@ -305,7 +351,18 @@ Type the ISBN in the same dialog; it goes through the same lookup.
 
 ## What is not runnable yet
 
-- Google sign-in: not implemented.
 - Payments: no provider, so ad campaigns cannot be activated.
 - Push notifications: no provider; in-app notifications work.
-- The Docker Compose path above: written, never executed.
+- The Docker Compose path above: written, never executed on the machine this was built on. The CI
+  workflow does build the image and start it against a real PostgreSQL 16, which is the closest thing
+  to a proof it has had.
+- Email delivery and Google sign-in: the code paths are complete, but neither has been run against a
+  real provider here. The console sender is the default and needs nothing.
+
+## CI
+
+`.github/workflows/ci.yml` runs on push to `main`, on pull requests, and by hand. It builds the
+frontend (lint, type check, build), builds the backend, applies the migrations to a PostgreSQL 16
+service container, runs both test projects against it, and builds and starts the Docker image to check
+`/health`. It finds the project folders itself, so it works whether they sit at the repository root
+or one folder down.

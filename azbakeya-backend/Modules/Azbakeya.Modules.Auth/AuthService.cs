@@ -56,7 +56,9 @@ public sealed class AuthService
             AccountType = accountType,
             AccountStatus = AccountStatus.ACTIVE,
             DistrictId = request.DistrictId,
-            WhatsappNumber = phone
+            // The number a buyer's WhatsApp button will open, in the one shape the link builder
+            // and the database both accept. Null when it cannot be dialled internationally.
+            WhatsappNumber = ContactLinks.NormalizeWhatsApp(phone)
         }, ct);
 
         if (accountType == AccountType.BOOKSTORE && !string.IsNullOrWhiteSpace(request.StoreName))

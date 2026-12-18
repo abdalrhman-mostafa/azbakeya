@@ -1,0 +1,75 @@
+# Azbakeya — everything that must never reach GitHub.
+#
+# This file sits at the repository root and applies to every folder under it, whether the projects
+# are at the root or one level down.
+#
+# What is deliberately NOT ignored: azbakeya-backend/.env.example and
+# azbakeya-backend/src/Azbakeya.Api/appsettings.Development.example.json. Those are the committed
+# templates with placeholder values, and they are the only config files that should be in git.
+
+# ---------------------------------------------------------------- dependencies and build output
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+bin/
+obj/
+*.tsbuildinfo
+next-env.d.ts
+TestResults/
+*.nupkg
+
+# ---------------------------------------------------------------- configuration with real values
+.env
+.env.*
+!.env.example
+appsettings.Development.json
+appsettings.Production.json
+appsettings.Staging.json
+appsettings.*.Local.json
+!appsettings.Development.example.json
+*.local.json
+secrets.json
+
+# ---------------------------------------------------------------- keys, certificates, credentials
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+*.kubeconfig
+.npmrc
+.pypirc
+.netrc
+
+# ---------------------------------------------------------------- local databases and dumps
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.backup
+pgdata/
+postgres-data/
+
+# ---------------------------------------------------------------- uploads and other local state
+/uploads/
+storage/
+tmp/
+.cache/
+
+# ---------------------------------------------------------------- editors, OS, logs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*

@@ -5,20 +5,10 @@ import { useEffect, useState } from "react";
 import { SlidersIcon, XIcon } from "@/components/icons";
 import { districtsOf } from "@/components/use-locations";
 import type { Locations } from "@/lib/live-locations";
-import type { Condition, Genre, ListingType } from "@/data/types";
+import type { Condition, ListingType } from "@/data/types";
 import { LANGUAGES } from "@/data/user";
 import { buildQuery, type BrowseParams } from "@/lib/browse";
 import { chip, cx, pill, pillBase, pillSize } from "@/lib/ui";
-
-const GENRES: Genre[] = [
-  "Fiction",
-  "Education",
-  "History",
-  "Science",
-  "Self-Development",
-  "Children",
-  "Other",
-];
 
 const CONDITIONS: Condition[] = ["New", "Like New", "Good", "Acceptable"];
 const LISTING_TYPES: ListingType[] = [
@@ -32,10 +22,15 @@ export function Filters({
   params,
   resultCount,
   locations,
+  genres,
+  genreCounts,
 }: {
   params: BrowseParams;
   resultCount: number;
   locations: Locations;
+  /** The whole taxonomy, from GET /api/genres. The chips are built from it, not from a copy. */
+  genres: { id: number; nameEn: string }[];
+  genreCounts?: Map<number, number>;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -61,6 +56,8 @@ export function Filters({
       update={update}
       resultCount={resultCount}
       locations={locations}
+      genres={genres}
+      genreCounts={genreCounts}
     />
   );
 
@@ -137,11 +134,15 @@ function FilterControls({
   update,
   resultCount,
   locations,
+  genres,
+  genreCounts,
 }: {
   params: BrowseParams;
   update: (patch: Partial<BrowseParams>) => void;
   resultCount: number;
   locations: Locations;
+  genres: { id: number; nameEn: string }[];
+  genreCounts?: Map<number, number>;
 }) {
   const districts = districtsOf(locations, params.governorate ?? "");
   const hasFilters = Boolean(
@@ -189,14 +190,15 @@ function FilterControls({
 
       <Field label="Genre">
         <div className="flex flex-wrap gap-1.5">
-          {GENRES.map((genre) => {
-            const active = params.genre === genre;
+          {genres.map((genre) => {
+            const name = genre.nameEn;
+            const active = params.genre === name;
             return (
               <button
-                key={genre}
+                key={genre.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => update({ genre: active ? undefined : genre })}
+                onClick={() => update({ genre: active ? undefined : name })}
                 className={cx(
                   chip,
                   active
@@ -204,7 +206,10 @@ function FilterControls({
                     : "bg-oatmeal text-charcoal hover:bg-sand",
                 )}
               >
-                {genre}
+                {name}
+                {genreCounts && (
+                  <span className="ml-1.5 tabular-nums opacity-70">{genreCounts.get(genre.id) ?? 0}</span>
+                )}
               </button>
             );
           })}

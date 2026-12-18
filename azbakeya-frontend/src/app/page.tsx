@@ -4,7 +4,7 @@ import { SearchBar } from "@/components/SearchBar";
 import { Shelf } from "@/components/Shelf";
 import { Wordmark } from "@/components/Wordmark";
 import { ArrowRightIcon } from "@/components/icons";
-import { liveListings } from "@/lib/live";
+import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
 
 const BAND_ITEMS = [
   { no: "01", title: "Free to list", body: "No listing fee" },
@@ -15,9 +15,11 @@ const BAND_ITEMS = [
 export default async function HomePage() {
   // The home page shows the same catalogue as /browse, not a sample list: what he sees here is
   // what is actually listed.
-  const [live, exchange] = await Promise.all([
+  const [live, exchange, genres, genreCounts] = await Promise.all([
     liveListings("pageSize=12&sort=newest"),
     liveListings("pageSize=8&listingType=EXCHANGE"),
+    liveGenres(),
+    liveGenreCounts(),
   ]);
   const recent = live.listings;
   const popular = exchange.listings;
@@ -74,7 +76,7 @@ export default async function HomePage() {
       </div>
 
       <div className="shell">
-        <CategoryTiles />
+        <CategoryTiles genres={genres} counts={genreCounts} />
       </div>
 
       <div className="shell">

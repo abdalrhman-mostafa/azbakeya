@@ -28,6 +28,8 @@ public sealed record Listing
     public decimal? PriceEgp { get; init; }
     public required int Quantity { get; init; }
     public string? CoverUrl { get; init; }
+    /// <summary>The shop branch this listing belongs to, when the seller named one.</summary>
+    public Guid? BranchId { get; init; }
     public required SourceMethod SourceMethod { get; init; }
     public required ListingStatus Status { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }

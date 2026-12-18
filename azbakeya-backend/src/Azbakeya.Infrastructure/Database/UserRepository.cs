@@ -98,39 +98,113 @@ public sealed class UserRepository : IUserRepository
             """, new { userId, storeName });
     }
 
-    public async Task<Guid?> FindOrCreateGoogleUserAsync(string providerUserId, string email, string fullName, DateTimeOffset verifiedAt, CancellationToken ct)
+    public async Task<PublicUserProfile?> FindPublicProfileAsync(Guid id, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var row = await db.QuerySingleOrDefaultAsync<PublicUserRow>("""
+            select u.id                         as Id,
+                   coalesce(bp.store_name, u.full_name) as DisplayName,
+                   u.account_type               as AccountType,
+                   (bp.verified_at is not null) as Verified,
+                   bp.bio                       as Bio,
+                   u.whatsapp_number            as WhatsappNumber,
+                   u.facebook_url               as FacebookUrl,
+                   u.district_id                as DistrictId,
+                   u.created_at                 as CreatedAt,
+                   bp.store_name                as StoreName
+              from auth.users u
+              left join auth.bookstore_profiles bp on bp.user_id = u.id
+             where u.id = @id
+            """, new { id });
+        return row?.ToPublic();
+    }
+
+    public async Task<bool> SetEmailVerifiedAsync(Guid userId, DateTimeOffset verifiedAt, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var affected = await db.ExecuteAsync("""
+            update auth.users
+               set email_verified_at = coalesce(email_verified_at, @verifiedAt),
+                   updated_at = now()
+             where id = @userId
+            """, new { userId, verifiedAt });
+        return affected > 0;
+    }
+
+    public async Task<bool> SetPasswordHashAsync(Guid userId, string passwordHash, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var affected = await db.ExecuteAsync("""
+            update auth.users
+               set password_hash = @passwordHash,
+                   updated_at = now()
+             where id = @userId
+            """, new { userId, passwordHash });
+        return affected > 0;
+    }
+
+    public async Task<GoogleLinkResult> LinkOrCreateGoogleUserAsync(GoogleUserInfo identity, DateTimeOffset now, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
         using var tx = db.BeginTransaction();
 
-        var existing = await db.QuerySingleOrDefaultAsync<Guid?>("""
+        var existingIdentity = await db.QuerySingleOrDefaultAsync<Guid?>("""
             select user_id from auth.oauth_identities
              where provider = 'GOOGLE' and provider_user_id = @providerUserId
-            """, new { providerUserId }, tx);
+            """, new { providerUserId = identity.ProviderUserId }, tx);
 
-        if (existing is { } found)
+        if (existingIdentity is { } known)
         {
             tx.Commit();
-            return found;
+            return new GoogleLinkResult(GoogleLinkStatus.Linked, known);
+        }
+
+        // Without a confirmed address, Google is only repeating what someone typed when they made
+        // the Google account. Joining it to an existing Azbakeya account would hand that account to
+        // whoever typed it, so nothing is linked and nothing is created.
+        if (!identity.EmailVerified)
+        {
+            tx.Rollback();
+            return new GoogleLinkResult(GoogleLinkStatus.EmailUnverified, null);
         }
 
         var byEmail = await db.QuerySingleOrDefaultAsync<Guid?>(
-            "select id from auth.users where lower(email) = lower(@email) limit 1", new { email }, tx);
+            "select id from auth.users where lower(email) = lower(@email) limit 1",
+            new { email = identity.Email }, tx);
 
-        var userId = byEmail ?? await db.ExecuteScalarAsync<Guid>("""
-            insert into auth.users (full_name, email, account_type, account_status, email_verified_at)
-            values (@fullName, @email, 'INDIVIDUAL', 'ACTIVE', @verifiedAt)
-            returning id
-            """, new { fullName, email, verifiedAt }, tx);
+        Guid userId;
+        GoogleLinkStatus status;
+
+        if (byEmail is { } found)
+        {
+            userId = found;
+            status = GoogleLinkStatus.Linked;
+            // Google has now proved the address this account already claimed, so it is verified.
+            await db.ExecuteAsync("""
+                update auth.users
+                   set email_verified_at = coalesce(email_verified_at, @now),
+                       updated_at = now()
+                 where id = @userId
+                """, new { userId, now }, tx);
+        }
+        else
+        {
+            userId = await db.ExecuteScalarAsync<Guid>("""
+                insert into auth.users (full_name, email, account_type, account_status, email_verified_at)
+                values (@fullName, @email, 'INDIVIDUAL', 'ACTIVE', @now)
+                returning id
+                """, new { fullName = identity.FullName, email = identity.Email, now }, tx);
+            status = GoogleLinkStatus.Created;
+        }
 
         await db.ExecuteAsync("""
             insert into auth.oauth_identities (provider, provider_user_id, user_id)
             values ('GOOGLE', @providerUserId, @userId)
             on conflict (provider, provider_user_id) do nothing
-            """, new { providerUserId, userId }, tx);
+            """, new { providerUserId = identity.ProviderUserId, userId }, tx);
 
         tx.Commit();
-        return userId;
+        return new GoogleLinkResult(status, userId);
     }
 
     private sealed class UserRow
@@ -165,5 +239,23 @@ public sealed class UserRepository : IUserRepository
             EmailVerifiedAt = EmailVerifiedAt,
             CreatedAt = CreatedAt
         };
+    }
+
+    private sealed class PublicUserRow
+    {
+        public Guid Id { get; init; }
+        public string DisplayName { get; init; } = "";
+        public string AccountType { get; init; } = "INDIVIDUAL";
+        public bool Verified { get; init; }
+        public string? Bio { get; init; }
+        public string? WhatsappNumber { get; init; }
+        public string? FacebookUrl { get; init; }
+        public short? DistrictId { get; init; }
+        public DateTimeOffset CreatedAt { get; init; }
+        public string? StoreName { get; init; }
+
+        public PublicUserProfile ToPublic() => new(
+            Id, DisplayName, AccountType, Verified, Bio, WhatsappNumber, FacebookUrl,
+            DistrictId, CreatedAt, StoreName);
     }
 }

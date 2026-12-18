@@ -1,0 +1,378 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { CheckIcon, SpinnerIcon, UploadIcon } from "@/components/icons";
+import { apiMutate, ApiError } from "@/lib/api";
+import { mapSheet, parseCsv, type SheetRow } from "@/lib/csv";
+import { cx, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
+
+interface RowProblem {
+  field: string;
+  message: string;
+}
+
+interface RowReport {
+  line: number;
+  ok: boolean;
+  title: string | null;
+  genre: string | null;
+  condition: string | null;
+  price: string | null;
+  isbn: string | null;
+  problems: RowProblem[];
+}
+
+interface Report {
+  total: number;
+  valid: number;
+  invalid: number;
+  rows: RowReport[];
+  capacity: { cap: number | null; used: number; remaining: number; requested: number; exceeded: boolean };
+  sheetProblems: string[];
+}
+
+type Step = "choose" | "preview" | "done";
+
+/**
+ * Bulk listing import.
+ *
+ * The sheet is read in the browser and never uploaded as a file, so it is parsed once and the same
+ * parsed rows go to the preview and then to the commit. Nothing is created until the seller presses
+ * Import on a preview where every row is clean; the commit re-validates on the server and inserts
+ * the whole sheet in one transaction.
+ */
+export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" }) {
+  const router = useRouter();
+  const [step, setStep] = useState<Step>("choose");
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [rows, setRows] = useState<SheetRow[]>([]);
+  const [ignored, setIgnored] = useState<string[]>([]);
+  const [parseError, setParseError] = useState<string | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<number | null>(null);
+  const [coverProgress, setCoverProgress] = useState<string | null>(null);
+
+  async function readFile(file: File | undefined) {
+    if (!file) return;
+    setParseError(null);
+    setReport(null);
+    setFileName(file.name);
+
+    const text = await file.text();
+    const sheet = parseCsv(text);
+    const mapping = mapSheet(sheet);
+
+    if (mapping.missing.length > 0) {
+      setRows([]);
+      setParseError(
+        `This sheet is missing ${mapping.missing.join(", ")}. Download the template and keep its header row.`,
+      );
+      return;
+    }
+
+    setRows(mapping.rows);
+    setIgnored(mapping.ignored);
+
+    if (mapping.rows.length === 0) {
+      setParseError("The sheet has a header row but no listings under it.");
+    }
+  }
+
+  /**
+   * Rows with an ISBN but no cover get the cover the same lookup uses on the sell form (Google
+   * Books first, then Open Library), so an imported listing arrives with its cover already stored.
+   * A lookup that finds nothing is not an error: the covers route still resolves by ISBN.
+   */
+  async function fillCovers(next: SheetRow[]): Promise<SheetRow[]> {
+    const wanted = next.filter((row) => row.isbn && !row.coverUrl);
+    if (wanted.length === 0) return next;
+
+    const byIsbn = new Map<string, string | null>();
+    const unique = Array.from(new Set(wanted.map((row) => row.isbn)));
+    let done = 0;
+
+    for (const isbn of unique) {
+      setCoverProgress(`Looking up covers… ${done} of ${unique.length}`);
+      try {
+        const response = await fetch(`/isbn/${encodeURIComponent(isbn)}`);
+        if (response.ok) {
+          const body = (await response.json()) as { coverUrl?: string | null };
+          byIsbn.set(isbn, body.coverUrl ?? null);
+        } else {
+          byIsbn.set(isbn, null);
+        }
+      } catch {
+        byIsbn.set(isbn, null);
+      }
+      done++;
+    }
+
+    setCoverProgress(null);
+    return next.map((row) =>
+      row.isbn && !row.coverUrl && byIsbn.get(row.isbn)
+        ? { ...row, coverUrl: byIsbn.get(row.isbn) as string }
+        : row,
+    );
+  }
+
+  async function preview() {
+    setError(null);
+    setPending(true);
+    try {
+      const withCovers = await fillCovers(rows);
+      setRows(withCovers);
+
+      const body = await apiMutate<Report>("/api/listings/bulk/preview", "POST", { rows: withCovers });
+      setReport(body);
+      setStep("preview");
+    } catch (cause) {
+      setError(
+        cause instanceof ApiError
+          ? cause.message
+          : "The sheet could not be checked. Check that the API is running and try again.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function commit() {
+    setError(null);
+    setPending(true);
+    try {
+      const body = await apiMutate<{ created: number; report: Report }>(
+        "/api/listings/bulk/commit",
+        "POST",
+        { rows },
+      );
+      setCreated(body.created);
+      setStep("done");
+      router.refresh();
+    } catch (cause) {
+      if (cause instanceof ApiError && (cause.status === 400 || cause.status === 409)) {
+        // The server re-checked and refused. Show its report rather than a generic failure.
+        setError(cause.message);
+      } else {
+        setError(cause instanceof Error ? cause.message : "The import did not run.");
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function reset() {
+    setStep("choose");
+    setRows([]);
+    setReport(null);
+    setFileName(null);
+    setCreated(null);
+    setError(null);
+    setIgnored([]);
+  }
+
+  if (step === "done") {
+    return (
+      <div className="border border-rule bg-cream-2 p-8 text-center">
+        <span className="mx-auto flex size-12 items-center justify-center bg-cream text-brown">
+          <CheckIcon size={22} />
+        </span>
+        <p className="mt-3 text-[15px] font-semibold text-brown">
+          {created} {created === 1 ? "listing" : "listings"} imported
+        </p>
+        <p className="mt-1.5 text-[13px] text-muted">
+          They are live on Browse now. The whole sheet went in, or nothing did: there is no half
+          import to clean up.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.accent)}>
+            My listings
+          </Link>
+          <button type="button" onClick={reset} className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+            Import another sheet
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {step === "choose" && (
+        <div className="border border-rule bg-cream-2 p-5 sm:p-6">
+          <h2 className={cx(sectionTitle, "text-[20px]")}>The sheet</h2>
+          <p className="mt-1.5 text-[12.5px] leading-relaxed text-brown-2">
+            A CSV with one row per book. Excel opens and saves CSV: use Save as, then CSV UTF-8.
+            Nothing is uploaded: the file is read here in the browser, so it is only sent once, as
+            checked rows.
+          </p>
+
+          <a
+            href="/api/listings/bulk/template"
+            className={cx(pillBase, pillSize.md, pill.outline, "mt-4")}
+          >
+            Download the template
+          </a>
+
+          <label
+            htmlFor="bulk-file"
+            className="mt-4 flex cursor-pointer flex-col items-center gap-2 border border-dashed border-rule-2 bg-cream px-4 py-8 text-brown transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
+          >
+            <UploadIcon size={20} />
+            <span className="text-[13.5px] font-semibold">
+              {fileName ?? "Choose a CSV file"}
+            </span>
+            <span className="text-[12px] text-muted">One file, up to 500 rows</span>
+          </label>
+          <input
+            id="bulk-file"
+            type="file"
+            accept=".csv,text/csv,text/plain"
+            className="sr-only"
+            onChange={(event) => void readFile(event.target.files?.[0])}
+          />
+
+          {parseError && (
+            <p role="alert" className="mt-3 border border-accent/40 bg-accent/8 px-3 py-2 text-[12.5px] text-accent">
+              {parseError}
+            </p>
+          )}
+
+          {rows.length > 0 && (
+            <p className="mt-3 text-[12.5px] text-brown-2">
+              {rows.length} {rows.length === 1 ? "row" : "rows"} read from {fileName}.
+              {ignored.length > 0 && ` Columns not used: ${ignored.join(", ")}.`}
+            </p>
+          )}
+
+          <button
+            type="button"
+            disabled={rows.length === 0 || pending}
+            onClick={() => void preview()}
+            className={cx(pillBase, pillSize.lg, pill.accent, "mt-4 w-full")}
+          >
+            {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
+            {pending ? (coverProgress ?? "Checking the sheet…") : "Check the sheet"}
+          </button>
+        </div>
+      )}
+
+      {step === "preview" && report && (
+        <div className="border border-rule bg-cream-2 p-5 sm:p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 className={cx(sectionTitle, "text-[20px]")}>
+              {report.valid} of {report.total} rows will be imported
+            </h2>
+            <button type="button" onClick={reset} className={cx(pillBase, pillSize.sm, pill.ghost)}>
+              Choose another sheet
+            </button>
+          </div>
+
+          <p className="mt-1.5 text-[12.5px] leading-relaxed text-brown-2">
+            Nothing has been created yet. The rows below are exactly what the API will save, checked
+            with the same rules as the single-listing form.
+          </p>
+
+          {report.sheetProblems.length > 0 && (
+            <ul className="mt-3 space-y-1">
+              {report.sheetProblems.map((problem) => (
+                <li key={problem} className="border border-accent/40 bg-accent/8 px-3 py-2 text-[12.5px] text-accent">
+                  {problem}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {report.capacity.cap !== null && (
+            <p
+              className={cx(
+                "mt-3 border px-3 py-2 text-[12.5px]",
+                report.capacity.exceeded
+                  ? "border-accent/40 bg-accent/8 text-accent"
+                  : "border-rule bg-cream text-brown-2",
+              )}
+            >
+              {report.capacity.exceeded
+                ? `This sheet needs ${report.capacity.requested} slots and your account has ${report.capacity.remaining} left of ${report.capacity.cap}. Remove rows or deactivate listings first.`
+                : `${report.capacity.remaining} of ${report.capacity.cap} listing slots are free.`}
+            </p>
+          )}
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse text-left">
+              <thead>
+                <tr className="border-y border-rule">
+                  {["Line", "Title", "Genre", "Condition", "Price", "ISBN", "Status"].map((head) => (
+                    <th key={head} className="t-label py-2 pr-3 text-muted">
+                      {head}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {report.rows.map((row) => (
+                  <tr key={row.line} className="border-b border-rule align-top">
+                    <td className="t-index py-2 pr-3">{String(row.line).padStart(3, "0")}</td>
+                    <td className="max-w-[220px] truncate py-2 pr-3 text-[13px] text-brown">
+                      {row.title ?? "—"}
+                    </td>
+                    <td className="py-2 pr-3 text-[12.5px] text-brown-2">{row.genre ?? "—"}</td>
+                    <td className="py-2 pr-3 text-[12.5px] text-brown-2">{row.condition ?? "—"}</td>
+                    <td className="py-2 pr-3 text-[12.5px] tabular-nums text-brown-2">{row.price ?? "—"}</td>
+                    <td className="py-2 pr-3 text-[12px] tabular-nums text-muted">{row.isbn ?? "—"}</td>
+                    <td className="py-2">
+                      {row.ok ? (
+                        <span className="text-[12px] font-medium text-brown-2">Ready</span>
+                      ) : (
+                        <ul className="space-y-0.5">
+                          {row.problems.map((problem) => (
+                            <li key={`${row.line}-${problem.field}`} className="text-[12px] text-accent">
+                              {problem.message}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {error && (
+            <p role="alert" className="mt-3 border border-accent/40 bg-accent/8 px-3 py-2 text-[12.5px] text-accent">
+              {error}
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={pending || report.invalid > 0 || report.valid === 0 || report.capacity.exceeded}
+              onClick={() => void commit()}
+              className={cx(pillBase, pillSize.lg, pill.accent)}
+            >
+              {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
+              {pending ? "Importing…" : `Import ${report.valid} ${report.valid === 1 ? "listing" : "listings"}`}
+            </button>
+            <p className="text-[12px] text-muted">
+              {report.invalid > 0
+                ? `Fix the ${report.invalid} ${report.invalid === 1 ? "row" : "rows"} marked above, or import a corrected sheet.`
+                : "The import is one transaction: every row lands, or none does."}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {sellerType === "INDIVIDUAL" && (
+        <p className="text-[12px] text-muted">
+          Individual sellers and bookstores can both import. Your listing cap is the same one the
+          single-listing form uses.
+        </p>
+      )}
+    </div>
+  );
+}

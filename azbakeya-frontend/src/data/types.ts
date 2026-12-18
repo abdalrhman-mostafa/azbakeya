@@ -13,14 +13,11 @@ export type ListingStatus =
   | "Hidden"
   | "Deleted";
 
-export type Genre =
-  | "Fiction"
-  | "Education"
-  | "History"
-  | "Science"
-  | "Self-Development"
-  | "Children"
-  | "Other";
+/**
+ * A genre name, as the database spells it. The list lives in catalog.genres and is read from
+ * GET /api/genres rather than hardcoded here, so adding a genre is a migration and nothing else.
+ */
+export type Genre = string;
 
 export type BookLanguage = "English" | "Arabic" | "French" | "German";
 

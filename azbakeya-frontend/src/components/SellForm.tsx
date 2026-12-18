@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { CheckIcon, ScanIcon, UploadIcon, XIcon } from "@/components/icons";
 import { apiMutate } from "@/lib/api";
-import { CONDITION_IDS, GENRE_IDS, LANGUAGE_IDS, TYPE_IDS } from "@/lib/live-query";
+import { CONDITION_IDS, LANGUAGE_IDS, TYPE_IDS } from "@/lib/live-query";
+import { facebookHref, whatsAppHref } from "@/lib/contact";
+import type { ApiGenre } from "@/lib/live";
 import { BookCover } from "@/components/BookCover";
 import { IsbnScanner, normaliseIsbn } from "@/components/IsbnScanner";
 import type { Locations } from "@/lib/live-locations";
@@ -19,15 +21,6 @@ import type {
 } from "@/data/types";
 import { cx, field, label, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 
-const GENRES: Genre[] = [
-  "Fiction",
-  "Education",
-  "History",
-  "Science",
-  "Self-Development",
-  "Children",
-  "Other",
-];
 const CONDITIONS: Condition[] = ["New", "Like New", "Good", "Acceptable"];
 const LISTING_TYPES: ListingType[] = ["For Sale", "Exchange", "Sale or Exchange"];
 const LANGUAGES: BookLanguage[] = ["English", "Arabic", "French", "German"];
@@ -80,7 +73,19 @@ interface Photo {
   progress: number;
 }
 
-export function SellForm({ editingId, locations }: { editingId?: string; locations: Locations }) {
+export function SellForm({
+  editingId,
+  locations,
+  genres,
+  contact,
+}: {
+  editingId?: string;
+  locations: Locations;
+  /** The whole taxonomy, from GET /api/genres. The select is built from it, not from a copy. */
+  genres: ApiGenre[];
+  /** What buyers currently see for this seller, so the form can show and update it. */
+  contact?: { whatsapp: string | null; facebook: string | null };
+}) {
   const router = useRouter();
   // Editing loads the seller's own listing from the API; publishing posts to it.
   const [existing, setExisting] = useState<BookListing | undefined>(undefined);
@@ -96,7 +101,7 @@ export function SellForm({ editingId, locations }: { editingId?: string; locatio
     author: existing?.author ?? "",
     isbn: existing?.isbn ?? "",
     language: (existing?.language ?? "English") as BookLanguage,
-    genre: (existing?.genre ?? "Fiction") as Genre,
+    genre: existing?.genre ?? genres[0]?.nameEn ?? "",
     description: existing?.description ?? "",
     condition: (existing?.condition ?? "Good") as Condition,
     listingType: (existing?.listingType ?? "For Sale") as ListingType,
@@ -124,6 +129,11 @@ export function SellForm({ editingId, locations }: { editingId?: string; locatio
   const [published, setPublished] = useState<"draft" | "live" | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
+  const [reach, setReach] = useState({
+    whatsapp: contact?.whatsapp ?? "",
+    facebook: contact?.facebook ?? "",
+  });
+  const [reachError, setReachError] = useState<Record<string, string>>({});
   const [lookup, setLookup] = useState<LookupState>({ status: "idle" });
   const [scanned, setScanned] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -227,6 +237,18 @@ export function SellForm({ editingId, locations }: { editingId?: string; locatio
     setPhotos(next);
   }
 
+  function validateContact() {
+    const next: Record<string, string> = {};
+    if (reach.whatsapp.trim() && !whatsAppHref(reach.whatsapp))
+      next.whatsapp = "Enter a number that works internationally, for example +20 100 123 4567.";
+    if (reach.facebook.trim() && !facebookHref(reach.facebook))
+      next.facebook = "Paste your profile link (facebook.com/your.name) or just your username.";
+    if (!reach.whatsapp.trim() && !reach.facebook.trim())
+      next.whatsapp = "Add a WhatsApp number or a Facebook page, or buyers cannot reach you.";
+    setReachError(next);
+    return Object.keys(next).length === 0;
+  }
+
   function validate() {
     const next: Record<string, string> = {};
     if (!form.title.trim()) next.title = "Add the book title.";
@@ -244,8 +266,9 @@ export function SellForm({ editingId, locations }: { editingId?: string; locatio
 
   async function save(status: "Draft" | "Active") {
     if (status === "Active" && !validate()) return;
+    if (status === "Active" && !validateContact()) return;
 
-    const genreId = GENRE_IDS[form.genre] ?? 12;
+    const genreId = genres.find((item) => item.nameEn === form.genre)?.id ?? genres[0]?.id ?? 0;
     const governorate = locations.governorates.find((item) => item.name === form.governorate);
     const district = districts.find((item) => item.name === form.district);
 
@@ -277,6 +300,15 @@ export function SellForm({ editingId, locations }: { editingId?: string; locatio
 
     setPublishing(true);
     try {
+      // The contact channels are what makes a listing reachable, so they are saved before the
+      // listing goes live. An empty string clears a channel; an omitted field would leave it.
+      if (status === "Active") {
+        await apiMutate("/api/users/me", "PATCH", {
+          whatsappNumber: reach.whatsapp.trim(),
+          facebookUrl: reach.facebook.trim(),
+        });
+      }
+
       if (existing) {
         await apiMutate(`/api/listings/${existing.id}`, "PATCH", payload);
       } else {
@@ -468,9 +500,9 @@ export function SellForm({ editingId, locations }: { editingId?: string; locatio
               onChange={(event) => set("genre", event.target.value as Genre)}
               className={field}
             >
-              {GENRES.map((genre) => (
-                <option key={genre} value={genre}>
-                  {genre}
+              {genres.map((genre) => (
+                <option key={genre.id} value={genre.nameEn}>
+                  {genre.nameEn}
                 </option>
               ))}
             </select>
@@ -577,6 +609,62 @@ export function SellForm({ editingId, locations }: { editingId?: string; locatio
           Listing is free. There is no listing fee and no commission when the
           book sells.
         </p>
+      </div>
+
+      <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
+        <h2 className={cx(sectionTitle, "text-[20px]")}>How buyers reach you</h2>
+        <p className="mt-1.5 text-[12.5px] leading-relaxed text-taupe">
+          Azbakeya has no cart and no checkout: the buyer opens WhatsApp or Facebook from your
+          listing. These two are saved on your account, so they appear on every book you list.
+        </p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="sell-whatsapp" className={label}>
+              WhatsApp number
+            </label>
+            <input
+              id="sell-whatsapp"
+              name="whatsapp"
+              type="tel"
+              inputMode="tel"
+              value={reach.whatsapp}
+              onChange={(event) => setReach({ ...reach, whatsapp: event.target.value })}
+              className={cx(field, "tabular-nums")}
+              placeholder="+20 100 123 4567"
+            />
+            {reachError.whatsapp && (
+              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-accent">
+                {reachError.whatsapp}
+              </p>
+            )}
+            {whatsAppHref(reach.whatsapp) && !reachError.whatsapp && (
+              <p className="mt-1.5 text-[11.5px] text-muted">Buyers will open wa.me with this number.</p>
+            )}
+          </div>
+          <div>
+            <label htmlFor="sell-facebook" className={label}>
+              Facebook profile
+            </label>
+            <input
+              id="sell-facebook"
+              name="facebook"
+              value={reach.facebook}
+              onChange={(event) => setReach({ ...reach, facebook: event.target.value })}
+              className={field}
+              placeholder="facebook.com/your.name"
+            />
+            {reachError.facebook && (
+              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-accent">
+                {reachError.facebook}
+              </p>
+            )}
+            {facebookHref(reach.facebook) && !reachError.facebook && (
+              <p className="mt-1.5 text-[11.5px] text-muted">
+                Saved as {facebookHref(reach.facebook)}.
+              </p>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="rounded-none bg-white p-5 border border-rule sm:p-6">

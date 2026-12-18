@@ -7,7 +7,7 @@ import { Pagination } from "@/components/Pagination";
 import { SearchBar } from "@/components/SearchBar";
 import { SortSelect } from "@/components/SortSelect";
 import { XIcon } from "@/components/icons";
-import { liveListings } from "@/lib/live";
+import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
 import { toApiQuery } from "@/lib/live-query";
 import {
@@ -44,7 +44,12 @@ export default async function BrowsePage({
     page: readParam(sp.page),
   };
 
-  const locations = await liveLocations();
+  const [locations, genres, genreCounts] = await Promise.all([
+    liveLocations(),
+    liveGenres(),
+    liveGenreCounts(),
+  ]);
+  const genreIds = new Map(genres.map((genre) => [genre.nameEn, genre.id]));
 
   // The filter UI sends names; the API filters by id, so names are resolved against the live list.
   const governorate = params.governorate
@@ -64,6 +69,7 @@ export default async function BrowsePage({
       pageSize: PAGE_SIZE,
       governorateId: governorate?.id,
       districtId: district?.id,
+      genreIds,
     }),
   );
 
@@ -113,7 +119,13 @@ export default async function BrowsePage({
       )}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[248px_1fr] lg:gap-10">
-        <Filters params={params} resultCount={live.total} locations={locations} />
+        <Filters
+          params={params}
+          resultCount={live.total}
+          locations={locations}
+          genres={genres}
+          genreCounts={genreCounts}
+        />
 
         <div>
           <div className="flex items-baseline justify-between gap-3">

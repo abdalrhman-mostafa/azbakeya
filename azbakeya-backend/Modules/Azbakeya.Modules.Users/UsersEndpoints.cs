@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Azbakeya.Application.Abstractions;
+using Azbakeya.Domain.Users;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -17,18 +18,89 @@ public static class UsersEndpoints
     {
         var users = app.MapGroup("/api/users").WithTags("Users");
 
-        users.MapPatch("/me", async (ProfileUpdateRequest request, HttpContext http, IUserRepository repo, ILocationRepository locations, CancellationToken ct) =>
+        // The seller card every public page renders. It answers with what a buyer needs to reach
+        // the seller and nothing else: no email, no account phone, no district of a person who did
+        // not set one.
+        users.MapGet("/{id:guid}/public", async (Guid id, IUserRepository repo, CancellationToken ct) =>
+        {
+            var profile = await repo.FindPublicProfileAsync(id, ct);
+            if (profile is null) return Results.NotFound();
+
+            return Results.Ok(new
+            {
+                id = profile.Id,
+                displayName = profile.DisplayName,
+                accountType = profile.AccountType,
+                verified = profile.Verified,
+                bio = profile.Bio,
+                whatsappNumber = profile.WhatsappNumber,
+                facebookUrl = profile.FacebookUrl,
+                districtId = profile.DistrictId,
+                createdAt = profile.CreatedAt,
+                storeName = profile.StoreName
+            });
+        }).WithName("PublicUserProfile");
+
+        users.MapPatch("/me", async (ProfileUpdateRequest request, HttpContext http,
+            IUserRepository repo, ILocationRepository locations, CancellationToken ct) =>
         {
             var idClaim = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (idClaim is null || !Guid.TryParse(idClaim, out var userId)) return Results.Unauthorized();
 
-            if (string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Trim().Length < 2)
+            // A patch may carry only the contact fields (the sell form does), so the name is only
+            // checked when it is actually being changed.
+            var current = await repo.FindByIdAsync(userId, ct);
+            if (current is null) return Results.Unauthorized();
+
+            var fullName = string.IsNullOrWhiteSpace(request.FullName)
+                ? current.FullName
+                : request.FullName.Trim();
+
+            if (fullName.Length < 2)
                 return Results.ValidationProblem(Problem("fullName", "Enter your full name."));
 
             if (request.DistrictId is { } districtId && !await locations.DistrictExistsAsync(districtId, ct))
                 return Results.ValidationProblem(Problem("districtId", "Unknown district."));
 
-            await repo.UpdateProfileAsync(userId, request.FullName.Trim(), request.WhatsappNumber, request.FacebookUrl, request.DistrictId, ct);
+            // Both contact fields are stored in the one shape the WhatsApp and Facebook buttons can
+            // open, so a value that cannot be turned into a working link is refused here rather than
+            // saved and silently broken on the listing page.
+            // An omitted field is left alone; an empty string clears it. That way a patch from the
+            // sell form (contact only) cannot wipe a name, and a patch from the profile cannot wipe
+            // a number it did not mention.
+            var errors = new Dictionary<string, string[]>();
+            var whatsapp = current.WhatsappNumber;
+            var facebook = current.FacebookUrl;
+
+            if (request.WhatsappNumber is not null)
+            {
+                whatsapp = string.IsNullOrWhiteSpace(request.WhatsappNumber)
+                    ? null
+                    : ContactLinks.NormalizeWhatsApp(request.WhatsappNumber);
+
+                if (!string.IsNullOrWhiteSpace(request.WhatsappNumber) && whatsapp is null)
+                    errors["whatsappNumber"] = new[]
+                    {
+                        "Enter a number that works internationally, for example +20 100 123 4567."
+                    };
+            }
+
+            if (request.FacebookUrl is not null)
+            {
+                facebook = string.IsNullOrWhiteSpace(request.FacebookUrl)
+                    ? null
+                    : ContactLinks.NormalizeFacebook(request.FacebookUrl);
+
+                if (!string.IsNullOrWhiteSpace(request.FacebookUrl) && facebook is null)
+                    errors["facebookUrl"] = new[]
+                    {
+                        "Paste your profile link (facebook.com/your.name) or just your username."
+                    };
+            }
+
+            if (errors.Count > 0) return Results.ValidationProblem(errors);
+
+            await repo.UpdateProfileAsync(userId, fullName, whatsapp, facebook, request.DistrictId ?? current.DistrictId, ct);
             return Results.NoContent();
         }).RequireAuthorization().WithName("UpdateProfile");
 

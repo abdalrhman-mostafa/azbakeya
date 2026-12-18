@@ -1,15 +1,5 @@
 import type { BrowseParams } from "@/lib/browse";
 
-const GENRE_IDS: Record<string, number> = {
-  Fiction: 1,
-  Education: 3,
-  History: 8,
-  Science: 9,
-  "Self-Development": 7,
-  Children: 5,
-  Other: 12,
-};
-
 const CONDITION_IDS: Record<string, string> = {
   New: "NEW",
   "Like New": "LIKE_NEW",
@@ -39,6 +29,8 @@ const SORTS: Record<string, string> = {
 export interface ApiQueryOptions {
   page?: number;
   pageSize?: number;
+  /** Genre name to id, read from the database's own list. Empty means no genre filter is applied. */
+  genreIds?: Map<string, number>;
   /** Resolved from the live governorate list; the API filters by id, not by name. */
   governorateId?: number;
   districtId?: number;
@@ -62,7 +54,7 @@ export function toApiQuery(params: BrowseParams, options: ApiQueryOptions = {}):
   set("minPrice", params.min);
   set("maxPrice", params.max);
   set("sort", params.sort ? SORTS[params.sort] : undefined);
-  set("genreId", params.genre ? GENRE_IDS[params.genre] : undefined);
+  set("genreId", params.genre ? options.genreIds?.get(params.genre) : undefined);
   set("governorateId", options.governorateId);
   set("districtId", options.districtId);
   set("page", options.page);
@@ -71,4 +63,4 @@ export function toApiQuery(params: BrowseParams, options: ApiQueryOptions = {}):
   return query.toString();
 }
 
-export { GENRE_IDS, CONDITION_IDS, TYPE_IDS, LANGUAGE_IDS };
+export { CONDITION_IDS, TYPE_IDS, LANGUAGE_IDS };

@@ -8,6 +8,7 @@ import { useSession } from "@/components/session";
 import { fieldErrors } from "@/components/AuthForms";
 import { districtsOf } from "@/components/use-locations";
 import { apiMutate } from "@/lib/api";
+import { facebookHref, whatsAppHref } from "@/lib/contact";
 import type { Locations } from "@/lib/live-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 
@@ -21,6 +22,7 @@ export interface ProfileUser {
   accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN";
   districtId: number | null;
   createdAt: string;
+  emailVerified?: boolean;
 }
 
 /**
@@ -45,6 +47,8 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
 
   const districts = districtsOf(locations, form.governorate);
   const memberSince = new Date(user.createdAt).toLocaleDateString("en-GB", {
@@ -53,11 +57,26 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
     year: "numeric",
   });
 
+  async function resendVerification() {
+    setVerificationError(null);
+    try {
+      await apiMutate("/api/auth/email/verify/request", "POST");
+      setVerificationSent(true);
+    } catch (cause) {
+      setVerificationError(
+        cause instanceof Error ? cause.message : "The email could not be sent.",
+      );
+    }
+  }
+
   async function save() {
     const next: Record<string, string> = {};
     if (form.name.trim().length < 2) next.name = "Enter your full name.";
-    if (form.whatsapp && form.whatsapp.replace(/[^0-9]/g, "").length < 8)
-      next.whatsapp = "Enter a WhatsApp number with at least 8 digits, or leave it empty.";
+    // The same rule the link builder applies: if it cannot open a chat, it is not saved.
+    if (form.whatsapp.trim() && !whatsAppHref(form.whatsapp))
+      next.whatsapp = "Enter a number that works internationally, for example +20 100 123 4567.";
+    if (form.facebook.trim() && !facebookHref(form.facebook))
+      next.facebook = "Paste your profile link (facebook.com/your.name) or just your username.";
 
     const district = districts.find((d) => d.name === form.district);
     if (form.governorate && !district) next.district = "Choose a district from the list.";
@@ -69,8 +88,9 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
     try {
       await apiMutate("/api/users/me", "PATCH", {
         fullName: form.name.trim(),
-        whatsappNumber: form.whatsapp.trim() || null,
-        facebookUrl: form.facebook.trim() || null,
+        // An empty string clears the field on the API; null would mean "leave it as it was".
+        whatsappNumber: form.whatsapp.trim(),
+        facebookUrl: form.facebook.trim(),
         districtId: district?.id ?? null,
       });
       await refresh();
@@ -105,6 +125,32 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
             className="mt-4 border border-coral/40 bg-coral/8 px-3 py-2 text-[12.5px] font-medium text-coral"
           >
             {errors.form}
+          </p>
+        )}
+
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-y border-rule py-3">
+          <div className="min-w-0 flex-1">
+            <p className="t-label text-muted">Email status</p>
+            <p className="mt-1 text-[13px] text-brown">
+              {user.emailVerified
+                ? "Confirmed. Buyers and sellers can trust this address."
+                : "Not confirmed yet. Confirm it so a password reset can reach you."}
+            </p>
+          </div>
+          {!user.emailVerified && (
+            <button
+              type="button"
+              disabled={verificationSent || pending}
+              onClick={() => void resendVerification()}
+              className={cx(pillBase, pillSize.md, pill.outline)}
+            >
+              {verificationSent ? "Link sent" : "Send the link"}
+            </button>
+          )}
+        </div>
+        {verificationError && (
+          <p role="alert" className="mt-2 text-[12.5px] font-medium text-coral">
+            {verificationError}
           </p>
         )}
 
@@ -178,6 +224,11 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
                 {errors.whatsapp}
               </p>
             )}
+            {!errors.whatsapp && form.whatsapp.trim() && whatsAppHref(form.whatsapp) && (
+              <p className="mt-1.5 text-[11.5px] text-muted">
+                Buyers open wa.me with this number.
+              </p>
+            )}
           </div>
 
           <div>
@@ -242,8 +293,18 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
               value={form.facebook}
               onChange={(event) => setForm({ ...form, facebook: event.target.value })}
               className={field}
-              placeholder="https://facebook.com/your.profile"
+              placeholder="facebook.com/your.profile"
             />
+            {errors.facebook && (
+              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                {errors.facebook}
+              </p>
+            )}
+            {!errors.facebook && form.facebook.trim() && facebookHref(form.facebook) && (
+              <p className="mt-1.5 text-[11.5px] text-muted">
+                Saved as {facebookHref(form.facebook)}.
+              </p>
+            )}
           </div>
         </div>
 

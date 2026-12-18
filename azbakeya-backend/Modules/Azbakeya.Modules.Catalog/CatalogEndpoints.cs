@@ -72,6 +72,13 @@ public static class CatalogEndpoints
                 query.Page, query.PageSize, page.Total));
         }).WithName("SearchListings");
 
+        // The numbers beside each genre in the browse index and the category strip.
+        catalog.MapGet("/listings/genre-counts", async (IListingRepository repo, CancellationToken ct) =>
+        {
+            var counts = await repo.GenreCountsAsync(ct);
+            return Results.Ok(new { items = counts });
+        }).WithName("GenreCounts");
+
         catalog.MapGet("/listings/mine", async (HttpContext http, IListingRepository repo, int? page, int? pageSize, CancellationToken ct) =>
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();

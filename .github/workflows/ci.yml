@@ -1,0 +1,233 @@
+# Azbakeya CI.
+#
+# Four things, and each one exists to close a gap that could not be closed on the machine this was
+# built on:
+#
+#   frontend  lint, type check and a production build of the Next app
+#   backend   dotnet build, the migrations applied to a real PostgreSQL 16, and both test projects
+#             against that database (this is what proves "Postgres 16 untested" is now tested)
+#   docker    the API image built from the Dockerfile and then actually started against the same
+#             database, with /health answering (this is what proves "Docker never run" is now run)
+#
+# The project folders are found rather than assumed, so this works whether azbakeya-backend and
+# azbakeya-frontend sit at the repository root or inside one more folder.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  # The connection string the integration tests use (tests/Azbakeya.IntegrationTests/ApiFactory),
+  # pointed at the service container below.
+  PGHOST: 127.0.0.1
+  PGPORT: "5433"
+  PGUSER: postgres
+  PGDATABASE: azbakeya
+  ConnectionStrings__Postgres: Host=127.0.0.1;Port=5433;Database=azbakeya;Username=postgres
+
+jobs:
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Locate the frontend
+        id: locate
+        run: |
+          set -euo pipefail
+          file=$(find . -maxdepth 3 -name package.json -not -path '*/node_modules/*' -print -quit)
+          if [ -z "$file" ]; then echo "No package.json found" >&2; exit 1; fi
+          echo "dir=$(dirname "$file")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ${{ steps.locate.outputs.dir }}/package-lock.json
+
+      - name: Install
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: npm ci
+
+      - name: Lint
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: npm run lint
+
+      - name: Type check
+        working-directory: ${{ steps.locate.outputs.dir }}
+        # Next generates the PageProps/LayoutProps route types; without this, tsc cannot see them.
+        run: npx next typegen && npx tsc --noEmit
+
+      - name: Build
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: npm run build
+        env:
+          # The build reads the API origin; nothing here needs the API to be up.
+          API_ORIGIN: http://127.0.0.1:5080
+
+  backend:
+    name: Backend on PostgreSQL 16
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: azbakeya
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d azbakeya"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Locate the backend
+        id: locate
+        run: |
+          set -euo pipefail
+          file=$(find . -maxdepth 3 -name Azbakeya.slnx -print -quit)
+          if [ -z "$file" ]; then echo "No Azbakeya.slnx found" >&2; exit 1; fi
+          echo "dir=$(dirname "$file")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Check the database really is PostgreSQL 16
+        run: |
+          psql -h 127.0.0.1 -p 5433 -U postgres -d azbakeya -c "select version();"
+          psql -h 127.0.0.1 -p 5433 -U postgres -d azbakeya -tAc \
+            "select current_setting('server_version_num')::int / 10000 = 16" | grep -qx t
+
+      - name: Restore
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: dotnet restore Azbakeya.slnx
+
+      - name: Build
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: dotnet build Azbakeya.slnx -c Release --no-restore
+
+      - name: Apply the migrations
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: dotnet run --project src/Azbakeya.Api -c Release --no-build -- --migrate
+
+      - name: Check the schema landed
+        run: |
+          set -euo pipefail
+          q() { psql -h 127.0.0.1 -p 5433 -U postgres -d azbakeya -tAc "$1"; }
+          test "$(q "select count(*) from auth.governorates")" -eq 27
+          test "$(q "select count(*) from auth.districts")" -eq 399
+          test "$(q "select count(*) from catalog.genres")" -ge 29
+          test "$(q "select count(*) from information_schema.tables where table_name = 'email_tokens'")" -eq 1
+
+      - name: Migrations are idempotent
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: |
+          set -euo pipefail
+          output=$(dotnet run --project src/Azbakeya.Api -c Release --no-build -- --migrate)
+          echo "$output"
+          echo "$output" | grep -q "executed=0"
+
+      - name: Unit tests
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: dotnet test tests/Azbakeya.UnitTests -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: Integration tests
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: dotnet test tests/Azbakeya.IntegrationTests -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: Backend logs
+        if: failure()
+        run: docker ps -a || true
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: azbakeya
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d azbakeya"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Locate the backend
+        id: locate
+        run: |
+          set -euo pipefail
+          file=$(find . -maxdepth 3 -name Azbakeya.slnx -print -quit)
+          if [ -z "$file" ]; then echo "No Azbakeya.slnx found" >&2; exit 1; fi
+          echo "dir=$(dirname "$file")" >> "$GITHUB_OUTPUT"
+
+      - name: Build the API image
+        run: |
+          docker build --target api -t azbakeya-api:ci \
+            -f "${{ steps.locate.outputs.dir }}/Dockerfile" \
+            "${{ steps.locate.outputs.dir }}"
+
+      - name: Build the worker image
+        run: |
+          docker build --target worker -t azbakeya-worker:ci \
+            -f "${{ steps.locate.outputs.dir }}/Dockerfile" \
+            "${{ steps.locate.outputs.dir }}"
+
+      - name: Start the API against the database
+        run: |
+          docker run -d --name azbakeya-api --network host \
+            -e ASPNETCORE_ENVIRONMENT=Production \
+            -e "ConnectionStrings__Postgres=Host=127.0.0.1;Port=5433;Database=azbakeya;Username=postgres" \
+            -e Database__AutoMigrate=true \
+            azbakeya-api:ci
+
+      - name: Wait for /health
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/health > /dev/null; then
+              echo "API answered on attempt $attempt"
+              curl -sS http://127.0.0.1:8080/health
+              curl -sS http://127.0.0.1:8080/health/ready
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The API never answered /health" >&2
+          docker logs azbakeya-api >&2
+          exit 1
+
+      - name: The container migrated the database itself
+        run: |
+          psql -h 127.0.0.1 -p 5433 -U postgres -d azbakeya -tAc \
+            "select count(*) from catalog.genres" | grep -qE '^[0-9]+$'
+
+      - name: Container logs
+        if: always()
+        run: docker logs azbakeya-api || true

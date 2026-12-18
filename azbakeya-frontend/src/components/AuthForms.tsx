@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { CheckIcon, SpinnerIcon } from "@/components/icons";
+import { GoogleMark } from "@/components/brand-icons";
 import { useSession, type ApiUser } from "@/components/session";
 import { districtsOf, useLocations } from "@/components/use-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
@@ -28,6 +29,8 @@ const API_FIELD: Record<string, string> = {
   accountType: "form",
   districtId: "district",
   governorateId: "governorate",
+  whatsappNumber: "whatsapp",
+  facebookUrl: "facebook",
 };
 
 /** Every API field error lands on the field it belongs to, never on a different one. */
@@ -121,7 +124,7 @@ export function LoginForm() {
           Remember me
         </label>
         <Link
-          href="/login"
+          href="/forgot-password"
           className="text-[13px] font-semibold text-coral hover:underline"
         >
           Forgot Password
@@ -143,13 +146,7 @@ export function LoginForm() {
         {pending ? "Signing in…" : "Sign In"}
       </button>
 
-      <button
-        type="button"
-        onClick={() => setError("Google sign-in is not connected yet. Use your email and password.")}
-        className={cx(pillBase, pillSize.lg, pill.oatmeal, "w-full")}
-      >
-        Continue with Google
-      </button>
+      <GoogleButton returnTo="/dashboard" />
 
       <p className="pt-1 text-center text-[13px] text-taupe">
         New to Azbakeya?{" "}
@@ -261,7 +258,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
           Account created
         </p>
         <p className="mt-1.5 text-[13px] text-taupe">
-          Taking you to your dashboard…
+          We sent a confirmation link to {form.email.trim()}. Taking you to your dashboard…
         </p>
       </div>
     );
@@ -509,14 +506,24 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
         {pending ? "Creating account…" : "Create Account"}
       </button>
 
-      <button
-        type="button"
-        onClick={() => setErrors({ form: "Google sign-in is not connected yet. Use the form above." })}
-        className={cx(pillBase, pillSize.lg, pill.oatmeal, "w-full")}
-      >
-        Continue with Google
-      </button>
+      <GoogleButton returnTo="/dashboard" />
     </form>
+  );
+}
+
+/**
+ * One navigation to the API, which answers with a redirect to Google. The route lives behind the
+ * site's own origin so the session cookie lands on the origin the browser is using.
+ */
+function GoogleButton({ returnTo }: { returnTo: string }) {
+  return (
+    <a
+      href={`/api/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`}
+      className={cx(pillBase, pillSize.lg, pill.oatmeal, "w-full")}
+    >
+      <GoogleMark size={17} />
+      Continue with Google
+    </a>
   );
 }
 
