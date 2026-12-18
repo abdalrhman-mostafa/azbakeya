@@ -1,0 +1,13 @@
+import { chromium } from "playwright-core";
+const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox", "--font-render-hinting=none"] });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+const page = await ctx.newPage();
+await page.goto("http://127.0.0.1:3111/", { waitUntil: "networkidle" });
+await page.waitForTimeout(500);
+const ruqaa = await page.evaluate(() => document.fonts.check("400 30px 'Aref Ruqaa'", "أزبكية"));
+console.log("ruqaa-arabic " + ruqaa);
+const card = await page.locator("article").first();
+await card.screenshot({ path: "/downloads/shots/zoom-card.png" });
+const plate = await page.locator("section >> nth=0").screenshot({ path: "/downloads/shots/zoom-hero.png" });
+console.log("ok");
+await browser.close();

@@ -1,0 +1,547 @@
+"use client";
+
+import { apiMutate, ApiError } from "@/lib/api";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { CheckIcon, SpinnerIcon } from "@/components/icons";
+import { useSession, type ApiUser } from "@/components/session";
+import { districtsOf, useLocations } from "@/components/use-locations";
+import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
+
+/** The API's own rule: 8 characters with at least one letter and one digit. */
+export function passwordProblem(value: string): string | null {
+  if (value.length < 8) return "Use at least 8 characters.";
+  if (!/[A-Za-z]/.test(value) || !/[0-9]/.test(value))
+    return "Include at least one letter and one digit.";
+  return null;
+}
+
+const API_FIELD: Record<string, string> = {
+  fullName: "name",
+  storeName: "storeName",
+  email: "email",
+  password: "password",
+  phone: "phone",
+  acceptedTerms: "terms",
+  accountType: "form",
+  districtId: "district",
+  governorateId: "governorate",
+};
+
+/** Every API field error lands on the field it belongs to, never on a different one. */
+export function fieldErrors(cause: unknown): Record<string, string> {
+  if (!(cause instanceof ApiError)) {
+    return { form: cause instanceof Error ? cause.message : "Something went wrong. Try again." };
+  }
+
+  const next: Record<string, string> = {};
+  for (const [key, messages] of Object.entries(cause.fieldErrors)) {
+    const target = API_FIELD[key] ?? key;
+    if (messages[0]) next[target] = messages[0];
+  }
+  if (Object.keys(next).length === 0) next.form = cause.message;
+  return next;
+}
+
+export function LoginForm() {
+  const router = useRouter();
+  const { signIn } = useSession();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!email.includes("@")) {
+      setError("Enter the email you signed up with.");
+      return;
+    }
+    if (!password) {
+      setError("Enter your password.");
+      return;
+    }
+    setError(null);
+    setPending(true);
+    signIn(email, password)
+      .then(() => router.push("/dashboard"))
+      .catch((cause: unknown) => {
+        setError(cause instanceof Error ? cause.message : "Could not sign in.");
+        setPending(false);
+      });
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4" noValidate>
+      <div>
+        <label htmlFor="login-email" className={label}>
+          Email
+        </label>
+        <input
+          id="login-email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          spellCheck={false}
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder="you@example.com"
+          className={field}
+        />
+      </div>
+
+      <div>
+        <label htmlFor="login-password" className={label}>
+          Password
+        </label>
+        <input
+          id="login-password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          placeholder="Your password"
+          className={field}
+        />
+      </div>
+
+      <div className="flex items-center justify-between">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[13px] text-charcoal">
+          <input
+            type="checkbox"
+            name="remember"
+            checked={remember}
+            onChange={(event) => setRemember(event.target.checked)}
+            className="size-4 accent-[#8879b0]"
+          />
+          Remember me
+        </label>
+        <Link
+          href="/login"
+          className="text-[13px] font-semibold text-coral hover:underline"
+        >
+          Forgot Password
+        </Link>
+      </div>
+
+      {error && (
+        <p role="alert" className="text-[13px] font-medium text-coral">
+          {error}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={pending}
+        className={cx(pillBase, pillSize.lg, pill.lavender, "w-full")}
+      >
+        {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
+        {pending ? "Signing in…" : "Sign In"}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setError("Google sign-in is not connected yet. Use your email and password.")}
+        className={cx(pillBase, pillSize.lg, pill.oatmeal, "w-full")}
+      >
+        Continue with Google
+      </button>
+
+      <p className="pt-1 text-center text-[13px] text-taupe">
+        New to Azbakeya?{" "}
+        <Link href="/register" className="font-semibold text-charcoal hover:underline">
+          Create an account
+        </Link>
+      </p>
+    </form>
+  );
+}
+
+export function RegisterForm({ initialType }: { initialType?: string }) {
+  const router = useRouter();
+  const { adoptUser } = useSession();
+  const { locations, ready } = useLocations();
+  const [sellerType, setSellerType] = useState<"Individual" | "Bookstore">(
+    initialType === "bookstore" ? "Bookstore" : "Individual",
+  );
+  const [form, setForm] = useState({
+    name: "",
+    storeName: "",
+    storeDescription: "",
+    branchGovernorate: "",
+    branchDistrict: "",
+    branchStreet: "",
+    email: "",
+    password: "",
+    governorate: "",
+    district: "",
+    phone: "",
+    terms: false,
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState(false);
+  const [done, setDone] = useState(false);
+
+  function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
+    setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  const districts = districtsOf(locations, form.governorate);
+  const branchDistricts = districtsOf(locations, form.branchGovernorate);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const next: Record<string, string> = {};
+    if (!form.name.trim()) next.name = "Enter your full name.";
+    if (!form.email.includes("@")) next.email = "Enter an email you can check.";
+    const weak = passwordProblem(form.password);
+    if (weak) next.password = weak;
+    if (!form.governorate) next.governorate = "Choose your governorate.";
+    if (!form.district) next.district = "Choose your district.";
+    if (form.phone.replace(/[^0-9]/g, "").length < 10)
+      next.phone = "Enter a phone number buyers can reach.";
+    if (sellerType === "Bookstore" && !form.storeName.trim())
+      next.storeName = "Enter your store name.";
+    if (!form.terms) next.terms = "Accept the terms and privacy policy to continue.";
+
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    const district = districts.find((item) => item.name === form.district);
+    const phone = form.phone.startsWith("+")
+      ? form.phone
+      : `+20${form.phone.replace(/[^0-9]/g, "").replace(/^0/, "")}`;
+
+    setPending(true);
+    apiMutate<{ user: ApiUser }>("/api/auth/register", "POST", {
+      fullName: form.name,
+      email: form.email,
+      phone,
+      password: form.password,
+      accountType: sellerType === "Bookstore" ? "BOOKSTORE" : "INDIVIDUAL",
+      storeName: sellerType === "Bookstore" ? form.storeName : undefined,
+      acceptedTerms: form.terms,
+    })
+      .then(async (body) => {
+        // The API already set the session cookie, so the header can show the account right away.
+        adoptUser(body.user);
+        if (district) {
+          // Registration has no district field; keep the one he picked on his profile.
+          try {
+            await apiMutate("/api/users/me", "PATCH", {
+              fullName: form.name.trim(),
+              whatsappNumber: phone,
+              districtId: district.id,
+            });
+          } catch {
+            // A profile that failed to save is not a failed account; he can set it on /profile.
+          }
+        }
+        setDone(true);
+        setPending(false);
+        window.setTimeout(() => router.push("/dashboard"), 800);
+      })
+      .catch((cause: unknown) => {
+        setErrors(fieldErrors(cause));
+        setPending(false);
+      });
+  }
+
+  if (done) {
+    return (
+      <div className="py-6 text-center">
+        <span className="mx-auto flex size-12 items-center justify-center rounded-none bg-sage/15 text-sage-ink">
+          <CheckIcon size={22} />
+        </span>
+        <p className="mt-3 text-[15px] font-semibold text-charcoal">
+          Account created
+        </p>
+        <p className="mt-1.5 text-[13px] text-taupe">
+          Taking you to your dashboard…
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4" noValidate>
+      <fieldset>
+        <legend className={label}>Account type</legend>
+        <div className="flex gap-2">
+          {(["Individual", "Bookstore"] as const).map((type) => (
+            <button
+              key={type}
+              type="button"
+              aria-pressed={sellerType === type}
+              onClick={() => setSellerType(type)}
+              className={cx(
+                "h-11 flex-1 rounded-none text-[13.5px] font-semibold transition-colors duration-[140ms] ease-out",
+                sellerType === type
+                  ? "bg-lavender text-white"
+                  : "bg-oatmeal text-charcoal hover:bg-sand",
+              )}
+            >
+              {type}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      {errors.form && (
+        <p
+          role="alert"
+          className="border border-coral/40 bg-coral/8 px-3 py-2 text-[12.5px] font-medium text-coral"
+        >
+          {errors.form}
+        </p>
+      )}
+
+      <Field id="register-name" label="Full name" error={errors.name}>
+        <input
+          id="register-name"
+          name="name"
+          autoComplete="name"
+          value={form.name}
+          onChange={(event) => set("name", event.target.value)}
+          className={field}
+          placeholder="Nour Abdelrahman"
+        />
+      </Field>
+
+      {sellerType === "Bookstore" && (
+        <>
+          <Field id="register-store" label="Store name" error={errors.storeName}>
+            <input
+              id="register-store"
+              name="storeName"
+              autoComplete="organization"
+              value={form.storeName}
+              onChange={(event) => set("storeName", event.target.value)}
+              className={field}
+              placeholder="Diwan Bookstore"
+            />
+          </Field>
+          <Field id="register-store-description" label="Store description">
+            <textarea
+              id="register-store-description"
+              name="storeDescription"
+              rows={2}
+              value={form.storeDescription}
+              onChange={(event) => set("storeDescription", event.target.value)}
+              className={field}
+              placeholder="What you stock and where readers find you"
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field id="register-branch-governorate" label="Main branch governorate">
+              <select
+                id="register-branch-governorate"
+                name="branchGovernorate"
+                value={form.branchGovernorate}
+                onChange={(event) => {
+                  set("branchGovernorate", event.target.value);
+                  set("branchDistrict", "");
+                }}
+                className={field}
+              >
+                <option value="">{ready ? "Choose" : "Loading…"}</option>
+                {locations.governorates.map((g) => (
+                  <option key={g.id} value={g.name}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field id="register-branch-district" label="District">
+              <select
+                id="register-branch-district"
+                name="branchDistrict"
+                value={form.branchDistrict}
+                disabled={!form.branchGovernorate}
+                onChange={(event) => set("branchDistrict", event.target.value)}
+                className={cx(field, "disabled:opacity-50")}
+              >
+                <option value="">Choose</option>
+                {branchDistricts.map((d) => (
+                  <option key={d.id} value={d.name}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <Field id="register-branch-street" label="Street">
+            <input
+              id="register-branch-street"
+              name="branchStreet"
+              autoComplete="street-address"
+              value={form.branchStreet}
+              onChange={(event) => set("branchStreet", event.target.value)}
+              className={field}
+              placeholder="26 July Street"
+            />
+          </Field>
+        </>
+      )}
+
+      <Field id="register-email" label="Email" error={errors.email}>
+        <input
+          id="register-email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          spellCheck={false}
+          value={form.email}
+          onChange={(event) => set("email", event.target.value)}
+          className={field}
+          placeholder="you@example.com"
+        />
+      </Field>
+
+      <Field id="register-password" label="Password" error={errors.password}>
+        <input
+          id="register-password"
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          value={form.password}
+          onChange={(event) => set("password", event.target.value)}
+          className={field}
+          placeholder="At least 8 characters, a letter and a digit"
+        />
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field
+          id="register-governorate"
+          label="Governorate"
+          error={errors.governorate}
+        >
+          <select
+            id="register-governorate"
+            name="governorate"
+            value={form.governorate}
+            onChange={(event) => {
+              set("governorate", event.target.value);
+              set("district", "");
+            }}
+            className={field}
+          >
+            <option value="">{ready ? "Choose" : "Loading…"}</option>
+            {locations.governorates.map((g) => (
+              <option key={g.id} value={g.name}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id="register-district" label="District" error={errors.district}>
+          <select
+            id="register-district"
+            name="district"
+            value={form.district}
+            disabled={!form.governorate}
+            onChange={(event) => set("district", event.target.value)}
+            className={cx(field, "disabled:opacity-50")}
+          >
+            <option value="">Choose</option>
+            {districts.map((d) => (
+              <option key={d.id} value={d.name}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      <Field id="register-phone" label="Phone number" error={errors.phone}>
+        <input
+          id="register-phone"
+          name="phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          value={form.phone}
+          onChange={(event) => set("phone", event.target.value)}
+          className={field}
+          placeholder="+20 100 000 0000"
+        />
+      </Field>
+
+      <div>
+        <label className="flex cursor-pointer items-start gap-2.5 text-[12.5px] leading-relaxed text-taupe">
+          <input
+            type="checkbox"
+            name="terms"
+            checked={form.terms}
+            onChange={(event) => set("terms", event.target.checked)}
+            className="mt-0.5 size-4 shrink-0 accent-[#8879b0]"
+          />
+          <span>
+            I agree to the{" "}
+            <Link href="/about#terms" className="font-semibold text-charcoal hover:underline">
+              Terms of Service
+            </Link>{" "}
+            and{" "}
+            <Link href="/about#privacy" className="font-semibold text-charcoal hover:underline">
+              Privacy Policy
+            </Link>
+            . Listings are free and Azbakeya takes no commission.
+          </span>
+        </label>
+        {errors.terms && (
+          <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+            {errors.terms}
+          </p>
+        )}
+      </div>
+
+      <button
+        type="submit"
+        disabled={pending}
+        className={cx(pillBase, pillSize.lg, pill.lavender, "w-full")}
+      >
+        {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
+        {pending ? "Creating account…" : "Create Account"}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setErrors({ form: "Google sign-in is not connected yet. Use the form above." })}
+        className={cx(pillBase, pillSize.lg, pill.oatmeal, "w-full")}
+      >
+        Continue with Google
+      </button>
+    </form>
+  );
+}
+
+function Field({
+  id,
+  label: text,
+  error,
+  children,
+}: {
+  id: string;
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className={label}>
+        {text}
+      </label>
+      {children}
+      {error && (
+        <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

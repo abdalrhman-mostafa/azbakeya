@@ -1,0 +1,116 @@
+using Azbakeya.Application.Abstractions;
+using Dapper;
+
+namespace Azbakeya.Infrastructure.Database;
+
+public sealed class NotificationRepository : INotificationRepository
+{
+    private const string Columns = """
+        id AS Id, type AS Type, title_en AS TitleEn, title_ar AS TitleAr, body_en AS BodyEn,
+        body_ar AS BodyAr, entity_type AS EntityType, entity_id AS EntityId, read_at AS ReadAt,
+        created_at AS CreatedAt
+        """;
+
+    private readonly IDbConnectionFactory _factory;
+
+    public NotificationRepository(IDbConnectionFactory factory) => _factory = factory;
+
+    public async Task<(IReadOnlyList<NotificationItem> Items, int Total, int Unread)> ListAsync(
+        Guid userId, bool unreadOnly, int page, int pageSize, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var total = await db.ExecuteScalarAsync<int>("""
+            select count(*) from notifications.notifications
+             where recipient_id = @userId and (not @unreadOnly or read_at is null)
+            """, new { userId, unreadOnly });
+
+        var unread = await db.ExecuteScalarAsync<int>(
+            "select count(*) from notifications.notifications where recipient_id = @userId and read_at is null",
+            new { userId });
+
+        var items = await db.QueryAsync<NotificationItem>($"""
+            select {Columns} from notifications.notifications
+             where recipient_id = @userId and (not @unreadOnly or read_at is null)
+             order by created_at desc
+             limit @take offset @skip
+            """, new { userId, unreadOnly, take = pageSize, skip = (page - 1) * pageSize });
+
+        return (items.ToList(), total, unread);
+    }
+
+    public async Task<bool> MarkReadAsync(Guid userId, Guid notificationId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteAsync("""
+            update notifications.notifications set read_at = now()
+             where id = @notificationId and recipient_id = @userId and read_at is null
+            """, new { notificationId, userId }) > 0;
+    }
+
+    public async Task<int> MarkAllReadAsync(Guid userId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteAsync("""
+            update notifications.notifications set read_at = now()
+             where recipient_id = @userId and read_at is null
+            """, new { userId });
+    }
+
+    public async Task<NotificationPreferences> GetPreferencesAsync(Guid userId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var prefs = await db.QuerySingleOrDefaultAsync<NotificationPreferences>("""
+            select in_app_enabled as InAppEnabled, push_enabled as PushEnabled, email_enabled as EmailEnabled,
+                   whatsapp_alerts_enabled as WhatsappAlertsEnabled
+              from notifications.preferences where user_id = @userId
+            """, new { userId });
+
+        // No row yet means the defaults, which are on for in-app, push and email.
+        return prefs ?? new NotificationPreferences(true, true, true, false);
+    }
+
+    public async Task<NotificationPreferences> SavePreferencesAsync(Guid userId, NotificationPreferences preferences,
+        CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.QuerySingleAsync<NotificationPreferences>("""
+            insert into notifications.preferences
+                (user_id, in_app_enabled, push_enabled, email_enabled, whatsapp_alerts_enabled)
+            values (@userId, @InAppEnabled, @PushEnabled, @EmailEnabled, @WhatsappAlertsEnabled)
+            on conflict (user_id) do update
+               set in_app_enabled = excluded.in_app_enabled,
+                   push_enabled = excluded.push_enabled,
+                   email_enabled = excluded.email_enabled,
+                   whatsapp_alerts_enabled = excluded.whatsapp_alerts_enabled
+            returning in_app_enabled as InAppEnabled, push_enabled as PushEnabled,
+                      email_enabled as EmailEnabled, whatsapp_alerts_enabled as WhatsappAlertsEnabled
+            """, new
+        {
+            userId,
+            preferences.InAppEnabled,
+            preferences.PushEnabled,
+            preferences.EmailEnabled,
+            preferences.WhatsappAlertsEnabled
+        });
+    }
+
+    public async Task<Guid> SavePushTokenAsync(Guid userId, string platform, string deviceToken, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.QuerySingleAsync<Guid>("""
+            insert into notifications.push_tokens (user_id, platform, device_token)
+            values (@userId, @platform, @deviceToken)
+            on conflict (device_token) do update
+               set user_id = excluded.user_id, platform = excluded.platform, last_active_at = now()
+            returning id
+            """, new { userId, platform, deviceToken });
+    }
+
+    public async Task<bool> DeletePushTokenAsync(Guid userId, string deviceToken, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteAsync(
+            "delete from notifications.push_tokens where device_token = @deviceToken and user_id = @userId",
+            new { deviceToken, userId }) > 0;
+    }
+}

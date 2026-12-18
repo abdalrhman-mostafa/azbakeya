@@ -1,0 +1,261 @@
+"use client";
+
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import Core from "smooothy";
+import { BookCover } from "@/components/BookCover";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
+import type { BookListing } from "@/data/types";
+
+/**
+ * The shelf: covers standing on one hairline rule, a spine set vertically between every third
+ * one, and small-caps captions under the rule. The strip drags with momentum and settles on the
+ * nearest cover; when it settles, the caption under the shelf swaps to the book you landed on.
+ *
+ * Smooothy drives the motion. The track is a plain horizontal scroller underneath, so a phone with
+ * reduced motion turned on, or a browser without the engine, still gets a working snapping shelf,
+ * and the caption follows the scroll position instead.
+ *
+ * Keyboard: the track is focusable. Left and Right move one cover, Home and End jump to either
+ * end, and the two buttons do the same for anyone using a pointer.
+ */
+export function Shelf({
+  books,
+  label,
+  note,
+}: {
+  books: BookListing[];
+  label: string;
+  note?: string;
+}) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const sliderRef = useRef<Core | null>(null);
+  // a drag must not turn into a tap on the cover it started on
+  const dragStartX = useRef(0);
+  const dragged = useRef(false);
+  const [atStart, setAtStart] = useState(true);
+  const [atEnd, setAtEnd] = useState(false);
+  const [settled, setSettled] = useState(0);
+
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || books.length < 2) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    // The engine counts in slides, not pixels, so one pixel of drag has to equal one slide width.
+    const first = track.firstElementChild as HTMLElement | null;
+    const slideWidth = first ? first.getBoundingClientRect().width : 200;
+
+    let slider: Core;
+    try {
+      slider = new Core(track, {
+        infinite: false,
+        snap: true,
+        // damped: a fraction of the remaining distance per frame is what makes the drag feel heavy
+        lerpFactor: 0.12,
+        dragSensitivity: 1 / slideWidth,
+        snapStrength: 0.14,
+        speedDecay: 0.88,
+        // the page keeps its own scroll; only a drag on the shelf moves the shelf
+        scrollInput: false,
+        // the slide settled: swap the caption under the rule
+        onSlideChange: (current) => setSettled(Math.max(0, Math.min(current, books.length - 1))),
+      });
+    } catch {
+      return; // the native scroller stays in charge
+    }
+
+    sliderRef.current = slider;
+    track.dataset.drag = "on";
+
+    let frame = 0;
+    let visible = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible && !frame) frame = requestAnimationFrame(loop);
+    });
+    observer.observe(track);
+
+    const edges = () => {
+      // maxScroll counts backwards from zero, in slides
+      setAtStart(slider.current >= -0.5);
+      setAtEnd(slider.current <= slider.maxScroll + 0.5);
+    };
+
+    let last = -1;
+    const loop = () => {
+      if (!visible) {
+        frame = 0;
+        return;
+      }
+      slider.update();
+      if (Math.abs(slider.current - last) > 0.5) {
+        last = slider.current;
+        edges();
+      }
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    edges();
+
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      slider.destroy();
+      sliderRef.current = null;
+      delete track.dataset.drag;
+    };
+  }, [books.length]);
+
+  // Without the drag engine the track is a native scroller: the caption follows scrollLeft.
+  const onScroll = useCallback(() => {
+    const track = trackRef.current;
+    if (!track || sliderRef.current) return;
+    const slide = track.firstElementChild as HTMLElement | null;
+    if (!slide) return;
+    const index = Math.round(track.scrollLeft / Math.max(slide.offsetWidth, 1));
+    setSettled(Math.max(0, Math.min(index, books.length - 1)));
+  }, [books.length]);
+
+  const step = useCallback((direction: -1 | 1) => {
+    const slider = sliderRef.current;
+    if (slider) {
+      if (direction === 1) slider.goToNext();
+      else slider.goToPrev();
+      return;
+    }
+    const track = trackRef.current;
+    const slide = track?.firstElementChild as HTMLElement | null;
+    if (!track || !slide) return;
+    track.scrollBy({ left: direction * (slide.offsetWidth + 20), behavior: "smooth" });
+  }, []);
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      step(1);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      step(-1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      sliderRef.current?.goToIndex(0);
+      trackRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+    } else if (event.key === "End") {
+      event.preventDefault();
+      sliderRef.current?.goToIndex(books.length - 1);
+      const track = trackRef.current;
+      if (track) track.scrollTo({ left: track.scrollWidth, behavior: "smooth" });
+    }
+  };
+
+  const current = books[settled] ?? books[0];
+
+  return (
+    <div>
+      <div
+        ref={trackRef}
+        className="shelf-track"
+        tabIndex={0}
+        role="group"
+        aria-label={`${label}. Use the arrow keys to move along the shelf.`}
+        onKeyDown={onKeyDown}
+        onScroll={onScroll}
+        onPointerDown={(event) => {
+          dragStartX.current = event.clientX;
+          dragged.current = false;
+        }}
+        onPointerMove={(event) => {
+          if (Math.abs(event.clientX - dragStartX.current) > 6) dragged.current = true;
+        }}
+        onClickCapture={(event) => {
+          if (!dragged.current) return;
+          event.preventDefault();
+          event.stopPropagation();
+          dragged.current = false;
+        }}
+      >
+        {books.map((book, index) => {
+          const withSpine = index % 3 === 2 && index < books.length - 1;
+          return (
+            <Fragment key={book.id}>
+              <div className="shelf-slide" data-spine={withSpine ? "true" : undefined}>
+                <div className="flex w-full items-end">
+                  <Link
+                    href={`/books/${book.id}`}
+                    draggable={false}
+                    onDragStart={(event) => event.preventDefault()}
+                    className="group min-w-0 flex-1"
+                  >
+                    <div className="shelf-stand">
+                      <BookCover
+                        tone={book.plateTone}
+                        title={book.title}
+                        titleAr={book.titleAr}
+                        author={book.author}
+                        authorAr={book.authorAr}
+                        coverUrl={book.coverUrl}
+                        isbn={book.isbn}
+                        size="md"
+                        action
+                      />
+                      {withSpine && (
+                        <>
+                          <div className="shelf-spine" aria-hidden="true">
+                            <span>{book.title}</span>
+                          </div>
+                          <div className="shelf-spine" aria-hidden="true">
+                            <span>{books[index + 1]?.title}</span>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                    <p className="shelf-caption mt-2.5 line-clamp-2 min-h-[2.6em]">
+                      {book.title}
+                    </p>
+                    <p className="t-meta mt-0.5 truncate text-muted">{book.author}</p>
+                  </Link>
+                </div>
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-3 border-t border-rule-2 pt-3">
+        <p className="shelf-caption" data-shelf-caption aria-live="polite">
+          {String(settled + 1).padStart(3, "0")} of {String(books.length).padStart(3, "0")} ·{" "}
+          {current?.title}
+          {current?.priceEgp === null
+            ? " · swap"
+            : current
+              ? ` · ${current.priceAsEntered} EGP`
+              : ""}
+        </p>
+        <div className="flex items-center gap-4">
+          <p className="shelf-caption hidden sm:block">{note ?? `${books.length} on the shelf`}</p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => step(-1)}
+              disabled={atStart}
+              aria-label="Previous books"
+              className="inline-flex h-9 w-9 items-center justify-center border border-rule-2 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown disabled:opacity-30 disabled:hover:border-rule-2"
+            >
+              <ChevronLeftIcon size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => step(1)}
+              disabled={atEnd}
+              aria-label="More books"
+              className="inline-flex h-9 w-9 items-center justify-center border border-rule-2 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown disabled:opacity-30 disabled:hover:border-rule-2"
+            >
+              <ChevronRightIcon size={15} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

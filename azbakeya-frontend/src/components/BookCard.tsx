@@ -1,0 +1,117 @@
+import Link from "next/link";
+import { BookCover } from "@/components/BookCover";
+import { ConditionBadge } from "@/components/Badges";
+import { FavoriteButton } from "@/components/FavoriteButton";
+import { SELLERS } from "@/data/sellers";
+import type { BookListing } from "@/data/types";
+import { cx } from "@/lib/ui";
+
+export function BookCard({
+  book,
+  index,
+  variant = "grid",
+  className,
+}: {
+  book: BookListing;
+  index?: number;
+  variant?: "grid" | "compact";
+  className?: string;
+}) {
+  const seller = SELLERS.find((s) => s.id === book.sellerId);
+  const price =
+    book.priceEgp === null ? "Exchange" : book.priceAsEntered;
+  const number =
+    typeof index === "number" ? String(index + 1).padStart(2, "0") : null;
+
+  if (variant === "compact") {
+    return (
+      <Link
+        href={`/books/${book.id}`}
+        className={cx(
+          "group flex items-center gap-4 border-b border-rule py-3 transition-colors duration-[140ms] ease-out hover:bg-cream-2",
+          className,
+        )}
+      >
+        <BookCover
+          tone={book.plateTone}
+          title={book.title}
+          titleAr={book.titleAr}
+          author={book.author}
+          authorAr={book.authorAr}
+          coverUrl={book.coverUrl}
+          isbn={book.isbn}
+          size="sm"
+          className="w-20 shrink-0"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-display text-[15px] font-semibold text-brown">
+            {book.title}
+          </p>
+          <p className="truncate text-[11px] text-muted">{book.author}</p>
+          <p className="mt-1 font-display text-[13px] text-brown tabular-nums">
+            {price} {book.priceEgp === null ? "" : "EGP"}
+          </p>
+        </div>
+      </Link>
+    );
+  }
+
+  return (
+    <article
+      className={cx(
+        "group relative border-r border-rule pr-5 pb-5",
+        className,
+      )}
+    >
+      <div className="flex items-start justify-between gap-2 pt-3">
+        <span className="lbl-brass tabular-nums">{number ?? ""}</span>
+        <FavoriteButton listingId={book.id} title={book.title} />
+      </div>
+
+      <Link href={`/books/${book.id}`} className="block">
+        <BookCover
+          tone={book.plateTone}
+          title={book.title}
+          titleAr={book.titleAr}
+          author={book.author}
+          authorAr={book.authorAr}
+          coverUrl={book.coverUrl}
+          isbn={book.isbn}
+          className="mt-1"
+        />
+
+        <h3 className="mt-3.5 font-display text-[17px] leading-[1.2] font-semibold text-brown">
+          {book.title}
+        </h3>
+        {book.titleAr && (
+          <p
+            dir="rtl"
+            lang="ar"
+            className="mt-1 font-arabic text-[15px] leading-snug text-brown-2"
+          >
+            {book.titleAr}
+          </p>
+        )}
+        <p className="mt-1.5 text-[11px] text-muted">{book.author}</p>
+
+        <div className="mt-2.5 flex items-baseline justify-between gap-2 border-t border-rule pt-2">
+          <p className="font-display text-[16px] leading-none text-brown tabular-nums">
+            {price}
+            {book.priceEgp !== null && (
+              <span className="ml-1 text-[8.5px] tracking-[0.2em] uppercase text-muted">
+                EGP
+              </span>
+            )}
+          </p>
+          <ConditionBadge condition={book.condition} />
+        </div>
+
+        <p className="mt-1.5 text-[9.5px] tracking-[0.06em] uppercase text-muted">
+          {[book.district, book.governorate, book.sellerType ?? seller?.type ?? "Individual"]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      </Link>
+    </article>
+  );
+}

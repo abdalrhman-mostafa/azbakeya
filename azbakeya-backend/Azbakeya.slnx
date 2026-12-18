@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/Modules/">
+    <Project Path="Modules/Azbakeya.Modules.Auth/Azbakeya.Modules.Auth.csproj" />
+    <Project Path="Modules/Azbakeya.Modules.Ads/Azbakeya.Modules.Ads.csproj" />
+    <Project Path="Modules/Azbakeya.Modules.Notifications/Azbakeya.Modules.Notifications.csproj" />
+    <Project Path="Modules/Azbakeya.Modules.Catalog/Azbakeya.Modules.Catalog.csproj" />
+    <Project Path="Modules/Azbakeya.Modules.Exchange/Azbakeya.Modules.Exchange.csproj" />
+    <Project Path="Modules/Azbakeya.Modules.Moderation/Azbakeya.Modules.Moderation.csproj" />
+    <Project Path="Modules/Azbakeya.Modules.Users/Azbakeya.Modules.Users.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Azbakeya.Api/Azbakeya.Api.csproj" />
+    <Project Path="src/Azbakeya.Application/Azbakeya.Application.csproj" />
+    <Project Path="src/Azbakeya.Domain/Azbakeya.Domain.csproj" />
+    <Project Path="src/Azbakeya.Infrastructure/Azbakeya.Infrastructure.csproj" />
+    <Project Path="src/Azbakeya.Worker/Azbakeya.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Azbakeya.IntegrationTests/Azbakeya.IntegrationTests.csproj" />
+    <Project Path="tests/Azbakeya.UnitTests/Azbakeya.UnitTests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,327 @@
+using Azbakeya.Application.Abstractions;
+using Azbakeya.Domain.Catalog;
+using Dapper;
+
+namespace Azbakeya.Infrastructure.Database;
+
+public sealed class ListingRepository : IListingRepository
+{
+    private const string SelectColumns = """
+        l.id AS Id, l.seller_id AS SellerId, l.seller_type AS SellerType, l.book_edition_id AS BookEditionId,
+        l.title AS Title, l.author_text AS AuthorText, l.isbn_13 AS Isbn13, l.language AS Language,
+        l.genre_id AS GenreId, l.governorate_id AS GovernorateId, l.district_id AS DistrictId,
+        l.listing_type AS ListingType, l.condition AS Condition, l.description AS Description,
+        l.publisher AS Publisher, l.edition AS Edition, l.page_count AS PageCount,
+        l.catalog_no AS CatalogNo, l.cover_plate_tone AS CoverPlateTone,
+        l.price_egp AS PriceEgp, l.quantity AS Quantity, l.cover_url AS CoverUrl,
+        l.source_method AS SourceMethod, l.status AS Status, l.created_at AS CreatedAt,
+        l.updated_at AS UpdatedAt, l.expires_at AS ExpiresAt, l.sold_at AS SoldAt
+        """;
+
+    private readonly IDbConnectionFactory _factory;
+
+    public ListingRepository(IDbConnectionFactory factory) => _factory = factory;
+
+    public async Task<Listing?> GetByIdAsync(Guid id, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var row = await db.QuerySingleOrDefaultAsync<ListingRow>(
+            $"select {SelectColumns} from catalog.listings l where l.id = @id", new { id });
+        return row?.ToDomain();
+    }
+
+    public async Task<ListingPage> SearchAsync(ListingQuery query, CancellationToken ct)
+    {
+        var (where, parameters) = BuildFilter(query);
+        parameters.Add("take", query.PageSize);
+        parameters.Add("skip", (query.Page - 1) * query.PageSize);
+
+        var orderBy = query.Sort switch
+        {
+            SortOrder.PRICE_ASC => "l.price_egp asc nulls last, l.created_at desc",
+            SortOrder.PRICE_DESC => "l.price_egp desc nulls last, l.created_at desc",
+            _ => "l.created_at desc"
+        };
+
+        using var db = await _factory.OpenAsync(ct);
+        var total = await db.ExecuteScalarAsync<int>($"select count(*) from catalog.listings l where {where}", parameters);
+        var rows = await db.QueryAsync<ListingRow>(
+            $"select {SelectColumns} from catalog.listings l where {where} order by {orderBy} limit @take offset @skip",
+            parameters);
+
+        return new ListingPage(rows.Select(r => r.ToDomain()).ToList(), total);
+    }
+
+    public async Task<ListingPage> ListBySellerAsync(Guid sellerId, int page, int pageSize, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var total = await db.ExecuteScalarAsync<int>(
+            "select count(*) from catalog.listings l where l.seller_id = @sellerId", new { sellerId });
+        var rows = await db.QueryAsync<ListingRow>(
+            $"select {SelectColumns} from catalog.listings l where l.seller_id = @sellerId " +
+            "order by l.created_at desc limit @take offset @skip",
+            new { sellerId, take = pageSize, skip = (page - 1) * pageSize });
+        return new ListingPage(rows.Select(r => r.ToDomain()).ToList(), total);
+    }
+
+    public async Task<Listing> CreateAsync(NewListing listing, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var row = await db.QuerySingleAsync<ListingRow>("""
+            insert into catalog.listings
+                (seller_id, seller_type, book_edition_id, title, author_text, isbn_13, language, genre_id,
+                 governorate_id, district_id, listing_type, condition, description, publisher, edition,
+                 page_count, price_egp, quantity, cover_url, source_method, status)
+            values
+                (@SellerId, @SellerType, @BookEditionId, @Title, @AuthorText, @Isbn13, @Language, @GenreId,
+                 @GovernorateId, @DistrictId, @ListingType, @Condition, @Description, @Publisher, @Edition,
+                 @PageCount, @PriceEgp, @Quantity, @CoverUrl, @SourceMethod, @Status)
+            returning id as Id, seller_id as SellerId, seller_type as SellerType, book_edition_id as BookEditionId,
+                      title as Title, author_text as AuthorText, isbn_13 as Isbn13, language as Language,
+                      genre_id as GenreId, governorate_id as GovernorateId, district_id as DistrictId,
+                      listing_type as ListingType, condition as Condition, description as Description,
+                      publisher as Publisher, edition as Edition, page_count as PageCount,
+                      catalog_no as CatalogNo, cover_plate_tone as CoverPlateTone,
+                      price_egp as PriceEgp, quantity as Quantity, cover_url as CoverUrl,
+                      source_method as SourceMethod, status as Status, created_at as CreatedAt,
+                      updated_at as UpdatedAt, expires_at as ExpiresAt, sold_at as SoldAt
+            """, new
+        {
+            listing.SellerId,
+            SellerType = listing.SellerType.ToString(),
+            listing.BookEditionId,
+            listing.Title,
+            listing.AuthorText,
+            listing.Isbn13,
+            listing.Language,
+            listing.GenreId,
+            listing.GovernorateId,
+            listing.DistrictId,
+            ListingType = listing.ListingType.ToString(),
+            Condition = listing.Condition.ToString(),
+            listing.Description,
+            listing.Publisher,
+            listing.Edition,
+            listing.PageCount,
+            listing.PriceEgp,
+            listing.Quantity,
+            listing.CoverUrl,
+            SourceMethod = listing.SourceMethod.ToString(),
+            Status = listing.Status.ToString()
+        });
+
+        return row.ToDomain();
+    }
+
+    public async Task<bool> UpdateAsync(Guid id, Guid sellerId, ListingPatch patch, CancellationToken ct)
+    {
+        var sets = new List<string>();
+        var p = new DynamicParameters();
+        p.Add("id", id);
+        p.Add("sellerId", sellerId);
+
+        void Add(string column, string parameter, object? value)
+        {
+            sets.Add($"{column} = @{parameter}");
+            p.Add(parameter, value);
+        }
+
+        if (patch.Title is not null) Add("title", "title", patch.Title);
+        if (patch.AuthorText is not null) Add("author_text", "authorText", patch.AuthorText);
+        if (patch.Isbn13 is not null) Add("isbn_13", "isbn13", patch.Isbn13);
+        if (patch.Language is not null) Add("language", "language", patch.Language);
+        if (patch.GenreId is not null) Add("genre_id", "genreId", patch.GenreId);
+        if (patch.GovernorateId is not null) Add("governorate_id", "governorateId", patch.GovernorateId);
+        if (patch.DistrictId is not null) Add("district_id", "districtId", patch.DistrictId);
+        if (patch.ListingType is not null) Add("listing_type", "listingType", patch.ListingType.Value.ToString());
+        if (patch.Condition is not null) Add("condition", "condition", patch.Condition.Value.ToString());
+        if (patch.Description is not null) Add("description", "description", patch.Description);
+        if (patch.Publisher is not null) Add("publisher", "publisher", patch.Publisher);
+        if (patch.Edition is not null) Add("edition", "edition", patch.Edition);
+        if (patch.PageCount is not null) Add("page_count", "pageCount", patch.PageCount);
+        if (patch.PriceEgp is not null) Add("price_egp", "priceEgp", patch.PriceEgp);
+        if (patch.Quantity is not null) Add("quantity", "quantity", patch.Quantity);
+        if (patch.CoverUrl is not null) Add("cover_url", "coverUrl", patch.CoverUrl);
+
+        if (sets.Count == 0) return false;
+
+        using var db = await _factory.OpenAsync(ct);
+        var affected = await db.ExecuteAsync(
+            $"update catalog.listings set {string.Join(", ", sets)} where id = @id and seller_id = @sellerId", p);
+        return affected > 0;
+    }
+
+    public async Task<bool> UpdateStatusAsync(Guid id, Guid sellerId, ListingStatus status, DateTimeOffset? soldAt, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var affected = await db.ExecuteAsync("""
+            update catalog.listings
+               set status = @status, sold_at = @soldAt
+             where id = @id and seller_id = @sellerId
+            """, new { id, sellerId, status = status.ToString(), soldAt });
+        return affected > 0;
+    }
+
+    public async Task<IReadOnlyList<ListingPhoto>> GetPhotosAsync(Guid listingId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var rows = await db.QueryAsync<ListingPhoto>("""
+            select id as Id, listing_id as ListingId, image_url as ImageUrl, sort_order as SortOrder
+              from catalog.listing_photos where listing_id = @listingId order by sort_order, id
+            """, new { listingId });
+        return rows.ToList();
+    }
+
+    public async Task<int> CountPhotosAsync(Guid listingId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteScalarAsync<int>(
+            "select count(*) from catalog.listing_photos where listing_id = @listingId", new { listingId });
+    }
+
+    public async Task<ListingPhoto> AddPhotoAsync(Guid listingId, string imageUrl, short sortOrder, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.QuerySingleAsync<ListingPhoto>("""
+            insert into catalog.listing_photos (listing_id, image_url, sort_order)
+            values (@listingId, @imageUrl, @sortOrder)
+            returning id as Id, listing_id as ListingId, image_url as ImageUrl, sort_order as SortOrder
+            """, new { listingId, imageUrl, sortOrder });
+    }
+
+    public async Task<bool> DeletePhotoAsync(Guid listingId, Guid photoId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var affected = await db.ExecuteAsync(
+            "delete from catalog.listing_photos where id = @photoId and listing_id = @listingId",
+            new { photoId, listingId });
+        return affected > 0;
+    }
+
+    public async Task SetCoverAsync(Guid listingId, string imageUrl, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        await db.ExecuteAsync("update catalog.listings set cover_url = @imageUrl where id = @listingId",
+            new { listingId, imageUrl });
+    }
+
+    public async Task<bool> IsCoverMissingAsync(Guid listingId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteScalarAsync<bool>(
+            "select coalesce(cover_url is null, false) from catalog.listings where id = @listingId", new { listingId });
+    }
+
+    public async Task IncrementDailyViewAsync(Guid listingId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        await db.ExecuteAsync("""
+            insert into catalog.listing_daily_views (listing_id, day, views)
+            values (@listingId, (now() at time zone 'utc')::date, 1)
+            on conflict (listing_id, day) do update set views = catalog.listing_daily_views.views + 1
+            """, new { listingId });
+    }
+
+    public async Task RecordContactClickAsync(Guid listingId, Guid sellerId, Guid viewerId, string channel,
+        CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        await db.ExecuteAsync("""
+            insert into chat.external_contact_clicks (listing_id, seller_id, viewer_id, channel)
+            values (@listingId, @sellerId, @viewerId, @channel)
+            """, new { listingId, sellerId, viewerId, channel });
+    }
+
+    private static (string Where, DynamicParameters Parameters) BuildFilter(ListingQuery query)
+    {
+        var clauses = new List<string> { "l.status = 'ACTIVE'" };
+        var p = new DynamicParameters();
+
+        if (!string.IsNullOrWhiteSpace(query.Text))
+        {
+            clauses.Add("l.search_vector @@ core.to_prefix_tsquery(@text)");
+            p.Add("text", query.Text);
+        }
+
+        if (query.SellerId is { } sellerId) { clauses.Add("l.seller_id = @sellerId"); p.Add("sellerId", sellerId); }
+        if (query.GenreId is { } genreId) { clauses.Add("l.genre_id = @genreId"); p.Add("genreId", genreId); }
+        if (query.GovernorateId is { } gov) { clauses.Add("l.governorate_id = @governorateId"); p.Add("governorateId", gov); }
+        if (query.DistrictId is { } district) { clauses.Add("l.district_id = @districtId"); p.Add("districtId", district); }
+        if (!string.IsNullOrWhiteSpace(query.Language)) { clauses.Add("l.language = @language"); p.Add("language", query.Language); }
+        if (query.Condition is { } condition) { clauses.Add("l.condition = @condition"); p.Add("condition", condition.ToString()); }
+        if (query.ListingType is { } listingType)
+        {
+            clauses.Add("(l.listing_type = @listingType or l.listing_type = 'BOTH')");
+            p.Add("listingType", listingType.ToString());
+        }
+        if (query.SellerType is { } sellerType) { clauses.Add("l.seller_type = @sellerType"); p.Add("sellerType", sellerType.ToString()); }
+        if (query.MinPrice is { } minPrice) { clauses.Add("l.price_egp >= @minPrice"); p.Add("minPrice", minPrice); }
+        if (query.MaxPrice is { } maxPrice) { clauses.Add("l.price_egp <= @maxPrice"); p.Add("maxPrice", maxPrice); }
+
+        return (string.Join(" and ", clauses), p);
+    }
+
+    private sealed class ListingRow
+    {
+        public Guid Id { get; init; }
+        public Guid SellerId { get; init; }
+        public string SellerType { get; init; } = "INDIVIDUAL";
+        public Guid? BookEditionId { get; init; }
+        public string Title { get; init; } = string.Empty;
+        public string? AuthorText { get; init; }
+        public string? Isbn13 { get; init; }
+        public string Language { get; init; } = "ar";
+        public short GenreId { get; init; }
+        public short GovernorateId { get; init; }
+        public short DistrictId { get; init; }
+        public string ListingType { get; init; } = "SALE";
+        public string Condition { get; init; } = "GOOD";
+        public string? Description { get; init; }
+        public string? Publisher { get; init; }
+        public string? Edition { get; init; }
+        public int? PageCount { get; init; }
+        public long CatalogNo { get; init; }
+        public string? CoverPlateTone { get; init; }
+        public decimal? PriceEgp { get; init; }
+        public int Quantity { get; init; }
+        public string? CoverUrl { get; init; }
+        public string SourceMethod { get; init; } = "PHOTO_MANUAL";
+        public string Status { get; init; } = "DRAFT";
+        public DateTimeOffset CreatedAt { get; init; }
+        public DateTimeOffset UpdatedAt { get; init; }
+        public DateTimeOffset? ExpiresAt { get; init; }
+        public DateTimeOffset? SoldAt { get; init; }
+
+        public Listing ToDomain() => new()
+        {
+            Id = Id,
+            SellerId = SellerId,
+            SellerType = Enum.Parse<SellerType>(SellerType),
+            BookEditionId = BookEditionId,
+            Title = Title,
+            AuthorText = AuthorText,
+            Isbn13 = Isbn13,
+            Language = Language,
+            GenreId = GenreId,
+            GovernorateId = GovernorateId,
+            DistrictId = DistrictId,
+            ListingType = Enum.Parse<ListingType>(ListingType),
+            Condition = Enum.Parse<ListingCondition>(Condition),
+            Description = Description,
+            Publisher = Publisher,
+            Edition = Edition,
+            PageCount = PageCount,
+            CatalogNo = CatalogNo,
+            CoverPlateTone = CoverPlateTone,
+            PriceEgp = PriceEgp,
+            Quantity = Quantity,
+            CoverUrl = CoverUrl,
+            SourceMethod = Enum.Parse<SourceMethod>(SourceMethod),
+            Status = Enum.Parse<ListingStatus>(Status),
+            CreatedAt = CreatedAt,
+            UpdatedAt = UpdatedAt,
+            ExpiresAt = ExpiresAt,
+            SoldAt = SoldAt
+        };
+    }
+}

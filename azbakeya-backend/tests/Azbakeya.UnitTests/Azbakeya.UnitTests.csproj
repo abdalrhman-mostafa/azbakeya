@@ -1,0 +1,31 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Azbakeya.Application\Azbakeya.Application.csproj" />
+    <ProjectReference Include="..\..\src\Azbakeya.Infrastructure\Azbakeya.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Azbakeya.Domain\Azbakeya.Domain.csproj" />
+    <ProjectReference Include="..\..\Modules\Azbakeya.Modules.Auth\Azbakeya.Modules.Auth.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Modules\Azbakeya.Modules.Catalog\Azbakeya.Modules.Catalog.csproj" />
+  </ItemGroup>
+</Project>

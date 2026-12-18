@@ -1,0 +1,690 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   Azbakeya — The Archive
+   ----------------------------------------------------------------------------
+   Six rules, and every page keeps them:
+
+   1. TYPE. Fraunces is display only: 44 to 48px at -0.02em, and past 80px the
+      tracking opens to -0.05em. Prose is a text serif at 17px / 1.6. Labels and
+      metadata are one neutral sans at 13px. Aref Ruqaa sets the wordmark and
+      nothing else.
+   2. PLATE. Every cover is 2:3, contained with a 24px inset on a warm plate
+      whose tone shifts with the copy's condition. No radius, no shadow.
+   3. ACCENT. Oxblood (#7a2e2e) and nothing else. It is spent twice per screen:
+      a price and a primary button, or a price and the active nav mark.
+   4. RHYTHM. A 1180px shell on 12 columns with 24px gutters, 96px between
+      sections on a phone and 144px on a desk, prose measure 62 to 68 characters.
+   5. MOTION. Colour 140ms ease-out. Transform 220 to 260ms on
+      cubic-bezier(0.22, 0.61, 0.36, 1). Big moves 600ms on
+      cubic-bezier(0.625, 0.05, 0, 1). The spring
+      cubic-bezier(0.28, 1.3, 0.36, 1) is for the heart and toggles only.
+      Nothing animates layout, shadow or filter. Text never enters.
+   6. GROUND. Cream, with one tiled noise image at 2 to 3 percent. No dark mode.
+   ========================================================================== */
+
+@theme {
+  --color-cream: #f1e9db;
+  --color-cream-2: #f7f1e6;
+  --color-brown: #241a13;
+  --color-brown-2: #43301f;
+  --color-muted: #7c6651;
+  --color-rule: #d3c0a7;
+  --color-rule-2: #bfa989;
+
+  /* the one accent */
+  --color-accent: #7a2e2e;
+  --color-oxblood: #7a2e2e;
+  --color-oxblood-ink: #6a2626;
+
+  /* the warm mount a cover sits on, one tone per condition */
+  --color-plate: #e6d8c2;
+  --color-plate-new: #efe4d0;
+  --color-plate-like-new: #e9dcc6;
+  --color-plate-good: #e6d8c2;
+  --color-plate-acceptable: #dccdb4;
+
+  /* legacy token names, remapped: brass and coral are the accent, sage and plum
+     are ink, so no second hue survives on a button, a badge or a link */
+  --color-brass: #7a2e2e;
+  --color-brass-ink: #6a2626;
+  --color-coral: #7a2e2e;
+  --color-coral-deep: #6a2626;
+  --color-gold: #7a2e2e;
+  --color-sage: #d9cbb3;
+  --color-sage-ink: #43301f;
+  --color-plum: #43301f;
+  --color-plum-ink: #43301f;
+
+  --color-ivory: #f1e9db;
+  --color-oatmeal: #f7f1e6;
+  --color-charcoal: #241a13;
+  --color-taupe: #7c6651;
+  --color-lavender: #241a13;
+  --color-lavender-deep: #43301f;
+  --color-author: #7c6651;
+  --color-slate: #43301f;
+  --color-sand: #e6d8c3;
+  --color-frame: #bfa989;
+  --color-leather: #43301f;
+  --color-white: #f7f1e6;
+
+  --font-sans: Archivo, ui-sans-serif, system-ui, sans-serif;
+  --font-display: Fraunces, ui-serif, Georgia, "Times New Roman", serif;
+  --font-arabic: Amiri, "Times New Roman", serif;
+  --font-arabic-ui: Cairo, ui-sans-serif, system-ui, sans-serif;
+  --font-ruqaa: "Aref Ruqaa", "Amiri", serif;
+
+  --radius-card: 0px;
+  --radius-panel: 0px;
+
+  --shadow-soft: 0 0 0 0 transparent;
+  --shadow-lift: 0 0 0 0 transparent;
+  --shadow-pill: 0 0 0 0 transparent;
+
+  /* one motion spec, used by every component */
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-long: cubic-bezier(0.625, 0.05, 0, 1);
+  --ease-spring: cubic-bezier(0.28, 1.3, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+:root {
+  --shell: 1180px;
+  --gutter: 24px;
+  --rhythm: 96px;
+  --rhythm-heading: 24px;
+  --measure: 66ch;
+
+  --motion-color: 140ms;
+  --motion-transform: 240ms;
+  --motion-long: 600ms;
+
+  --tracking-display: -0.02em;
+  --tracking-display-xl: -0.05em;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --rhythm: 144px;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-cream);
+    /* one tiled noise image, 48px square, 1.6 KB, baked to 2 to 3 percent */
+    background-image: url("data:image/png;base64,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");
+    background-repeat: repeat;
+    color: var(--color-brown);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--color-accent);
+    color: #f7f1e6;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brown);
+    outline-offset: 2px;
+    border-radius: 0;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-muted);
+  }
+
+  select {
+    background-color: var(--color-cream-2);
+    color: var(--color-brown);
+  }
+}
+
+/* ---------------------------------------------------------------- utilities */
+
+/* the uppercase micro label: one neutral sans at 13px */
+@utility lbl {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+@utility lbl-accent {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* the cream page edge under a cover */
+@utility page-edge {
+  background-color: var(--color-cream-2);
+}
+
+/* kept for the one place a wash is used: the contact handoff */
+@utility gradient-brand {
+  background-image: none;
+  background-color: var(--color-brown);
+}
+
+/* ------------------------------------------------------------- the ground */
+
+/* the shell: 1180px, 12 columns, 24px gutters */
+.shell {
+  width: 100%;
+  max-width: var(--shell);
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+@media (min-width: 640px) {
+  .shell {
+    padding-inline: var(--gutter);
+  }
+}
+
+.grid-12 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--gutter);
+}
+
+@media (min-width: 1024px) {
+  .grid-12 {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+}
+
+/* one vertical rhythm: every page section uses this and nothing else */
+.section {
+  padding-top: var(--rhythm);
+}
+
+.section:last-child {
+  padding-bottom: var(--rhythm);
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: var(--rhythm-heading);
+}
+
+/* --------------------------------------------------------------- the scale */
+
+.t-display,
+.t-display-xl,
+.t-h1,
+.t-h2,
+.t-h3,
+.t-price,
+.t-prose {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+/* 44 to 48px at -0.02em, 1.08 */
+.t-display {
+  font-size: clamp(2.75rem, 4vw, 3rem);
+  line-height: 1.08;
+  letter-spacing: var(--tracking-display);
+}
+
+/* the step past 80px: the tracking opens to -0.05em, the way Osmo sets 99px */
+.t-display-xl {
+  font-size: clamp(3rem, 7.5vw, 5.5rem);
+  line-height: 0.95;
+  letter-spacing: var(--tracking-display-xl);
+}
+
+.t-h1 {
+  font-size: clamp(1.875rem, 2.6vw, 2.125rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.t-h2 {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  letter-spacing: -0.012em;
+}
+
+.t-h3 {
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  letter-spacing: -0.006em;
+}
+
+/* prose: the text serif at 17px / 1.6, on a 62 to 68 character measure */
+.t-prose {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  letter-spacing: 0;
+  max-width: var(--measure);
+}
+
+.t-price {
+  font-size: 1.0625rem;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.t-body {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+
+.t-body-sm {
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+/* labels and metadata are one neutral sans at 13px */
+.t-meta {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  letter-spacing: 0.005em;
+}
+
+.t-label {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.t-accent {
+  color: var(--color-accent);
+}
+
+/* the catalogue index: tabular figures, brown at 60 percent, three characters */
+.t-index {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--color-brown) 60%, transparent);
+  display: inline-block;
+  min-width: 3ch;
+}
+
+/* ---------------------------------------------------------- the catalogue */
+
+/* ruled rows, never cards: a hairline above each row */
+.row-head,
+.book-row {
+  display: grid;
+  grid-template-columns: 3ch 56px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 14px;
+}
+
+@media (min-width: 768px) {
+  .row-head,
+  .book-row {
+    grid-template-columns: 3ch 96px minmax(0, 1fr) 96px 132px;
+    column-gap: 20px;
+  }
+}
+
+.row-head {
+  border-bottom: 1px solid var(--color-rule-2);
+  padding-bottom: 8px;
+}
+
+.book-row {
+  border-top: 1px solid var(--color-rule);
+  padding-block: 16px;
+  transition: background-color var(--motion-color) var(--ease-out);
+}
+
+.book-row:hover {
+  background-color: var(--color-cream-2);
+}
+
+/* ------------------------------------------------------------- the shelf */
+
+/* the shelf track: a native scroller until the drag engine takes it over */
+.shelf-track {
+  display: flex;
+  align-items: flex-end;
+  overflow-x: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+  & a,
+  & img {
+    -webkit-user-drag: none;
+  }
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding-block: 2px;
+}
+
+.shelf-track::-webkit-scrollbar {
+  display: none;
+}
+
+/* the gap lives in the slide's own width, because the drag engine measures slides edge to edge.
+   A slide that carries a spine is wider by exactly the spine and its gap, so every cover keeps
+   the same 168px width (208px from 640 up) and every cover stands at the same height. */
+.shelf-slide {
+  display: flex;
+  flex: 0 0 auto;
+  width: 188px;
+  padding-right: 20px;
+  scroll-snap-align: start;
+  will-change: transform;
+}
+
+.shelf-slide[data-spine="true"] {
+  width: 268px;
+  padding-right: 100px;
+}
+
+@media (min-width: 640px) {
+  .shelf-slide {
+    width: 228px;
+  }
+
+  .shelf-slide[data-spine="true"] {
+    width: 308px;
+  }
+}
+
+.shelf-track[data-drag="on"] {
+  overflow: hidden;
+}
+
+/* every cover stands on the one hairline rule that runs under the shelf */
+.shelf-stand {
+  position: relative;
+  border-bottom: 1px solid var(--color-rule-2);
+}
+
+/* two spines set vertically in the gap after a cover, standing on the same rule */
+.shelf-spine {
+  position: absolute;
+  left: 100%;
+  bottom: 0;
+  margin-left: 12px;
+  width: 30px;
+  height: 100%;
+  border: 1px solid var(--color-rule-2);
+  border-bottom: 0;
+  background-color: var(--color-plate);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.shelf-spine + .shelf-spine {
+  margin-left: 50px;
+}
+
+.shelf-spine span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: var(--font-display);
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--color-brown-2);
+  white-space: nowrap;
+  max-height: 86%;
+  overflow: hidden;
+}
+
+/* the caption under the rule, in small caps */
+.shelf-caption {
+  font-size: 0.6875rem;
+  line-height: 1.45;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+/* ---------------------------------------------------- the cover, and its plate */
+
+.plate {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  border: 1px solid color-mix(in srgb, var(--color-rule-2) 80%, transparent);
+  padding: var(--plate-inset);
+  background-color: var(--color-plate);
+}
+
+@media (max-width: 767px) {
+  .plate {
+    --plate-inset: 8px;
+  }
+}
+
+/* the cover lifts 2px on hover, with no shadow */
+.cover-lift {
+  transition: transform var(--motion-transform) var(--ease-out);
+  will-change: transform;
+}
+
+.group:hover .cover-lift,
+.group:focus-visible .cover-lift {
+  transform: translateY(-2px);
+}
+
+/* "View listing" appears on the cover on hover instead of always sitting there */
+.cover-action {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  padding: 8px 10px;
+  background-color: color-mix(in srgb, var(--color-brown) 92%, transparent);
+  color: var(--color-cream-2);
+  font-size: 0.6875rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-align: center;
+  opacity: 0;
+  transition: opacity var(--motion-color) var(--ease-out);
+}
+
+.group:hover .cover-action,
+.group:focus-visible .cover-action,
+.group:focus-within .cover-action {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------- the micro-interactions */
+
+/* the title underline draws in from the left over 180ms */
+.link-draw {
+  position: relative;
+  display: inline-block;
+}
+
+.link-draw::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 1px;
+  background-color: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 180ms var(--ease-out);
+}
+
+.group:hover .link-draw::after,
+.group:focus-visible .link-draw::after,
+a:hover > .link-draw::after,
+a:focus-visible > .link-draw::after {
+  transform: scaleX(1);
+}
+
+/* the heart springs 1 to 1.15 and back over 240ms */
+@keyframes heart-spring {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.heart-spring {
+  animation: heart-spring 240ms var(--ease-spring);
+}
+
+/* --------------------------------------------------------------- the spread */
+
+/* the listing detail: a cover plate on the left, a ruled bibliographic block on the right */
+.spread {
+  display: grid;
+  gap: 40px;
+}
+
+@media (min-width: 1024px) {
+  .spread {
+    grid-template-columns: 1.02fr 0.98fr;
+    gap: 72px;
+  }
+}
+
+/* a ruled block: one hairline per line, no boxes */
+.biblio {
+  border-top: 1px solid var(--color-rule-2);
+}
+
+.biblio-row {
+  display: grid;
+  grid-template-columns: 34% minmax(0, 1fr);
+  gap: 16px;
+  align-items: baseline;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+/* the drop cap on the first paragraph of the description */
+.dropcap::first-letter {
+  float: left;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 3.1em;
+  line-height: 0.78;
+  margin-right: 0.06em;
+  margin-top: 0.04em;
+  color: var(--color-brown);
+}
+
+/* the numbered plates under the cover */
+.plate-caption {
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+/* the folio: No. 0142 */
+.folio {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+
+/* ------------------------------------------------------------ view transitions */
+
+/* the covers move between the list and the grid instead of cutting */
+::view-transition-group(*) {
+  animation-duration: 220ms;
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 220ms;
+  animation-timing-function: var(--ease-out);
+}
+
+/* --------------------------------------------------------------- keyframes */
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,371 @@
+import { apiGet, API_ORIGIN } from "@/lib/api";
+import type {
+  BookListing,
+  Condition,
+  Genre,
+  ListingStatus,
+  ListingType,
+  PlateTone,
+  Seller,
+  BookLanguage,
+} from "@/data/types";
+
+/** Raw shapes returned by the API. Kept narrow on purpose: only fields the UI uses. */
+export interface ApiListing {
+  id: string;
+  sellerId: string;
+  sellerType: "INDIVIDUAL" | "BOOKSTORE";
+  title: string;
+  authorText: string | null;
+  isbn13: string | null;
+  language: string;
+  genreId: number;
+  governorateId: number;
+  districtId: number;
+  listingType: "SALE" | "EXCHANGE" | "BOTH";
+  condition: "NEW" | "LIKE_NEW" | "GOOD" | "ACCEPTABLE";
+  description: string | null;
+  priceEgp: number | null;
+  quantity: number;
+  coverUrl: string | null;
+  publisher: string | null;
+  edition: string | null;
+  pageCount: number | null;
+  catalogNo: number | null;
+  /** Derived from the condition by the database, so every surface agrees on the plate tone. */
+  coverPlateTone: string | null;
+  status: string;
+  createdAt: string;
+  photos: { id: string; imageUrl: string; sortOrder: number }[];
+}
+
+interface PagedResponse<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+const GENRES: Record<number, Genre> = {
+  1: "Fiction",
+  2: "Other",
+  3: "Education",
+  4: "Education",
+  5: "Children",
+  6: "Other",
+  7: "Self-Development",
+  8: "History",
+  9: "Science",
+  10: "Fiction",
+  11: "Other",
+  12: "Other",
+};
+
+const CONDITIONS: Record<ApiListing["condition"], Condition> = {
+  NEW: "New",
+  LIKE_NEW: "Like New",
+  GOOD: "Good",
+  ACCEPTABLE: "Acceptable",
+};
+
+const TYPES: Record<ApiListing["listingType"], ListingType> = {
+  SALE: "For Sale",
+  EXCHANGE: "Exchange",
+  BOTH: "Sale or Exchange",
+};
+
+const LANGUAGES: Record<string, BookLanguage> = {
+  ar: "Arabic",
+  en: "English",
+  fr: "French",
+  de: "German",
+  other: "English",
+};
+
+const STATUSES: Record<string, ListingStatus> = {
+  DRAFT: "Draft",
+  ACTIVE: "Active",
+  RESERVED: "Reserved",
+  SOLD: "Sold",
+  EXCHANGED: "Sold",
+  HIDDEN_UNDER_REVIEW: "Hidden",
+  EXPIRED: "Expired",
+};
+
+const PLATE_TONES: Record<string, PlateTone> = {
+  new: "new",
+  "like-new": "like-new",
+  good: "good",
+  acceptable: "acceptable",
+};
+
+/** The same rule the database applies, kept as the fallback for a listing that predates it. */
+const TONE_FROM_CONDITION: Record<ApiListing["condition"], PlateTone> = {
+  NEW: "new",
+  LIKE_NEW: "like-new",
+  GOOD: "good",
+  ACCEPTABLE: "acceptable",
+};
+
+export interface LocationNames {
+  governorates: Map<number, string>;
+  districts: Map<number, string>;
+}
+
+/** One call each, so a listing's numeric ids become the names the UI already renders. */
+export async function locationNames(): Promise<LocationNames> {
+  const [governorates, districts] = await Promise.all([
+    apiGet<{ items: { id: number; nameEn: string }[] }>("/api/locations/governorates"),
+    apiGet<{ items: { id: number; nameEn: string }[] }>("/api/locations/districts"),
+  ]);
+
+  return {
+    governorates: new Map((governorates?.items ?? []).map((g) => [g.id, g.nameEn])),
+    districts: new Map((districts?.items ?? []).map((d) => [d.id, d.nameEn])),
+  };
+}
+
+export function toBookListing(listing: ApiListing, names: LocationNames): BookListing {
+  const price = listing.priceEgp;
+  return {
+    id: listing.id,
+    title: listing.title,
+    author: listing.authorText ?? "",
+    isbn: listing.isbn13 ?? undefined,
+    genre: GENRES[listing.genreId] ?? "Other",
+    language: LANGUAGES[listing.language] ?? "English",
+    condition: CONDITIONS[listing.condition],
+    listingType: TYPES[listing.listingType],
+    priceEgp: price,
+    // The seller's own number, shown exactly as stored: no rounding, no markup.
+    priceAsEntered: price === null ? "" : String(price).replace(/\.00$/, ""),
+    quantity: listing.quantity,
+    description: listing.description ?? "",
+    governorate: names.governorates.get(listing.governorateId) ?? "",
+    district: names.districts.get(listing.districtId) ?? "",
+    listedAt: listing.createdAt.slice(0, 10),
+    sellerId: listing.sellerId,
+    sellerType: listing.sellerType === "BOOKSTORE" ? "Bookstore" : "Individual",
+    publisher: listing.publisher ?? undefined,
+    edition: listing.edition ?? null,
+    pageCount: listing.pageCount ?? null,
+    catalogNo: listing.catalogNo ?? null,
+    coverUrl: listing.coverUrl ?? null,
+    plateTone:
+      PLATE_TONES[listing.coverPlateTone ?? ""] ?? TONE_FROM_CONDITION[listing.condition],
+    favoriteCount: 0,
+    views: 0,
+    status: STATUSES[listing.status] ?? "Active",
+    photoCount: listing.photos?.length ?? (listing.coverUrl ? 1 : 0),
+  };
+}
+
+export interface LiveListingsResult {
+  listings: BookListing[];
+  total: number;
+  reachable: boolean;
+}
+
+/** Public catalogue search. Returns an empty result and `reachable: false` when the API is down. */
+export async function liveListings(query: string): Promise<LiveListingsResult> {
+  const [page, names] = await Promise.all([
+    apiGet<PagedResponse<ApiListing>>(`/api/listings?${query}`),
+    locationNames(),
+  ]);
+
+  if (!page) return { listings: [], total: 0, reachable: false };
+  return {
+    listings: page.items.map((item) => toBookListing(item, names)),
+    total: page.total,
+    reachable: true,
+  };
+}
+
+export async function liveListing(id: string): Promise<BookListing | null> {
+  const [detail, names] = await Promise.all([
+    apiGet<{ listing: ApiListing }>(`/api/listings/${id}`),
+    locationNames(),
+  ]);
+  if (!detail) return null;
+  return toBookListing(detail.listing, names);
+}
+
+export async function liveSeller(id: string, fallbackName = "Azbakeya seller"): Promise<Seller | null> {
+  const store = await apiGet<{
+    userId: string;
+    storeName: string;
+    bio: string | null;
+    verified: boolean;
+    activeListings: number;
+    branches: { id: string; label: string | null; streetAddress: string; phone: string | null }[];
+  }>(`/api/bookstores/${id}`);
+
+  if (!store) {
+    // An individual seller has no store profile; the listing itself is the only source.
+    return {
+      id,
+      name: fallbackName,
+      type: "Individual",
+      verified: false,
+      governorate: "",
+      district: "",
+      bio: "",
+      joinedAt: "",
+    };
+  }
+
+  return {
+    id: store.userId,
+    name: store.storeName,
+    type: "Bookstore",
+    verified: store.verified,
+    governorate: "",
+    district: "",
+    bio: store.bio ?? "",
+    joinedAt: "",
+    branches: store.branches.map((branch) => ({
+      id: branch.id,
+      name: branch.label ?? "Branch",
+      governorate: "",
+      district: "",
+      street: branch.streetAddress,
+      hours: "",
+      phone: branch.phone ?? undefined,
+    })),
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * Everything below is for the signed-in pages. Each function returns
+ * the shape the existing component already expects.
+ * ------------------------------------------------------------------ */
+
+export interface ApiConversation {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  counterpartId: string;
+  counterpartName: string | null;
+  unread: number;
+  lastMessageAt: string;
+}
+
+export interface ApiMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  body: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface ApiNotification {
+  id: string;
+  type: string;
+  titleEn: string;
+  titleAr: string;
+  bodyEn: string;
+  bodyAr: string;
+  entityType: string | null;
+  entityId: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface ApiProposal {
+  id: string;
+  conversationId: string;
+  parentProposalId: string | null;
+  proposerId: string;
+  receiverId: string;
+  targetListingId: string;
+  cashDifferenceEgp: number;
+  status: string;
+  createdAt: string;
+  expiresAt: string | null;
+  completedAt: string | null;
+  offeredListingIds: string[];
+}
+
+export async function liveConversations(): Promise<ApiConversation[]> {
+  const body = await apiGet<{ items: ApiConversation[] }>("/api/chat/conversations");
+  return body?.items ?? [];
+}
+
+export async function liveMessages(conversationId: string): Promise<ApiMessage[]> {
+  const body = await apiGet<{ items: ApiMessage[] }>(`/api/chat/conversations/${conversationId}/messages`);
+  return body?.items ?? [];
+}
+
+export async function liveNotifications(): Promise<{ items: ApiNotification[]; unread: number }> {
+  const body = await apiGet<{ items: ApiNotification[]; unread: number }>("/api/notifications?pageSize=50");
+  return { items: body?.items ?? [], unread: body?.unread ?? 0 };
+}
+
+export async function liveProposals(): Promise<ApiProposal[]> {
+  const { apiGetServer } = await import("@/lib/api-server");
+  const body = await apiGetServer<{ items: ApiProposal[] }>("/api/exchange/proposals");
+  return body?.items ?? [];
+}
+
+/** A seller's public catalogue. */
+export async function liveListingsBySeller(sellerId: string): Promise<BookListing[]> {
+  const page = await apiGet<PagedResponse<ApiListing>>(`/api/listings?sellerId=${sellerId}&pageSize=60`);
+  if (!page) return [];
+  const names = await locationNames();
+  return page.items.map((item) => toBookListing(item, names));
+}
+
+export async function liveFavoriteIds(): Promise<string[]> {
+  const body = await apiGet<{ items: { id: string }[] }>("/api/favorites?pageSize=60");
+  return (body?.items ?? []).map((item) => item.id);
+}
+
+export async function liveFavoriteBooks(): Promise<BookListing[]> {
+  const { apiGetServer } = await import("@/lib/api-server");
+  const page = await apiGetServer<PagedResponse<ApiListing>>("/api/favorites?pageSize=60");
+  if (!page) return [];
+  const names = await locationNames();
+  return page.items.map((item) => toBookListing(item, names));
+}
+
+export async function liveMyListings(): Promise<BookListing[]> {
+  const { apiGetServer } = await import("@/lib/api-server");
+  const page = await apiGetServer<PagedResponse<ApiListing>>("/api/listings/mine?pageSize=60");
+  if (!page) return [];
+  const names = await locationNames();
+  return page.items.map((item) => toBookListing(item, names));
+}
+
+/** The API has no batch read, so a favourite list is resolved one listing at a time. */
+export async function liveListingsByIds(ids: string[]): Promise<BookListing[]> {
+  if (ids.length === 0) return [];
+  const names = await locationNames();
+  const results = await Promise.all(
+    ids.map(async (id) => {
+      const detail = await apiGet<{ listing: ApiListing }>(`/api/listings/${id}`);
+      return detail ? toBookListing(detail.listing, names) : null;
+    }),
+  );
+  return results.filter((item): item is BookListing => item !== null);
+}
+
+/** Server-side only: forwards the visitor's cookies so the API can say who is signed in. */
+export async function liveMe(): Promise<{ id: string; fullName: string } | null> {
+  const { cookies } = await import("next/headers");
+  const cookieHeader = (await cookies()).toString();
+  if (!cookieHeader) return null;
+
+  try {
+    const response = await fetch(`${API_ORIGIN}/api/auth/me`, {
+      headers: { cookie: cookieHeader, Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { user: { id: string; fullName: string } };
+    return { id: body.user.id, fullName: body.user.fullName };
+  } catch {
+    return null;
+  }
+}

@@ -1,0 +1,110 @@
+using System.Security.Claims;
+using Azbakeya.Application.Abstractions;
+using Azbakeya.Modules.Auth.Contracts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace Azbakeya.Modules.Auth;
+
+public sealed class AuthOptions
+{
+    public bool SecureCookies { get; init; }
+    public string[] AllowedOrigins { get; init; } = Array.Empty<string>();
+}
+
+public static class AuthEndpoints
+{
+    public const string SessionCookie = "azb_session";
+    public const string CsrfCookie = "azb_csrf";
+    public const string CsrfHeader = "X-CSRF-Token";
+
+    public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app, AuthOptions options)
+    {
+        var group = app.MapGroup("/api/auth").WithTags("Authentication");
+
+        group.MapPost("/register", async (RegisterRequest request, HttpContext http, AuthService auth, CancellationToken ct) =>
+        {
+            var (outcome, errors) = await auth.RegisterAsync(request, http.Request.Headers.UserAgent.ToString(), http.Connection.RemoteIpAddress?.ToString(), ct);
+            if (!outcome.Succeeded)
+                return Results.ValidationProblem(ToProblem(errors), outcome.Error, statusCode: outcome.StatusCode);
+
+            SetSessionCookie(http, outcome.SessionToken!, options);
+            return Results.Created("/api/auth/me", new { user = UserResponse.From(outcome.User!) });
+        }).RequireRateLimiting("auth").WithName("Register");
+
+        group.MapPost("/login", async (LoginRequest request, HttpContext http, AuthService auth, CancellationToken ct) =>
+        {
+            var outcome = await auth.LoginAsync(request, http.Request.Headers.UserAgent.ToString(), http.Connection.RemoteIpAddress?.ToString(), ct);
+            if (!outcome.Succeeded) return Results.Problem(outcome.Error, statusCode: outcome.StatusCode);
+
+            SetSessionCookie(http, outcome.SessionToken!, options);
+            return Results.Ok(new { user = UserResponse.From(outcome.User!) });
+        }).RequireRateLimiting("auth").WithName("Login");
+
+        group.MapPost("/logout", async (HttpContext http, AuthService auth, CancellationToken ct) =>
+        {
+            await auth.LogoutAsync(http.Request.Cookies[SessionCookie], ct);
+            http.Response.Cookies.Delete(SessionCookie, new CookieOptions { Path = "/" });
+            return Results.NoContent();
+        }).WithName("Logout");
+
+        group.MapGet("/me", (HttpContext http) =>
+        {
+            var principal = http.User;
+            if (principal.Identity?.IsAuthenticated != true) return Results.Unauthorized();
+
+            var response = new UserResponse(
+                Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!),
+                principal.FindFirstValue(ClaimTypes.Name) ?? string.Empty,
+                principal.FindFirstValue(ClaimTypes.Email),
+                principal.FindFirstValue("phone"),
+                principal.FindFirstValue("account_type") ?? "INDIVIDUAL",
+                principal.FindFirstValue("account_status") ?? "ACTIVE",
+                short.TryParse(principal.FindFirstValue("district_id"), out var district) ? district : null,
+                principal.FindFirstValue("whatsapp"),
+                principal.FindFirstValue("facebook"),
+                bool.TryParse(principal.FindFirstValue("email_verified"), out var verified) && verified,
+                DateTimeOffset.Parse(principal.FindFirstValue("created_at") ?? DateTimeOffset.UtcNow.ToString("O")));
+
+            return Results.Ok(new { user = response });
+        }).RequireAuthorization().WithName("CurrentUser");
+
+        group.MapGet("/csrf", (HttpContext http, ISessionTokenService tokens) =>
+        {
+            var token = tokens.CreateCsrfToken();
+            http.Response.Cookies.Append(CsrfCookie, token, new CookieOptions
+            {
+                HttpOnly = false,
+                Secure = options.SecureCookies,
+                SameSite = SameSiteMode.Lax,
+                Path = "/",
+                MaxAge = TimeSpan.FromHours(8)
+            });
+            return Results.Ok(new { csrfToken = token });
+        }).WithName("CsrfToken");
+
+        return app;
+    }
+
+    private static Dictionary<string, string[]> ToProblem(IReadOnlyDictionary<string, string>? errors)
+    {
+        var result = new Dictionary<string, string[]>();
+        if (errors is null) return result;
+        foreach (var pair in errors) result[pair.Key] = new[] { pair.Value };
+        return result;
+    }
+
+    public static void SetSessionCookie(HttpContext http, string token, AuthOptions options)
+    {
+        http.Response.Cookies.Append(SessionCookie, token, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = options.SecureCookies,
+            SameSite = SameSiteMode.Lax,
+            Path = "/",
+            MaxAge = AuthService.SessionLifetime,
+            IsEssential = true
+        });
+    }
+}

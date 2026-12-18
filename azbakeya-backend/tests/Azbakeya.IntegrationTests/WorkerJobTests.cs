@@ -1,0 +1,252 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Azbakeya.Application.Abstractions;
+using Azbakeya.Infrastructure.Database;
+using Azbakeya.Worker.Jobs;
+using Microsoft.Extensions.Configuration;
+using Npgsql;
+using Xunit;
+
+namespace Azbakeya.IntegrationTests;
+
+public class WorkerJobTests : IClassFixture<ApiFactory>
+{
+    private const string ConnectionString = "Host=127.0.0.1;Port=5433;Database=azbakeya;Username=postgres";
+
+    private readonly ApiFactory _factory;
+
+    public WorkerJobTests(ApiFactory factory) => _factory = factory;
+
+    private static WorkerJobs Jobs()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Postgres"] = ConnectionString
+            })
+            .Build();
+
+        return new WorkerJobs(new NpgsqlConnectionFactory(configuration), new UnconfiguredStorage());
+    }
+
+    private static async Task ExecuteAsync(string sql, object? parameters = null)
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        if (parameters is not null)
+        {
+            foreach (var property in parameters.GetType().GetProperties())
+                command.Parameters.AddWithValue(property.Name, property.GetValue(parameters)!);
+        }
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<T> ScalarAsync<T>(string sql, object? parameters = null)
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        if (parameters is not null)
+        {
+            foreach (var property in parameters.GetType().GetProperties())
+                command.Parameters.AddWithValue(property.Name, property.GetValue(parameters)!);
+        }
+        return (T)(await command.ExecuteScalarAsync())!;
+    }
+
+    private static async Task<HttpClient> SignedInAsync(ApiFactory factory)
+    {
+        var client = factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            fullName = "Worker Tester",
+            email = $"wk-{Guid.NewGuid():N}@example.com",
+            password = "Passw0rd1",
+            accountType = "INDIVIDUAL",
+            acceptedTerms = true
+        });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return client;
+    }
+
+    private static async Task<string> CsrfAsync(HttpClient client) =>
+        (await (await client.GetAsync("/api/auth/csrf")).Content.ReadFromJsonAsync<JsonElement>())
+        .GetProperty("csrfToken").GetString()!;
+
+    private static async Task<Guid> ListingAsync(HttpClient client, string title, string listingType = "EXCHANGE")
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/listings")
+        {
+            Content = JsonContent.Create(new
+            {
+                title,
+                language = "ar",
+                genreId = 1,
+                governorateId = 1,
+                districtId = 1,
+                listingType,
+                condition = "GOOD",
+                priceEgp = listingType == "EXCHANGE" ? (decimal?)null : 100m,
+                quantity = 1,
+                sourceMethod = "PHOTO_MANUAL",
+                status = "ACTIVE"
+            })
+        };
+        request.Headers.Add("X-CSRF-Token", await CsrfAsync(client));
+        var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return Guid.Parse((await response.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("listing").GetProperty("id").GetString()!);
+    }
+
+    [Fact]
+    public async Task Expired_Listings_Are_Marked_Expired_And_Re_Runs_Are_Idempotent()
+    {
+        var seller = await SignedInAsync(_factory);
+        var listingId = await ListingAsync(seller, "كتاب منتهي", "SALE");
+        await ExecuteAsync("update catalog.listings set expires_at = now() - interval '1 hour' where id = @Id",
+            new { Id = listingId });
+
+        var jobs = Jobs();
+        var first = await jobs.ExpireListingsAsync(CancellationToken.None);
+        var second = await jobs.ExpireListingsAsync(CancellationToken.None);
+
+        Assert.True(first.Affected >= 1);
+        Assert.Equal(0, second.Affected);
+        Assert.Equal("EXPIRED", await ScalarAsync<string>(
+            "select status from catalog.listings where id = @Id", new { Id = listingId }));
+    }
+
+    [Fact]
+    public async Task Expired_Proposals_Are_Marked_Expired()
+    {
+        var seller = await SignedInAsync(_factory);
+        var target = await ListingAsync(seller, "هدف منتهي");
+        var buyer = await SignedInAsync(_factory);
+        var offered = await ListingAsync(buyer, "عرض منتهي");
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/exchange/proposals")
+        {
+            Content = JsonContent.Create(new
+            {
+                targetListingId = target, offeredListingIds = new[] { offered }, cashDifferenceEgp = 0m
+            })
+        };
+        request.Headers.Add("X-CSRF-Token", await CsrfAsync(buyer));
+        var created = await buyer.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var proposalId = (await created.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("proposal").GetProperty("id").GetString();
+
+        await ExecuteAsync("update exchange.proposals set expires_at = now() - interval '1 hour' where id = @Id",
+            new { Id = Guid.Parse(proposalId!) });
+
+        var result = await Jobs().ExpireProposalsAsync(CancellationToken.None);
+        Assert.True(result.Affected >= 1);
+        Assert.Equal("EXPIRED", await ScalarAsync<string>(
+            "select status from exchange.proposals where id = @Id", new { Id = Guid.Parse(proposalId!) }));
+    }
+
+    [Fact]
+    public async Task Outbox_Drains_And_Stays_Empty()
+    {
+        var jobs = Jobs();
+        var pendingBefore = await ScalarAsync<long>(
+            "select count(*) from core.outbox_events where processed_at is null");
+
+        if (pendingBefore == 0)
+        {
+            await ExecuteAsync("""
+                insert into core.outbox_events (event_type, aggregate_type, payload)
+                values ('test.event', 'test', '{}'::jsonb)
+                """);
+        }
+
+        var first = await jobs.ProcessOutboxAsync(CancellationToken.None);
+        var second = await jobs.ProcessOutboxAsync(CancellationToken.None);
+
+        Assert.True(first.Affected >= 1);
+        Assert.Equal(0, second.Affected);
+        Assert.Equal(0L, await ScalarAsync<long>("select count(*) from core.outbox_events where processed_at is null"));
+    }
+
+    [Fact]
+    public async Task Housekeeping_And_Partitions_Run_Cleanly()
+    {
+        var jobs = Jobs();
+        var partitions = await jobs.EnsureAdPartitionsAsync(CancellationToken.None);
+        var housekeeping = await jobs.HousekeepingAsync(CancellationToken.None);
+        var rollup = await jobs.RollupAdStatsAsync(CancellationToken.None);
+
+        Assert.Equal(3, partitions.Affected);
+        Assert.NotNull(housekeeping.Note);
+        Assert.True(rollup.Affected >= 0);
+    }
+
+    [Fact]
+    public async Task Upload_Cleanup_Skips_Work_When_Storage_Is_Not_Configured()
+    {
+        var result = await Jobs().CleanupOrphanedUploadsAsync(CancellationToken.None);
+        Assert.Equal(0, result.Affected);
+        Assert.Contains("not configured", result.Note);
+    }
+
+    [Fact]
+    public async Task Viewing_A_Listing_Counts_One_Row_Per_Day()
+    {
+        var seller = await SignedInAsync(_factory);
+        var listingId = await ListingAsync(seller, "كتاب مشاهد", "SALE");
+        var before = await ScalarAsync<long>(
+            "select coalesce(sum(views),0) from catalog.listing_daily_views where listing_id = @Id",
+            new { Id = listingId });
+
+        await seller.GetAsync($"/api/listings/{listingId}");
+        await seller.GetAsync($"/api/listings/{listingId}");
+
+        var after = await ScalarAsync<long>(
+            "select coalesce(sum(views),0) from catalog.listing_daily_views where listing_id = @Id",
+            new { Id = listingId });
+
+        Assert.Equal(before + 2, after);
+    }
+
+    [Fact]
+    public async Task Contact_Click_Is_Recorded_For_Logged_In_Viewers_Only()
+    {
+        var seller = await SignedInAsync(_factory);
+        var listingId = await ListingAsync(seller, "كتاب تواصل", "SALE");
+        var viewer = await SignedInAsync(_factory);
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/listings/{listingId}/contact-click")
+        {
+            Content = JsonContent.Create(new { channel = "WHATSAPP" })
+        };
+        request.Headers.Add("X-CSRF-Token", await CsrfAsync(viewer));
+        Assert.Equal(HttpStatusCode.NoContent, (await viewer.SendAsync(request)).StatusCode);
+
+        Assert.Equal(1L, await ScalarAsync<long>(
+            "select count(*) from chat.external_contact_clicks where listing_id = @Id", new { Id = listingId }));
+
+        var anonymous = _factory.CreateClient();
+        var blocked = new HttpRequestMessage(HttpMethod.Post, $"/api/listings/{listingId}/contact-click")
+        {
+            Content = JsonContent.Create(new { channel = "WHATSAPP" })
+        };
+        blocked.Headers.Add("X-CSRF-Token", await CsrfAsync(anonymous));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.SendAsync(blocked)).StatusCode);
+    }
+
+    private sealed class UnconfiguredStorage : IObjectStorage
+    {
+        public bool IsConfigured => false;
+        public PresignedUpload CreateUploadUrl(string objectKey, string contentType, TimeSpan lifetime) =>
+            throw new InvalidOperationException("Object storage is not configured.");
+        public Task<StoredObject?> StatAsync(string objectKey, CancellationToken ct) => Task.FromResult<StoredObject?>(null);
+        public Task DeleteAsync(string objectKey, CancellationToken ct) => Task.CompletedTask;
+        public Task<IReadOnlyList<StoredObjectInfo>> ListAsync(string prefix, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<StoredObjectInfo>>(Array.Empty<StoredObjectInfo>());
+        public string PublicUrl(string objectKey) => objectKey;
+    }
+}

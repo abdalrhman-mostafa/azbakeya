@@ -1,0 +1,163 @@
+export type Condition = "New" | "Like New" | "Good" | "Acceptable";
+
+export type ListingType = "For Sale" | "Exchange" | "Sale or Exchange";
+
+export type SellerType = "Individual" | "Bookstore";
+
+export type ListingStatus =
+  | "Draft"
+  | "Active"
+  | "Reserved"
+  | "Sold"
+  | "Expired"
+  | "Hidden"
+  | "Deleted";
+
+export type Genre =
+  | "Fiction"
+  | "Education"
+  | "History"
+  | "Science"
+  | "Self-Development"
+  | "Children"
+  | "Other";
+
+export type BookLanguage = "English" | "Arabic" | "French" | "German";
+
+/**
+ * The tone of the warm plate a cover is mounted on. It is not decoration: it is
+ * derived from the copy's condition in the database (catalog.listings.cover_plate_tone)
+ * and travels with the listing, so a New copy sits on a lighter plate than an
+ * Acceptable one everywhere it appears.
+ */
+export type PlateTone = "new" | "like-new" | "good" | "acceptable";
+
+export type ExchangeStatus =
+  | "Pending"
+  | "Accepted"
+  | "Rejected"
+  | "Cancelled"
+  | "Completed";
+
+export interface Branch {
+  id: string;
+  name: string;
+  governorate: string;
+  district: string;
+  street: string;
+  hours: string;
+  phone?: string;
+}
+
+export interface Seller {
+  id: string;
+  name: string;
+  type: SellerType;
+  verified: boolean;
+  governorate: string;
+  district: string;
+  bio: string;
+  joinedAt: string;
+  whatsapp?: string;
+  facebook?: string;
+  email?: string;
+  phone?: string;
+  branches?: Branch[];
+}
+
+/**
+ * A single second-hand listing. `priceAsEntered` is the seller's own price
+ * string and is what every surface displays: Azbakeya never reformats, rounds
+ * or marks up a seller's price.
+ */
+export interface BookListing {
+  id: string;
+  title: string;
+  titleAr?: string;
+  author: string;
+  authorAr?: string;
+  isbn?: string;
+  genre: Genre;
+  language: BookLanguage;
+  condition: Condition;
+  listingType: ListingType;
+  priceEgp: number | null;
+  priceAsEntered: string;
+  quantity: number;
+  description: string;
+  governorate: string;
+  district: string;
+  listedAt: string;
+  sellerId: string;
+  sellerType?: SellerType;
+  publisher?: string;
+  /** The edition as printed on the copy, when the seller gave one. */
+  edition?: string | null;
+  /** Pages in the copy, when the seller gave them. */
+  pageCount?: number | null;
+  /** The catalogue number: the folio the listing detail prints as "No. 0142". */
+  catalogNo?: number | null;
+  /** A real cover image (the seller's own photo or the ISBN lookup result). */
+  coverUrl?: string | null;
+  plateTone: PlateTone;
+  favoriteCount: number;
+  views: number;
+  status: ListingStatus;
+  photoCount: number;
+}
+
+export interface Conversation {
+  id: string;
+  listingId: string;
+  sellerId: string;
+  buyerName: string;
+  unread: number;
+  messages: Message[];
+}
+
+export interface Message {
+  id: string;
+  from: "me" | "them";
+  body: string;
+  at: string;
+}
+
+export interface ExchangeProposal {
+  id: string;
+  direction: "incoming" | "outgoing";
+  wantedListingId: string;
+  offeredTitle: string;
+  offeredAuthor: string;
+  cashDifferenceEgp: number | null;
+  message: string;
+  status: ExchangeStatus;
+  createdAt: string;
+  counterpartName: string;
+}
+
+export type NotificationKind =
+  | "message"
+  | "exchange-received"
+  | "exchange-accepted"
+  | "listing-status"
+  | "listing-expiring";
+
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  at: string;
+  unread: boolean;
+  href: string;
+}
+
+export interface Report {
+  id: string;
+  listingId: string;
+  reason: string;
+  detail: string;
+  reportedBy: string;
+  reportedAt: string;
+  status: "Open" | "Hidden" | "Restored";
+}

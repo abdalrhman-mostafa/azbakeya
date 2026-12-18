@@ -1,0 +1,513 @@
+using System.Security.Claims;
+using Azbakeya.Application.Abstractions;
+using Azbakeya.Domain.Catalog;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+
+namespace Azbakeya.Modules.Catalog;
+
+public sealed record ContactClickRequest(string? Channel);
+
+public static class CatalogEndpoints
+{
+    private const int MaxPageSize = 60;
+
+    public static IEndpointRouteBuilder MapCatalogEndpoints(this IEndpointRouteBuilder app)
+    {
+        var catalog = app.MapGroup("/api").WithTags("Catalog");
+
+        catalog.MapGet("/genres", async (ICatalogRepository repo, CancellationToken ct) =>
+            Results.Ok(new { items = await repo.GetGenresAsync(ct) })).WithName("ListGenres");
+
+        catalog.MapGet("/catalog/books", async (string? q, int? limit, ICatalogRepository repo, CancellationToken ct) =>
+        {
+            var take = Math.Clamp(limit ?? 20, 1, 50);
+            var books = await repo.SearchMasterBooksAsync(q, take, ct);
+            return Results.Ok(new { items = books });
+        }).WithName("SearchCatalogBooks");
+
+        catalog.MapPost("/catalog/books", async (CreateBookRequest request, HttpContext http,
+            ICatalogRepository repo, CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is null) return Results.Unauthorized();
+
+            if (string.IsNullOrWhiteSpace(request.TitleAr) && string.IsNullOrWhiteSpace(request.TitleEn))
+                return Results.ValidationProblem(Problem("titleAr", "Enter the title in Arabic or English."));
+
+            if (request.Language is not null && !ListingValidator.Languages.Contains(request.Language))
+                return Results.ValidationProblem(Problem("language", "Unsupported language."));
+
+            if (!string.IsNullOrWhiteSpace(request.Isbn13) && !ListingValidator.IsValidIsbn13(request.Isbn13))
+                return Results.ValidationProblem(Problem("isbn13", "ISBN-13 must be 13 digits with a valid check digit."));
+
+            var title = request.TitleAr?.Trim() ?? request.TitleEn!.Trim();
+            var book = await repo.CreateMasterBookAsync(
+                new NewMasterBook(request.TitleEn, request.TitleAr, title, request.GenreId, request.Description), ct);
+
+            BookEdition? edition = null;
+            if (!string.IsNullOrWhiteSpace(request.Isbn13) || request.Publisher is not null)
+            {
+                var existing = string.IsNullOrWhiteSpace(request.Isbn13)
+                    ? null
+                    : await repo.FindEditionByIsbnAsync(request.Isbn13!, ct);
+
+                edition = existing ?? await repo.CreateEditionAsync(new NewBookEdition(
+                    book.Id, request.Isbn13, request.Publisher, request.Language ?? "ar",
+                    request.PublicationYear, request.CoverFormat, null, "USER"), ct);
+            }
+
+            return Results.Created($"/api/catalog/books/{book.Id}", new BookResponse(
+                book.Id, book.TitleAr, book.TitleEn, book.GenreId, edition?.Id, edition?.Isbn13,
+                edition?.Publisher, edition?.Language, edition?.PublicationYear));
+        }).RequireAuthorization().WithName("CreateCatalogBook");
+
+        catalog.MapGet("/listings", async (HttpRequest request, IListingRepository repo, CancellationToken ct) =>
+        {
+            if (!TryParseQuery(request, out var query, out var problem)) return problem!;
+            var page = await repo.SearchAsync(query, ct);
+            return Results.Ok(PagedResponse<ListingResponse>.From(
+                page.Items.Select(l => ListingMapper.ToResponse(l, Array.Empty<ListingPhoto>())).ToList(),
+                query.Page, query.PageSize, page.Total));
+        }).WithName("SearchListings");
+
+        catalog.MapGet("/listings/mine", async (HttpContext http, IListingRepository repo, int? page, int? pageSize, CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
+            var p = Math.Max(page ?? 1, 1);
+            var size = Math.Clamp(pageSize ?? 20, 1, MaxPageSize);
+            var result = await repo.ListBySellerAsync(userId, p, size, ct);
+            return Results.Ok(PagedResponse<ListingResponse>.From(
+                result.Items.Select(l => ListingMapper.ToResponse(l, Array.Empty<ListingPhoto>())).ToList(),
+                p, size, result.Total));
+        }).RequireAuthorization().WithName("MyListings");
+
+        catalog.MapGet("/listings/{id:guid}", async (Guid id, IListingRepository repo, CancellationToken ct) =>
+        {
+            var listing = await repo.GetByIdAsync(id, ct);
+            if (listing is null) return Results.NotFound();
+            var photos = await repo.GetPhotosAsync(id, ct);
+
+            // One upserted row per listing per day; the write is a single statement, so it is safe to
+            // do inline rather than batching it in the worker.
+            if (listing.Status == ListingStatus.ACTIVE) await repo.IncrementDailyViewAsync(id, ct);
+
+            return Results.Ok(new { listing = ListingMapper.ToResponse(listing, photos) });
+        }).WithName("GetListing");
+
+        catalog.MapPost("/listings", async (CreateListingRequest request, HttpContext http,
+            IListingRepository repo, ICatalogRepository catalogRepo, IBookstoreRepository bookstores,
+            CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
+            var accountType = http.User.FindFirstValue("account_type");
+            if (accountType is not ("INDIVIDUAL" or "BOOKSTORE"))
+                return Results.Problem("Only individual and bookstore accounts can create listings.", statusCode: 403);
+
+            // A bookstore's cap comes from its profile, then from its active plan. Null means unlimited.
+            if (accountType == "BOOKSTORE" && await bookstores.GetListingCapAsync(userId, ct) is { } cap)
+            {
+                var used = await bookstores.CountActiveListingsAsync(userId, ct);
+                if (used >= cap)
+                    return Results.Problem(
+                        $"Your plan allows {cap} listings at a time. Deactivate one or upgrade the plan.",
+                        statusCode: 409);
+            }
+
+            var draft = new ListingValidator.Draft
+            {
+                Title = request.Title,
+                AuthorText = request.AuthorText,
+                Isbn13 = request.Isbn13,
+                Language = request.Language ?? "ar",
+                GenreId = request.GenreId,
+                GovernorateId = request.GovernorateId,
+                DistrictId = request.DistrictId,
+                ListingType = request.ListingType,
+                Condition = request.Condition,
+                Description = request.Description,
+                Publisher = request.Publisher,
+                Edition = request.Edition,
+                PageCount = request.PageCount,
+                CoverUrl = request.CoverUrl,
+                PriceEgp = request.PriceEgp,
+                Quantity = request.Quantity,
+                SourceMethod = request.SourceMethod,
+                Status = request.Status ?? nameof(ListingStatus.DRAFT)
+            };
+
+            var errors = ListingValidator.Validate(draft);
+            if (errors.Count > 0) return Results.ValidationProblem(errors);
+
+            if (!await catalogRepo.GenreExistsAsync(request.GenreId, ct))
+                return Results.ValidationProblem(Problem("genreId", "Unknown genre."));
+
+            if (request.BookEditionId is { } editionId && await catalogRepo.GetEditionAsync(editionId, ct) is null)
+                return Results.ValidationProblem(Problem("bookEditionId", "Unknown book edition."));
+
+            var listing = await repo.CreateAsync(new NewListing
+            {
+                SellerId = userId,
+                SellerType = Enum.Parse<SellerType>(accountType),
+                BookEditionId = request.BookEditionId,
+                Title = draft.Title!.Trim(),
+                AuthorText = draft.AuthorText?.Trim(),
+                Isbn13 = string.IsNullOrWhiteSpace(draft.Isbn13) ? null : draft.Isbn13.Trim(),
+                Language = draft.Language!,
+                GenreId = draft.GenreId,
+                GovernorateId = draft.GovernorateId,
+                DistrictId = draft.DistrictId,
+                ListingType = Enum.Parse<ListingType>(draft.ListingType!, true),
+                Condition = Enum.Parse<ListingCondition>(draft.Condition!, true),
+                Description = draft.Description,
+                Publisher = draft.Publisher?.Trim(),
+                Edition = draft.Edition?.Trim(),
+                PageCount = draft.PageCount,
+                CoverUrl = draft.CoverUrl?.Trim(),
+                PriceEgp = draft.PriceEgp,
+                Quantity = draft.Quantity,
+                SourceMethod = Enum.Parse<SourceMethod>(draft.SourceMethod!, true),
+                Status = Enum.Parse<ListingStatus>(draft.Status!, true)
+            }, ct);
+
+            return Results.Created($"/api/listings/{listing.Id}",
+                new { listing = ListingMapper.ToResponse(listing, Array.Empty<ListingPhoto>()) });
+        }).RequireAuthorization().WithName("CreateListing");
+
+        catalog.MapPatch("/listings/{id:guid}", async (Guid id, UpdateListingRequest request, HttpContext http,
+            IListingRepository repo, ICatalogRepository catalogRepo, CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
+
+            var current = await repo.GetByIdAsync(id, ct);
+            if (current is null) return Results.NotFound();
+            if (current.SellerId != userId) return Results.Problem("This listing belongs to another seller.", statusCode: 403);
+            if (ListingTransitions.IsClosed(current.Status))
+                return Results.Problem("A sold or exchanged listing can no longer be edited.", statusCode: 409);
+
+            var merged = new ListingValidator.Draft
+            {
+                Title = request.Title ?? current.Title,
+                AuthorText = request.AuthorText ?? current.AuthorText,
+                Isbn13 = request.Isbn13 ?? current.Isbn13,
+                Language = request.Language ?? current.Language,
+                GenreId = request.GenreId ?? current.GenreId,
+                GovernorateId = request.GovernorateId ?? current.GovernorateId,
+                DistrictId = request.DistrictId ?? current.DistrictId,
+                ListingType = request.ListingType ?? current.ListingType.ToString(),
+                Condition = request.Condition ?? current.Condition.ToString(),
+                Description = request.Description ?? current.Description,
+                Publisher = request.Publisher ?? current.Publisher,
+                Edition = request.Edition ?? current.Edition,
+                PageCount = request.PageCount ?? current.PageCount,
+                CoverUrl = request.CoverUrl ?? current.CoverUrl,
+                PriceEgp = request.PriceEgp ?? current.PriceEgp,
+                Quantity = request.Quantity ?? current.Quantity,
+                SourceMethod = current.SourceMethod.ToString(),
+                Status = current.Status.ToString()
+            };
+
+            // Switching to EXCHANGE must drop the price, which the request cannot express by omission.
+            if (request.ListingType is not null
+                && Enum.TryParse<ListingType>(request.ListingType, true, out var newType)
+                && newType == ListingType.EXCHANGE)
+            {
+                merged = merged with { PriceEgp = null };
+            }
+
+            var errors = ListingValidator.Validate(merged);
+            if (errors.Count > 0) return Results.ValidationProblem(errors);
+
+            if (request.GenreId is { } genreId && !await catalogRepo.GenreExistsAsync(genreId, ct))
+                return Results.ValidationProblem(Problem("genreId", "Unknown genre."));
+
+            var patch = new ListingPatch
+            {
+                Title = request.Title?.Trim(),
+                AuthorText = request.AuthorText,
+                Isbn13 = request.Isbn13,
+                Language = request.Language,
+                GenreId = request.GenreId,
+                GovernorateId = request.GovernorateId,
+                DistrictId = request.DistrictId,
+                ListingType = request.ListingType is null ? null : Enum.Parse<ListingType>(request.ListingType, true),
+                Condition = request.Condition is null ? null : Enum.Parse<ListingCondition>(request.Condition, true),
+                Description = request.Description,
+                Publisher = request.Publisher?.Trim(),
+                Edition = request.Edition?.Trim(),
+                PageCount = request.PageCount,
+                CoverUrl = request.CoverUrl?.Trim(),
+                PriceEgp = request.ListingType is not null ? merged.PriceEgp : request.PriceEgp,
+                Quantity = request.Quantity
+            };
+
+            if (!await repo.UpdateAsync(id, userId, patch, ct))
+                return Results.Problem("Nothing to update.", statusCode: 400);
+
+            var updated = await repo.GetByIdAsync(id, ct);
+            var photos = await repo.GetPhotosAsync(id, ct);
+            return Results.Ok(new { listing = ListingMapper.ToResponse(updated!, photos) });
+        }).RequireAuthorization().WithName("UpdateListing");
+
+        catalog.MapPost("/listings/{id:guid}/status", async (Guid id, ChangeStatusRequest request, HttpContext http,
+            IListingRepository repo, CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
+
+            if (request.Status is null || !Enum.TryParse<ListingStatus>(request.Status, true, out var target))
+                return Results.ValidationProblem(Problem("status", "Unknown listing status."));
+            if (!ListingTransitions.IsSellerAssignable(target))
+                return Results.ValidationProblem(Problem("status", "A seller cannot set that status."));
+
+            var current = await repo.GetByIdAsync(id, ct);
+            if (current is null) return Results.NotFound();
+            if (current.SellerId != userId) return Results.Problem("This listing belongs to another seller.", statusCode: 403);
+
+            if (!ListingValidator.IsAllowedTransition(current.Status, target))
+                return Results.Problem($"A listing cannot move from {current.Status} to {target}.", statusCode: 409);
+
+            if (target == ListingStatus.ACTIVE && current.Quantity < 1)
+                return Results.ValidationProblem(Problem("quantity", "Add stock before activating the listing."));
+
+            var soldAt = target is ListingStatus.SOLD or ListingStatus.EXCHANGED ? DateTimeOffset.UtcNow : (DateTimeOffset?)null;
+            await repo.UpdateStatusAsync(id, userId, target, soldAt, ct);
+
+            var updated = await repo.GetByIdAsync(id, ct);
+            return Results.Ok(new { listing = ListingMapper.ToResponse(updated!, await repo.GetPhotosAsync(id, ct)) });
+        }).RequireAuthorization().WithName("ChangeListingStatus");
+
+        catalog.MapPost("/listings/{id:guid}/photos/presign", async (Guid id, PresignPhotoRequest request, HttpContext http,
+            IListingRepository repo, IObjectStorage storage, IConfiguration config, CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
+            if (!storage.IsConfigured)
+                return Results.Problem("Image storage is not configured on this server.", statusCode: 503);
+
+            var listing = await repo.GetByIdAsync(id, ct);
+            if (listing is null) return Results.NotFound();
+            if (listing.SellerId != userId) return Results.Problem("This listing belongs to another seller.", statusCode: 403);
+
+            var extension = ImageRules.ExtensionFor(request.ContentType);
+            if (extension is null)
+                return Results.ValidationProblem(Problem("contentType", "Images must be JPEG, PNG or WebP."));
+
+            var maxBytes = config.GetValue("Storage:MaxUploadBytes", 5 * 1024 * 1024);
+            if (request.SizeBytes <= 0) return Results.ValidationProblem(Problem("sizeBytes", "Unknown file size."));
+            if (request.SizeBytes > maxBytes)
+                return Results.ValidationProblem(Problem("sizeBytes", $"Images must be under {maxBytes / (1024 * 1024)} MB."));
+
+            if (await repo.CountPhotosAsync(id, ct) >= config.GetValue("Storage:MaxPhotosPerListing", 8))
+                return Results.Problem("This listing already has the maximum number of photos.", statusCode: 409);
+
+            var key = $"listings/{id:N}/{Guid.NewGuid():N}{extension}";
+            var lifetime = TimeSpan.FromSeconds(config.GetValue("Storage:UploadUrlTtlSeconds", 900));
+            var upload = storage.CreateUploadUrl(key, request.ContentType!, lifetime);
+
+            return Results.Ok(new PresignPhotoResponse(upload.Url, upload.ObjectKey, storage.PublicUrl(upload.ObjectKey), upload.ExpiresAt));
+        }).RequireAuthorization().WithName("PresignListingPhoto");
+
+        catalog.MapPost("/listings/{id:guid}/photos", async (Guid id, ConfirmPhotoRequest request, HttpContext http,
+            IListingRepository repo, IObjectStorage storage, IConfiguration config, CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
+            if (!storage.IsConfigured)
+                return Results.Problem("Image storage is not configured on this server.", statusCode: 503);
+
+            var listing = await repo.GetByIdAsync(id, ct);
+            if (listing is null) return Results.NotFound();
+            if (listing.SellerId != userId) return Results.Problem("This listing belongs to another seller.", statusCode: 403);
+
+            var key = request.ObjectKey?.Trim();
+            if (string.IsNullOrWhiteSpace(key) || !key.StartsWith($"listings/{id:N}/", StringComparison.Ordinal))
+                return Results.ValidationProblem(Problem("objectKey", "Unknown upload."));
+
+            var stored = await storage.StatAsync(key, ct);
+            if (stored is null) return Results.ValidationProblem(Problem("objectKey", "Upload was not found in storage."));
+
+            if (ImageRules.ExtensionFor(stored.ContentType) is null)
+            {
+                await storage.DeleteAsync(key, ct);
+                return Results.ValidationProblem(Problem("objectKey", "The uploaded file is not a JPEG, PNG or WebP image."));
+            }
+
+            var maxBytes = config.GetValue("Storage:MaxUploadBytes", 5 * 1024 * 1024);
+            if (stored.SizeBytes > maxBytes)
+            {
+                await storage.DeleteAsync(key, ct);
+                return Results.ValidationProblem(Problem("objectKey", "The uploaded file is too large."));
+            }
+
+            var count = await repo.CountPhotosAsync(id, ct);
+            var sortOrder = request.SortOrder ?? (short)(count + 1);
+            var url = storage.PublicUrl(key);
+            var photo = await repo.AddPhotoAsync(id, url, sortOrder, ct);
+
+            if (await repo.IsCoverMissingAsync(id, ct)) await repo.SetCoverAsync(id, url, ct);
+
+            return Results.Created($"/api/listings/{id}/photos/{photo.Id}",
+                new PhotoResponse(photo.Id, photo.ImageUrl, photo.SortOrder));
+        }).RequireAuthorization().WithName("ConfirmListingPhoto");
+
+        catalog.MapPost("/listings/{id:guid}/contact-click", async (Guid id, ContactClickRequest request,
+            HttpContext http, IListingRepository repo, CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
+
+            var channel = request.Channel?.ToUpperInvariant();
+            if (channel is not ("WHATSAPP" or "FACEBOOK"))
+                return Results.ValidationProblem(Problem("channel", "Channel must be WHATSAPP or FACEBOOK."));
+
+            var listing = await repo.GetByIdAsync(id, ct);
+            if (listing is null) return Results.NotFound();
+            if (listing.SellerId == userId)
+                return Results.Problem("This is your own listing.", statusCode: 400);
+
+            await repo.RecordContactClickAsync(id, listing.SellerId, userId, channel, ct);
+            return Results.NoContent();
+        }).RequireAuthorization().WithName("RecordContactClick");
+
+        catalog.MapDelete("/listings/{id:guid}/photos/{photoId:guid}", async (Guid id, Guid photoId, HttpContext http,
+            IListingRepository repo, CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
+            var listing = await repo.GetByIdAsync(id, ct);
+            if (listing is null) return Results.NotFound();
+            if (listing.SellerId != userId) return Results.Problem("This listing belongs to another seller.", statusCode: 403);
+
+            return await repo.DeletePhotoAsync(id, photoId, ct) ? Results.NoContent() : Results.NotFound();
+        }).RequireAuthorization().WithName("DeleteListingPhoto");
+
+        return app;
+    }
+
+    private static Guid? CurrentUserId(HttpContext http) =>
+        Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+
+    private static Dictionary<string, string[]> Problem(string field, string message) =>
+        new() { [field] = new[] { message } };
+
+    private static bool TryParseQuery(HttpRequest request, out ListingQuery query, out IResult? problem)
+    {
+        query = new ListingQuery();
+        problem = null;
+        var q = request.Query;
+
+        var page = int.TryParse(q["page"], out var p) ? p : 1;
+        var pageSize = int.TryParse(q["pageSize"], out var ps) ? ps : 20;
+        if (page < 1 || pageSize < 1 || pageSize > MaxPageSize)
+        {
+            problem = Results.ValidationProblem(Problem("page", $"Page must be 1 or more and pageSize between 1 and {MaxPageSize}."));
+            return false;
+        }
+
+        var sort = SortOrder.NEWEST;
+        if (!string.IsNullOrWhiteSpace(q["sort"]))
+        {
+            var raw = q["sort"].ToString();
+            sort = raw.ToLowerInvariant() switch
+            {
+                "newest" => SortOrder.NEWEST,
+                "price_asc" or "priceasc" => SortOrder.PRICE_ASC,
+                "price_desc" or "pricedesc" => SortOrder.PRICE_DESC,
+                _ => (SortOrder)(-1)
+            };
+            if (!Enum.IsDefined(sort))
+            {
+                problem = Results.ValidationProblem(Problem("sort", "Sort must be newest, price_asc or price_desc."));
+                return false;
+            }
+        }
+
+        short? ParseShort(string name) =>
+            short.TryParse(q[name], out var value) && value > 0 ? value : null;
+
+        Guid? ParseGuid(string name) =>
+            Guid.TryParse(q[name], out var value) ? value : null;
+
+        decimal? ParseDecimal(string name) =>
+            decimal.TryParse(q[name], System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
+
+        ListingCondition? condition = null;
+        if (!string.IsNullOrWhiteSpace(q["condition"]))
+        {
+            if (!Enum.TryParse<ListingCondition>(q["condition"], true, out var parsed))
+            {
+                problem = Results.ValidationProblem(Problem("condition", "Unknown condition."));
+                return false;
+            }
+            condition = parsed;
+        }
+
+        ListingType? listingType = null;
+        if (!string.IsNullOrWhiteSpace(q["listingType"]))
+        {
+            if (!Enum.TryParse<ListingType>(q["listingType"], true, out var parsed))
+            {
+                problem = Results.ValidationProblem(Problem("listingType", "Unknown listing type."));
+                return false;
+            }
+            listingType = parsed;
+        }
+
+        SellerType? sellerType = null;
+        if (!string.IsNullOrWhiteSpace(q["sellerType"]))
+        {
+            if (!Enum.TryParse<SellerType>(q["sellerType"], true, out var parsed))
+            {
+                problem = Results.ValidationProblem(Problem("sellerType", "Unknown seller type."));
+                return false;
+            }
+            sellerType = parsed;
+        }
+
+        var language = q["language"].ToString();
+        if (!string.IsNullOrEmpty(language) && !ListingValidator.Languages.Contains(language))
+        {
+            problem = Results.ValidationProblem(Problem("language", "Unsupported language."));
+            return false;
+        }
+
+        var minPrice = ParseDecimal("minPrice");
+        var maxPrice = ParseDecimal("maxPrice");
+        if (minPrice is not null && maxPrice is not null && minPrice > maxPrice)
+        {
+            problem = Results.ValidationProblem(Problem("minPrice", "The minimum price is above the maximum."));
+            return false;
+        }
+
+        query = new ListingQuery
+        {
+            Text = string.IsNullOrWhiteSpace(q["q"]) ? null : q["q"].ToString(),
+            SellerId = ParseGuid("sellerId"),
+            GenreId = ParseShort("genreId"),
+            GovernorateId = ParseShort("governorateId"),
+            DistrictId = ParseShort("districtId"),
+            Language = string.IsNullOrEmpty(language) ? null : language,
+            Condition = condition,
+            ListingType = listingType,
+            SellerType = sellerType,
+            MinPrice = minPrice,
+            MaxPrice = maxPrice,
+            Sort = sort,
+            Page = page,
+            PageSize = pageSize
+        };
+        return true;
+    }
+}
+
+internal static class ImageRules
+{
+    private static readonly Dictionary<string, string> Allowed = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["image/jpeg"] = ".jpg",
+        ["image/jpg"] = ".jpg",
+        ["image/png"] = ".png",
+        ["image/webp"] = ".webp"
+    };
+
+    public static string? ExtensionFor(string? contentType) =>
+        contentType is not null && Allowed.TryGetValue(contentType, out var extension) ? extension : null;
+}

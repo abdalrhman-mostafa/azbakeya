@@ -1,0 +1,139 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Xunit;
+
+namespace Azbakeya.IntegrationTests;
+
+public class AuthApiTests : IClassFixture<ApiFactory>
+{
+    private readonly ApiFactory _factory;
+    public AuthApiTests(ApiFactory factory) => _factory = factory;
+
+    private static string Email() => $"test-{Guid.NewGuid():N}@example.com";
+    private static object Body(string email, bool terms = true) => new
+    {
+        fullName = "Nour Abdelrahman", email, password = "Passw0rd1", accountType = "INDIVIDUAL", acceptedTerms = terms
+    };
+
+    private static async Task<string> Csrf(HttpClient client)
+    {
+        var body = await (await client.GetAsync("/api/auth/csrf")).Content.ReadFromJsonAsync<JsonElement>();
+        return body.GetProperty("csrfToken").GetString()!;
+    }
+
+    [Fact]
+    public async Task Health_And_Ready_Return_Ok()
+    {
+        var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Register_Then_Me_Returns_The_User()
+    {
+        var client = _factory.CreateClient();
+        var email = Email();
+        var register = await client.PostAsJsonAsync("/api/auth/register", Body(email));
+        Assert.Equal(HttpStatusCode.Created, register.StatusCode);
+        Assert.Contains("azb_session", register.Headers.GetValues("Set-Cookie").First());
+
+        var me = await client.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        var body = await me.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(email, body.GetProperty("user").GetProperty("email").GetString());
+    }
+
+    [Fact]
+    public async Task Me_Without_Session_Is_Unauthorized()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Duplicate_Email_Is_409()
+    {
+        var client = _factory.CreateClient();
+        var email = Email();
+        await client.PostAsJsonAsync("/api/auth/register", Body(email));
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/auth/register", Body(email))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Wrong_Password_Is_401()
+    {
+        var client = _factory.CreateClient();
+        var email = Email();
+        await client.PostAsJsonAsync("/api/auth/register", Body(email));
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.PostAsJsonAsync("/api/auth/login", new { email, password = "WrongPass1" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Mutation_Without_Csrf_Is_403()
+    {
+        var client = _factory.CreateClient();
+        await client.PostAsJsonAsync("/api/auth/register", Body(Email()));
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.PatchAsJsonAsync("/api/users/me", new { fullName = "Nour A." })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Profile_Update_With_Csrf_Succeeds()
+    {
+        var client = _factory.CreateClient();
+        await client.PostAsJsonAsync("/api/auth/register", Body(Email()));
+        var request = new HttpRequestMessage(HttpMethod.Patch, "/api/users/me")
+        {
+            Content = JsonContent.Create(new { fullName = "Nour A. Updated" })
+        };
+        request.Headers.Add("X-CSRF-Token", await Csrf(client));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(request)).StatusCode);
+
+        var me = await (await client.GetAsync("/api/auth/me")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Nour A. Updated", me.GetProperty("user").GetProperty("fullName").GetString());
+    }
+
+    [Fact]
+    public async Task Logout_Revokes_The_Session()
+    {
+        var client = _factory.CreateClient();
+        await client.PostAsJsonAsync("/api/auth/register", Body(Email()));
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout");
+        request.Headers.Add("X-CSRF-Token", await Csrf(client));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(request)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Registration_Without_Terms_Is_400()
+    {
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await _factory.CreateClient().PostAsJsonAsync("/api/auth/register", Body(Email(), terms: false))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Locations_Return_Seeded_Data()
+    {
+        var client = _factory.CreateClient();
+        var govs = await client.GetFromJsonAsync<JsonElement>("/api/locations/governorates");
+        Assert.True(govs.GetProperty("items").GetArrayLength() >= 27);
+        var districts = await client.GetFromJsonAsync<JsonElement>("/api/locations/governorates/1/districts");
+        Assert.True(districts.GetProperty("items").GetArrayLength() > 0);
+    }
+}
+
+public sealed class ApiFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        builder.UseSetting("ConnectionStrings:Postgres", "Host=127.0.0.1;Port=5433;Database=azbakeya;Username=postgres");
+        // The suite registers dozens of users from one IP; the production limit of 10/min would
+        // throttle the tests themselves. The limiter itself is still exercised by the auth suite.
+        builder.UseSetting("RateLimiting:AuthPermitLimit", "1000");
+    }
+}

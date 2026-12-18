@@ -1,0 +1,267 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { Modal } from "@/components/Modal";
+import { StatusBadge } from "@/components/Badges";
+import { BookCover } from "@/components/BookCover";
+import {
+  ArrowRightIcon,
+  BookIcon,
+  EyeIcon,
+  HeartIcon,
+  PencilIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@/components/icons";
+import { apiMutate } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import type { BookListing, ListingStatus } from "@/data/types";
+import { formatCount, formatDate } from "@/lib/format";
+import { cx, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
+
+const NEXT_STATUS: Partial<Record<ListingStatus, ListingStatus[]>> = {
+  Draft: ["Active"],
+  Active: ["Reserved", "Sold", "Hidden"],
+  Reserved: ["Active", "Sold"],
+  Sold: ["Active"],
+  Expired: ["Active"],
+  Hidden: ["Active"],
+};
+
+export function DashboardClient({ seed }: { seed: BookListing[] }) {
+  const router = useRouter();
+  const [items, setItems] = useState<BookListing[]>(seed);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  /** Status changes are real API calls; the row only moves when the server agrees. */
+  async function changeStatus(id: string, status: ListingStatus, apiStatus: string) {
+    try {
+      await apiMutate(`/api/listings/${id}/status`, "POST", { status: apiStatus });
+      setItems((current) =>
+        current.map((item) => (item.id === id ? { ...item, status } : item)),
+      );
+      setFailure(null);
+      router.refresh();
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : "That status change did not go through.");
+    }
+  }
+  const [pendingDelete, setPendingDelete] = useState<BookListing | null>(null);
+
+  const metrics = useMemo(() => {
+    const active = items.filter((item) => item.status === "Active").length;
+    const reserved = items.filter((item) => item.status === "Reserved").length;
+    const sold = items.filter((item) => item.status === "Sold").length;
+    const favorites = items.reduce((sum, item) => sum + item.favoriteCount, 0);
+    const views = items.reduce((sum, item) => sum + item.views, 0);
+    return { active, reserved, sold, favorites, views };
+  }, [items]);
+
+  return (
+    <div>
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Metric label="Active listings" value={metrics.active} icon={<BookIcon size={17} />} />
+        <Metric label="Reserved" value={metrics.reserved} icon={<BookIcon size={17} />} />
+        <Metric label="Sold" value={metrics.sold} icon={<BookIcon size={17} />} />
+        <Metric label="Total favorites" value={metrics.favorites} icon={<HeartIcon size={17} />} />
+        <Metric label="Listing views" value={metrics.views} icon={<EyeIcon size={17} />} />
+      </ul>
+
+      <section className="mt-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className={sectionTitle}>My Listings</h2>
+          <Link href="/sell" className={cx(pillBase, pillSize.md, pill.coral)}>
+            <PlusIcon size={16} />
+            Create a listing
+          </Link>
+        </div>
+
+        <ul className="mt-4 space-y-2.5">
+          {items.map((listing) => {
+            const nextStatuses = NEXT_STATUS[listing.status] ?? [];
+            return (
+              <li
+                key={listing.id}
+                className="rounded-none bg-white p-4 border border-rule"
+              >
+                <div className="flex items-start gap-4">
+                  <BookCover
+                    tone={listing.plateTone}
+                    title={listing.title}
+                    titleAr={listing.titleAr}
+                    author={listing.author}
+                    authorAr={listing.authorAr}
+                    coverUrl={listing.coverUrl}
+                    isbn={listing.isbn}
+                    size="sm"
+                    className="w-14 shrink-0"
+                  />
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/books/${listing.id}`}
+                        className="truncate text-[14.5px] font-semibold text-charcoal hover:underline"
+                      >
+                        {listing.title}
+                      </Link>
+                      <StatusBadge status={listing.status} />
+                    </div>
+                    <p className="mt-0.5 truncate text-[12.5px] text-author">
+                      {listing.author}
+                    </p>
+                    <p className="mt-1.5 text-[12.5px] text-taupe tabular-nums">
+                      {listing.priceEgp === null
+                        ? "Exchange only"
+                        : `${listing.priceAsEntered} EGP`}{" "}
+                      · {listing.quantity}{" "}
+                      {listing.quantity === 1 ? "copy" : "copies"} · listed{" "}
+                      {formatDate(listing.listedAt)}
+                    </p>
+                    <p className="mt-1 flex items-center gap-3 text-[12px] text-taupe tabular-nums">
+                      <span className="flex items-center gap-1">
+                        <EyeIcon size={13} />
+                        {formatCount(listing.views)}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <HeartIcon size={13} />
+                        {formatCount(listing.favoriteCount)}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-sand/60 pt-3.5">
+                  {nextStatuses.map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() =>
+                        void changeStatus(
+                          listing.id,
+                          status,
+                          status === "Sold" ? "SOLD" : status === "Reserved" ? "RESERVED" : "ACTIVE",
+                        )
+                      }
+                      className={cx(
+                        pillBase,
+                        pillSize.sm,
+                        status === "Sold"
+                          ? pill.slate
+                          : status === "Reserved"
+                            ? pill.oatmeal
+                            : pill.oatmeal,
+                      )}
+                    >
+                      {labelFor(status)}
+                    </button>
+                  ))}
+
+                  <Link
+                    href={`/sell?id=${listing.id}`}
+                    className={cx(pillBase, pillSize.sm, pill.ghost)}
+                  >
+                    <PencilIcon size={14} />
+                    Edit
+                  </Link>
+
+                  <Link
+                    href={`/books/${listing.id}`}
+                    className={cx(pillBase, pillSize.sm, pill.ghost)}
+                  >
+                    View
+                    <ArrowRightIcon size={14} />
+                  </Link>
+
+                  {listing.status !== "Deleted" && (
+                    <button
+                      type="button"
+                      onClick={() => setPendingDelete(listing)}
+                      className={cx(
+                        pillBase,
+                        pillSize.sm,
+                        "ml-auto text-coral hover:bg-coral/10",
+                      )}
+                    >
+                      <TrashIcon size={14} />
+                      Delete
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <Modal
+        open={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        title="Delete this listing?"
+        description="Buyers lose the listing and its photos. This cannot be undone from your dashboard."
+        size="sm"
+        footer={
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setPendingDelete(null)}
+              className={cx(pillBase, pillSize.md, pill.oatmeal, "flex-1")}
+            >
+              Keep listing
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (pendingDelete) {
+                  void changeStatus(pendingDelete.id, "Expired", "EXPIRED");
+                }
+                setPendingDelete(null);
+              }}
+              className={cx(pillBase, pillSize.md, pill.coral, "flex-1")}
+            >
+              Delete listing
+            </button>
+          </div>
+        }
+      />
+    </div>
+  );
+}
+
+function labelFor(status: ListingStatus): string {
+  switch (status) {
+    case "Active":
+      return "Publish";
+    case "Reserved":
+      return "Mark reserved";
+    case "Sold":
+      return "Mark sold";
+    case "Hidden":
+      return "Hide";
+    default:
+      return status;
+  }
+}
+
+function Metric({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: number;
+  icon: React.ReactNode;
+}) {
+  return (
+    <li className="rounded-none bg-white p-4 border border-rule">
+      <span className="flex size-9 items-center justify-center rounded-none bg-oatmeal text-brown">
+        {icon}
+      </span>
+      <p className="mt-3 text-[24px] leading-none font-bold text-charcoal tabular-nums">
+        {formatCount(value)}
+      </p>
+      <p className="mt-1.5 text-[12px] text-taupe">{label}</p>
+    </li>
+  );
+}

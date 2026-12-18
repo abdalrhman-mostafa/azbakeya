@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>dotnet-Azbakeya.Worker-9c634616-e510-4efa-bd37-8b73b158a18b</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Azbakeya.Application\Azbakeya.Application.csproj" />
+    <ProjectReference Include="..\Azbakeya.Infrastructure\Azbakeya.Infrastructure.csproj" />
+    <ProjectReference Include="..\Azbakeya.Domain\Azbakeya.Domain.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,311 @@
+# Running Azbakeya
+
+**The backend and the frontend are two separate folders and two separate processes.** Nothing is
+merged, nothing is bundled together. The API and the worker are .NET services; the site is a Next.js
+app that talks to the API over HTTP. You run three things: the API, the worker, and the site.
+
+Everything in this file was executed on the machine that built this project before it was written
+down. Where something could not be executed, it says so.
+
+## What you need
+
+| Tool | Version used and verified here | Notes |
+| --- | --- | --- |
+| .NET SDK | 10.0.405 | `dotnet --version` must print a 10.x version |
+| PostgreSQL | 14.25 was used here | The schema targets 16+. Nothing failed on 14.25, but 16 is the supported version |
+| Node.js | 22.x or newer | Next.js 16 needs a modern Node |
+| Docker | optional | Only for the compose path, which was never run here |
+
+Install the .NET SDK on Linux or macOS:
+
+```bash
+curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0
+export PATH="$HOME/.dotnet:$PATH"
+dotnet --version          # must print 10.x
+```
+
+On Windows use the installer from https://dotnet.microsoft.com/download/dotnet/10.0, then
+`dotnet --version` in a new terminal.
+
+## Step 1: create the database
+
+The schema needs a UTF-8 database with a non-`C` locale, because Arabic tokenisation is checked by a
+self-test inside the first migration. If the locale is wrong, the migration fails with an explicit
+message rather than half-working.
+
+```bash
+# Add -h / -p if your PostgreSQL is not on the default socket and port,
+# for example: createdb -h 127.0.0.1 -p 5433 --encoding=UTF8 --locale=C.UTF-8 azbakeya
+createdb --encoding=UTF8 --locale=C.UTF-8 azbakeya
+psql -d azbakeya -c "select current_database(), pg_encoding_to_char(encoding), datcollate from pg_database where datname = current_database();"
+```
+
+Confirm: the query prints `azbakeya`, `UTF8`, and a UTF-8 collation.
+
+## Step 2: configure the backend
+
+The API reads standard ASP.NET Core configuration. Environment variables use `__` for nesting, so
+`ConnectionStrings:Postgres` becomes `ConnectionStrings__Postgres`.
+
+### Required
+
+| Variable | Example | What it is |
+| --- | --- | --- |
+| `ConnectionStrings__Postgres` | `Host=127.0.0.1;Port=5432;Database=azbakeya;Username=postgres;Password=yourpassword` | The only setting with no default. The API refuses to start without it |
+
+### Optional, with the defaults the code uses
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `Database__AutoMigrate` | `false` | `true` makes the API apply migrations on boot |
+| `Database__MigrationsPath` | `database/migrations` | Where the `.sql` files are |
+| `Auth__SessionDays` | `30` | Session lifetime |
+| `RateLimiting__AuthPermitLimit` | `10` | Register/login requests per minute per IP |
+| `Cors__AllowedOrigins__0` | empty | One variable per origin, `__0`, `__1`, ... An empty list means no cross-origin access at all |
+| `ASPNETCORE_URLS` | `http://localhost:5000` | Where Kestrel listens. Use `http://127.0.0.1:5080` to match the examples below |
+| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` relaxes the secure-cookie flag and enables OpenAPI |
+
+### Image uploads (Cloudflare R2), all optional
+
+Leave these empty and the photo endpoints answer `503 Image storage is not configured on this
+server`. Nothing else breaks.
+
+| Variable | Example |
+| --- | --- |
+| `Storage__Endpoint` | `https://<account-id>.r2.cloudflarestorage.com` |
+| `Storage__Bucket` | `azbakeya-photos` |
+| `Storage__AccessKey` | your R2 access key id |
+| `Storage__SecretKey` | your R2 secret |
+| `Storage__Region` | `auto` |
+| `Storage__PublicBaseUrl` | `https://photos.yourdomain.com` |
+| `Storage__MaxUploadBytes` | `5242880` |
+| `Storage__MaxPhotosPerListing` | `8` |
+| `Storage__UploadUrlTtlSeconds` | `900` |
+
+### Google sign-in, optional and not implemented
+
+`Google__ClientId`, `Google__ClientSecret`, `Google__RedirectUri` are read from configuration but the
+OAuth flow is **not written**. Setting them changes nothing.
+
+### The worker
+
+The worker reads `ConnectionStrings__Postgres`, `Worker__IntervalSeconds` (default `60`), and the same
+`Storage__*` keys for upload cleanup.
+
+### Example shell setup
+
+```bash
+export ConnectionStrings__Postgres='Host=127.0.0.1;Port=5432;Database=azbakeya;Username=postgres;Password=yourpassword'
+export ASPNETCORE_ENVIRONMENT=Development
+export ASPNETCORE_URLS='http://127.0.0.1:5080'
+```
+
+## Step 3: apply the migrations
+
+From the backend folder (`azbakeya-backend/`):
+
+```bash
+dotnet run --project src/Azbakeya.Api -- --migrate
+```
+
+Confirm: it prints `Migrations successful=True executed=4 error=(null)` on a fresh database and exits
+with code 0. Run it again and it prints `executed=0`, which is how you know it is idempotent.
+
+Check the result directly:
+
+```bash
+psql -d azbakeya -c "select count(*) from information_schema.tables where table_schema in ('auth','catalog','chat','exchange','moderation','ads','notifications','core');"
+psql -d azbakeya -c "select count(*) from auth.governorates;"     # expect 27
+psql -d azbakeya -c "select count(*) from auth.districts;"        # expect 399
+psql -d azbakeya -c "select count(*) from catalog.genres;"        # expect 12
+```
+
+## Step 4: start the API
+
+```bash
+dotnet run --project src/Azbakeya.Api --urls http://127.0.0.1:5080
+```
+
+Confirm:
+
+```bash
+curl -s http://127.0.0.1:5080/health                 # {"status":"ok"}
+curl -s http://127.0.0.1:5080/health/ready           # {"status":"ready"}
+curl -s http://127.0.0.1:5080/api/locations/governorates | head -c 120
+```
+
+Leave it running in its own terminal.
+
+## Step 5: start the worker
+
+In a second terminal, with the same `ConnectionStrings__Postgres` exported:
+
+```bash
+dotnet run --project src/Azbakeya.Worker
+```
+
+Confirm: it starts and logs nothing alarming. To run every job once and exit instead (useful as a
+smoke test):
+
+```bash
+dotnet run --project src/Azbakeya.Worker -- --run-once
+```
+
+That prints one line per job, for example:
+
+```
+expire-listings: affected=0
+expire-proposals: affected=0
+process-outbox: affected=0 note=no pending events
+cleanup-uploads: affected=0 note=object storage is not configured
+rollup-ad-stats: affected=0
+ensure-ad-partitions: affected=3
+housekeeping: affected=0 note=outbox_events=0, otp_codes=0, user_sessions=0
+```
+
+`cleanup-uploads` saying "object storage is not configured" is correct when you have no R2 keys.
+
+## Step 6: start the frontend
+
+In the frontend folder (`azbakeya-frontend/`), in a third terminal:
+
+```bash
+npm install
+export API_ORIGIN='http://127.0.0.1:5080'   # where the API is listening
+npm run dev                                  # http://localhost:3000
+```
+
+For a production build:
+
+```bash
+npm run build
+API_ORIGIN='http://127.0.0.1:5080' npm start
+```
+
+`API_ORIGIN` is the only environment variable the site reads. It must point at the API you started in
+step 4.
+
+### How the browser reaches the API, and why cookies work
+
+`next.config.ts` rewrites `/api/*` to `API_ORIGIN`, so the browser only ever calls
+`http://localhost:3000/api/...`. The session cookie is therefore same-site and `SameSite=Lax` lets it
+through on every request. Server-rendered pages call `API_ORIGIN` directly.
+
+If you point the browser at the API's own origin instead, the cookie becomes cross-site and the
+browser will not send it. Keep the rewrite.
+
+Confirm the whole chain:
+
+```bash
+curl -s http://localhost:3000/browse | grep -c "Browse Books"     # the page renders
+curl -s http://localhost:3000/api/locations/governorates | head -c 80   # JSON through the rewrite
+```
+
+Then in a browser: open http://localhost:3000/browse, create an account at /register, list a book at
+/sell, and it appears on /browse and in /dashboard.
+
+## Covers, districts and ISBN scanning
+
+**Districts.** `auth.districts` holds the full administrative list: 399 units (qism, markaz, new
+city) across all 27 governorates, loaded by `003_full_districts.sql`. The source is the "Egypt
+governorates, cities & villages" dataset (`data/centers.json`, base_2017, which ships its own
+validation suite), fetched 2026-12-18. Every governorate carries its real districts, not a starter
+handful, and the register, sell and profile pickers all read that list from the API. It does **not**
+include villages (5,773 of them exist) or informal neighbourhood names that are not administrative
+units, so a seller picks the district the post office would use. Counts run from 6 (New Valley) to
+43 (Cairo).
+
+**Covers.** A listing shows the real cover image when there is one:
+
+1. the image the seller uploaded, or the cover the ISBN lookup returned, stored in
+   `catalog.listings.cover_url`;
+2. otherwise `GET /covers/{isbn}` in the frontend, which reads the Open Library cover for that ISBN
+   once and then serves it from the Next cache for 30 days;
+3. otherwise the colour block the site always drew.
+
+A cover that 404s or fails to load never breaks a card: it falls back to the next step. The colour
+picker in the sell form is labelled as the fallback colour.
+
+**ISBN scanning.** In the sell form, "Scan barcode" opens the camera (browser `getUserMedia` through
+`@zxing/browser`), reads the EAN-13 on the back cover, checks the ISBN check digit, then calls
+`GET /isbn/{isbn}`. That route asks Google Books first and Open Library second, and fills the title,
+author, publisher, language, a genre guess and the cover. The seller still sets the price and the
+condition. When the camera cannot start, or the ISBN is in neither source, the form says so and
+offers the typed ISBN. It never pretends a scan or a lookup worked.
+
+Two things to know:
+
+- The camera only works on `localhost` or over HTTPS. On a plain-HTTP LAN address the browser
+  refuses it and the form falls back to the typed ISBN, which is the intended behaviour.
+- Google Books has a per-IP daily quota with no key. When it is exhausted the route falls through to
+  Open Library automatically; the note in the form says which one answered.
+
+## Alternative: Docker Compose
+
+**This path was never executed.** There is no Docker daemon on the machine that built this, so the
+files are written and reviewed but not proven. If you try it, expect to debug the image build first.
+
+```bash
+cd azbakeya-backend
+cp .env.example .env        # then set POSTGRES_PASSWORD, and FRONTEND_ORIGIN if not localhost:3000
+docker compose up --build
+```
+
+- `.env` values map to compose variables: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`,
+  `POSTGRES_PORT`, `API_PORT`, `ASPNETCORE_ENVIRONMENT`, `FRONTEND_ORIGIN`, `GOOGLE_CLIENT_ID`,
+  `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`.
+- The API container migrates on boot because compose sets `Database__AutoMigrate=true`.
+- The API is published on `API_PORT` (default `8080`). The frontend is not part of the compose file;
+  run it with `npm` and set `API_ORIGIN` to the API's published URL.
+
+## Troubleshooting, from the failures actually hit while building this
+
+**Every request returns 500 with `The constraint reference 'short' could not be resolved to a type`.**
+ASP.NET route constraints have no `short`. Fixed in the code: the route uses `{governorateId:int}`
+and casts in the handler. If you see this, you are running an older build.
+
+**Register succeeds but every authenticated call returns 500.**
+Npgsql returns `timestamptz` as `DateTime`, and Dapper could not map that into the `DateTimeOffset`
+fields. Fixed with a Dapper type handler registered by `DapperConfiguration.EnsureConfigured()`. The
+symptom was a 500 on `GET /api/auth/me` right after a successful registration.
+
+**The integration tests fail with 429 Too Many Requests.**
+That is the real auth rate limiter doing its job: the suite registers dozens of users from one IP.
+The test host raises `RateLimiting:AuthPermitLimit` to 1000. If you see 429 by hand, wait a minute or
+raise the limit for local work.
+
+**Registering a bookstore returns 400 `storeName: Enter your store name`.**
+Bookstore registration requires `storeName` in the request body. Send it, or register as
+`INDIVIDUAL`.
+
+**The migrations fail with `syntax error at or near ".."`.**
+You are running an untrimmed copy of the supplied schema. `001_initial_schema.sql` in this repository
+is the supplied schema with the trailing junk removed; see the note in the project README.
+
+**The migration fails with `Database locale cannot tokenize Arabic`.**
+The database was created with the `C` locale. Recreate it with `--locale=C.UTF-8` (step 1).
+
+**`address already in use` when starting the API.**
+Another process holds the port. Pick another one, and point the frontend's `API_ORIGIN` at it.
+
+**The frontend builds but every page is empty and /browse says the catalogue is unreachable.**
+`API_ORIGIN` is wrong or the API is not running. Check `curl $API_ORIGIN/health`.
+
+**Photo upload returns 503.**
+No R2 credentials are configured. That is deliberate: the API will not pretend an upload happened.
+
+**Every book card shows a colour block instead of a cover.**
+The listing has no cover URL and its ISBN has no cover in Open Library, or this machine cannot reach
+`covers.openlibrary.org`. The card falls back on purpose. A listing with a stored `cover_url` shows
+that image with no external call at all.
+
+**The scan dialog says the camera did not start.**
+The page is not on `localhost`/HTTPS, camera permission was refused, or the machine has no camera.
+Type the ISBN in the same dialog; it goes through the same lookup.
+
+## What is not runnable yet
+
+- Google sign-in: not implemented.
+- Payments: no provider, so ad campaigns cannot be activated.
+- Push notifications: no provider; in-app notifications work.
+- The Docker Compose path above: written, never executed.

@@ -1,0 +1,58 @@
+import type { AppNotification } from "./types";
+
+export const NOTIFICATIONS: AppNotification[] = [
+  {
+    id: "nt-01",
+    kind: "message",
+    title: "New message from Karim Fathy",
+    body: "I am at the shop on Tahrir Street until 9pm most days. Thursday works.",
+    at: "2026-12-16T09:42:00Z",
+    unread: true,
+    href: "/messages",
+  },
+  {
+    id: "nt-02",
+    kind: "exchange-received",
+    title: "Exchange proposal from Shorouk Bookstore",
+    body: "Palace Walk plus 150 EGP for your Cairo Trilogy.",
+    at: "2026-12-15T14:05:00Z",
+    unread: true,
+    href: "/exchanges",
+  },
+  {
+    id: "nt-03",
+    kind: "exchange-accepted",
+    title: "Youssef Kamel accepted your exchange",
+    body: "The Ottoman Endgame for The Silk Roads. Arrange the handover in Maadi.",
+    at: "2026-12-12T11:02:00Z",
+    unread: true,
+    href: "/exchanges",
+  },
+  {
+    id: "nt-04",
+    kind: "listing-status",
+    title: "Refactoring is now reserved",
+    body: "You marked this listing reserved. Buyers still see it, with the reserved badge.",
+    at: "2026-12-11T08:30:00Z",
+    unread: false,
+    href: "/dashboard",
+  },
+  {
+    id: "nt-05",
+    kind: "listing-expiring",
+    title: "Computer Networks expired",
+    body: "The listing was not renewed within 60 days and is now hidden from Browse.",
+    at: "2026-11-14T07:00:00Z",
+    unread: false,
+    href: "/dashboard",
+  },
+  {
+    id: "nt-06",
+    kind: "message",
+    title: "New message from Diwan Bookstore",
+    body: "We can hold two copies for you at the Zamalek branch until Saturday.",
+    at: "2026-12-16T11:30:00Z",
+    unread: false,
+    href: "/messages",
+  },
+];

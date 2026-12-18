@@ -1,0 +1,48 @@
+namespace Azbakeya.Domain.Catalog;
+
+public sealed record Listing
+{
+    public required Guid Id { get; init; }
+    public required Guid SellerId { get; init; }
+    public required SellerType SellerType { get; init; }
+    public Guid? BookEditionId { get; init; }
+    public required string Title { get; init; }
+    public string? AuthorText { get; init; }
+    public string? Isbn13 { get; init; }
+    public required string Language { get; init; }
+    public required short GenreId { get; init; }
+    public required short GovernorateId { get; init; }
+    public required short DistrictId { get; init; }
+    public required ListingType ListingType { get; init; }
+    public required ListingCondition Condition { get; init; }
+    public string? Description { get; init; }
+    public string? Publisher { get; init; }
+    /// <summary>The edition as printed on the copy, when the seller gave one.</summary>
+    public string? Edition { get; init; }
+    /// <summary>Pages in the copy, when the seller gave them.</summary>
+    public int? PageCount { get; init; }
+    /// <summary>The folio the listing detail prints as "No. 0142". Assigned by the database.</summary>
+    public long CatalogNo { get; init; }
+    /// <summary>The warm plate tone behind a cover, derived from the condition by the database.</summary>
+    public string? CoverPlateTone { get; init; }
+    public decimal? PriceEgp { get; init; }
+    public required int Quantity { get; init; }
+    public string? CoverUrl { get; init; }
+    public required SourceMethod SourceMethod { get; init; }
+    public required ListingStatus Status { get; init; }
+    public required DateTimeOffset CreatedAt { get; init; }
+    public required DateTimeOffset UpdatedAt { get; init; }
+    public DateTimeOffset? ExpiresAt { get; init; }
+    public DateTimeOffset? SoldAt { get; init; }
+}
+
+public sealed record ListingPhoto(Guid Id, Guid ListingId, string ImageUrl, short SortOrder);
+
+public sealed record Genre(short Id, string Slug, string NameEn, string NameAr);
+
+public sealed record MasterBook(
+    Guid Id, string? TitleEn, string? TitleAr, string TitleNormalized, short? GenreId, string? Description);
+
+public sealed record BookEdition(
+    Guid Id, Guid MasterBookId, string? Isbn13, string? Publisher, string Language,
+    short? PublicationYear, string? CoverFormat, string? CoverImageUrl, string Source);

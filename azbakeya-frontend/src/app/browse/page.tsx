@@ -1,0 +1,170 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Catalogue } from "@/components/Catalogue";
+import { EmptyState } from "@/components/EmptyState";
+import { Filters } from "@/components/Filters";
+import { Pagination } from "@/components/Pagination";
+import { SearchBar } from "@/components/SearchBar";
+import { SortSelect } from "@/components/SortSelect";
+import { XIcon } from "@/components/icons";
+import { liveListings } from "@/lib/live";
+import { liveLocations } from "@/lib/live-locations";
+import { toApiQuery } from "@/lib/live-query";
+import {
+  PAGE_SIZE,
+  activeFilterChips,
+  buildQuery,
+  readParam,
+  type BrowseParams,
+} from "@/lib/browse";
+
+export const metadata: Metadata = {
+  title: "Browse Books",
+  description:
+    "Search second-hand books by title, author or ISBN across every Egyptian governorate.",
+};
+
+export default async function BrowsePage({
+  searchParams,
+}: PageProps<"/browse">) {
+  const sp = await searchParams;
+
+  const params: BrowseParams = {
+    q: readParam(sp.q),
+    genre: readParam(sp.genre),
+    governorate: readParam(sp.governorate),
+    district: readParam(sp.district),
+    min: readParam(sp.min),
+    max: readParam(sp.max),
+    condition: readParam(sp.condition),
+    language: readParam(sp.language),
+    listingType: readParam(sp.listingType),
+    sellerType: readParam(sp.sellerType),
+    sort: readParam(sp.sort),
+    page: readParam(sp.page),
+  };
+
+  const locations = await liveLocations();
+
+  // The filter UI sends names; the API filters by id, so names are resolved against the live list.
+  const governorate = params.governorate
+    ? locations.governorates.find((g) => g.name === params.governorate)
+    : undefined;
+  const district =
+    governorate && params.district
+      ? locations.districts.find(
+          (d) => d.governorateId === governorate.id && d.name === params.district,
+        )
+      : undefined;
+
+  const page = Math.max(1, Number(params.page ?? 1) || 1);
+  const live = await liveListings(
+    toApiQuery(params, {
+      page,
+      pageSize: PAGE_SIZE,
+      governorateId: governorate?.id,
+      districtId: district?.id,
+    }),
+  );
+
+  const totalPages = Math.max(1, Math.ceil(live.total / PAGE_SIZE));
+  const chips = activeFilterChips(params);
+  const unknownGovernorate = Boolean(params.governorate) && !governorate;
+
+  return (
+    <div className="shell section pb-16">
+      <div className="max-w-[600px]">
+        <h1 className="t-h1 text-brown">Browse Books</h1>
+        <p className="t-prose mt-3 text-brown-2">
+          Every listing below belongs to a reader or a bookshop, priced by them. Contact the seller
+          directly when you find your copy.
+        </p>
+      </div>
+
+      <div className="mt-6 max-w-[600px]">
+        <SearchBar defaultValue={params.q ?? ""} size="md" />
+      </div>
+
+      {chips.length > 0 && (
+        <ul className="mt-4 flex flex-wrap items-center gap-2">
+          {chips.map((chip) => (
+            <li key={chip.key}>
+              <Link
+                href={`/browse${buildQuery(params, {
+                  [chip.key]: undefined,
+                  page: undefined,
+                })}`}
+                className="inline-flex h-8 items-center gap-1.5 border border-rule-2 bg-cream-2 px-3 text-[11.5px] text-brown-2 transition-colors duration-[140ms] ease-out hover:border-brown"
+              >
+                {chip.label}
+                <XIcon size={12} className="text-muted" />
+              </Link>
+            </li>
+          ))}
+          <li>
+            <Link
+              href="/browse"
+              className="t-label inline-flex h-8 items-center border-b border-rule-2 px-2 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown"
+            >
+              Clear filters
+            </Link>
+          </li>
+        </ul>
+      )}
+
+      <div className="mt-8 grid gap-8 lg:grid-cols-[248px_1fr] lg:gap-10">
+        <Filters params={params} resultCount={live.total} locations={locations} />
+
+        <div>
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="t-label whitespace-nowrap text-muted">
+              <span className="text-brown">{live.total}</span>{" "}
+              {live.total === 1 ? "book" : "books"}
+              {live.total > 0 && (
+                <span className="hidden sm:inline">
+                  {" "}
+                  · showing {(page - 1) * PAGE_SIZE + 1}–
+                  {Math.min(page * PAGE_SIZE, live.total)}
+                </span>
+              )}
+            </p>
+            <SortSelect params={params} />
+          </div>
+
+          {!live.reachable && (
+            <p className="t-body-sm mt-4 border border-rule bg-cream-2 px-4 py-3 text-brown-2">
+              The catalogue is unreachable right now. Check that the API is running, then reload.
+            </p>
+          )}
+
+          {unknownGovernorate && (
+            <p className="t-body-sm mt-4 border border-rule bg-cream-2 px-4 py-3 text-brown-2">
+              No governorate called “{params.governorate}” exists in the catalogue, so that filter
+              was not applied.
+            </p>
+          )}
+
+          {live.listings.length === 0 ? (
+            <EmptyState
+              title={
+                live.total === 0 && chips.length === 0
+                  ? "No books are listed yet"
+                  : "No books match these filters"
+              }
+              body={
+                live.total === 0 && chips.length === 0
+                  ? "The catalogue is empty. List the first book and it shows up here immediately."
+                  : "Try a wider price range, another governorate, or search the author instead of the title."
+              }
+            />
+          ) : (
+            <>
+              <Catalogue books={live.listings} startIndex={(page - 1) * PAGE_SIZE} />
+              <Pagination params={params} page={page} totalPages={totalPages} />
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

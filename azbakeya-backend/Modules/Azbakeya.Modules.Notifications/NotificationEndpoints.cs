@@ -1,0 +1,91 @@
+using System.Security.Claims;
+using Azbakeya.Application.Abstractions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace Azbakeya.Modules.Notifications;
+
+public sealed record SavePreferencesRequest(bool InAppEnabled, bool PushEnabled, bool EmailEnabled, bool WhatsappAlertsEnabled);
+
+public sealed record PushTokenRequest(string? Platform, string? DeviceToken);
+
+public static class NotificationEndpoints
+{
+    private static readonly string[] Platforms = { "WEB", "ANDROID", "IOS" };
+
+    public static IEndpointRouteBuilder MapNotificationEndpoints(this IEndpointRouteBuilder app)
+    {
+        var notifications = app.MapGroup("/api/notifications").WithTags("Notifications").RequireAuthorization();
+
+        notifications.MapGet("", async (HttpContext http, INotificationRepository repo, bool? unreadOnly,
+            int? page, int? pageSize, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            var p = Math.Max(page ?? 1, 1);
+            var size = Math.Clamp(pageSize ?? 20, 1, 100);
+
+            var (items, total, unread) = await repo.ListAsync(userId, unreadOnly ?? false, p, size, ct);
+            return Results.Ok(new { items, page = p, pageSize = size, total, unread });
+        }).WithName("ListNotifications");
+
+        notifications.MapPost("/{id:guid}/read", async (Guid id, HttpContext http, INotificationRepository repo,
+            CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            return await repo.MarkReadAsync(userId, id, ct) ? Results.NoContent() : Results.NotFound();
+        }).WithName("MarkNotificationRead");
+
+        notifications.MapPost("/read-all", async (HttpContext http, INotificationRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            var marked = await repo.MarkAllReadAsync(userId, ct);
+            return Results.Ok(new { markedRead = marked });
+        }).WithName("MarkAllNotificationsRead");
+
+        notifications.MapGet("/preferences", async (HttpContext http, INotificationRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            return Results.Ok(new { preferences = await repo.GetPreferencesAsync(userId, ct) });
+        }).WithName("GetNotificationPreferences");
+
+        notifications.MapPut("/preferences", async (SavePreferencesRequest request, HttpContext http,
+            INotificationRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            var saved = await repo.SavePreferencesAsync(userId, new NotificationPreferences(
+                request.InAppEnabled, request.PushEnabled, request.EmailEnabled, request.WhatsappAlertsEnabled), ct);
+            return Results.Ok(new { preferences = saved });
+        }).WithName("SaveNotificationPreferences");
+
+        notifications.MapPost("/push-tokens", async (PushTokenRequest request, HttpContext http,
+            INotificationRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+
+            var platform = request.Platform?.ToUpperInvariant();
+            if (platform is null || !Platforms.Contains(platform))
+                return Results.ValidationProblem(Problem("platform", "Platform must be WEB, ANDROID or IOS."));
+            if (string.IsNullOrWhiteSpace(request.DeviceToken) || request.DeviceToken.Length < 8)
+                return Results.ValidationProblem(Problem("deviceToken", "Enter a valid device token."));
+
+            var id = await repo.SavePushTokenAsync(userId, platform, request.DeviceToken.Trim(), ct);
+            return Results.Ok(new { id });
+        }).WithName("SavePushToken");
+
+        notifications.MapDelete("/push-tokens/{token}", async (string token, HttpContext http,
+            INotificationRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            return await repo.DeletePushTokenAsync(userId, token, ct) ? Results.NoContent() : Results.NotFound();
+        }).WithName("DeletePushToken");
+
+        return app;
+    }
+
+    private static Guid? UserId(HttpContext http) =>
+        Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+
+    private static Dictionary<string, string[]> Problem(string field, string message) =>
+        new() { [field] = new[] { message } };
+}

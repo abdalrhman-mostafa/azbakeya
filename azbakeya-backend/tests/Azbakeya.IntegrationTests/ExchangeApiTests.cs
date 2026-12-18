@@ -1,0 +1,200 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Xunit;
+
+namespace Azbakeya.IntegrationTests;
+
+public class ExchangeApiTests : IClassFixture<ApiFactory>
+{
+    private readonly ApiFactory _factory;
+
+    public ExchangeApiTests(ApiFactory factory) => _factory = factory;
+
+    private static async Task<HttpClient> SignedInAsync(ApiFactory factory)
+    {
+        var client = factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            fullName = "Exchange Tester",
+            email = $"ex-{Guid.NewGuid():N}@example.com",
+            password = "Passw0rd1",
+            accountType = "INDIVIDUAL",
+            acceptedTerms = true
+        });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return client;
+    }
+
+    private static async Task<string> CsrfAsync(HttpClient client) =>
+        (await (await client.GetAsync("/api/auth/csrf")).Content.ReadFromJsonAsync<JsonElement>())
+        .GetProperty("csrfToken").GetString()!;
+
+    private static async Task<Guid> ListingAsync(HttpClient client, string title)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/listings")
+        {
+            Content = JsonContent.Create(new
+            {
+                title,
+                language = "ar",
+                genreId = 1,
+                governorateId = 1,
+                districtId = 1,
+                listingType = "EXCHANGE",
+                condition = "GOOD",
+                quantity = 1,
+                sourceMethod = "PHOTO_MANUAL",
+                status = "ACTIVE"
+            })
+        };
+        request.Headers.Add("X-CSRF-Token", await CsrfAsync(client));
+        var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return Guid.Parse((await response.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("listing").GetProperty("id").GetString()!);
+    }
+
+    private static async Task<(HttpResponseMessage Response, Guid Id)> ProposeAsync(
+        HttpClient proposer, Guid target, Guid[] offered, decimal cash = 0m)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/exchange/proposals")
+        {
+            Content = JsonContent.Create(new { targetListingId = target, offeredListingIds = offered, cashDifferenceEgp = cash })
+        };
+        request.Headers.Add("X-CSRF-Token", await CsrfAsync(proposer));
+        var response = await proposer.SendAsync(request);
+        var id = response.StatusCode == HttpStatusCode.Created
+            ? Guid.Parse((await response.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("proposal").GetProperty("id").GetString()!)
+            : Guid.Empty;
+        return (response, id);
+    }
+
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path);
+        request.Headers.Add("X-CSRF-Token", await CsrfAsync(client));
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<string> StatusAsync(HttpClient client, Guid listingId) =>
+        (await client.GetFromJsonAsync<JsonElement>($"/api/listings/{listingId}"))
+        .GetProperty("listing").GetProperty("status").GetString()!;
+
+    [Fact]
+    public async Task Propose_Then_Accept_Reserves_Both_Sides()
+    {
+        var seller = await SignedInAsync(_factory);
+        var target = await ListingAsync(seller, "كتاب المالك");
+        var buyer = await SignedInAsync(_factory);
+        var offered = await ListingAsync(buyer, "كتاب العارض");
+
+        var (created, proposalId) = await ProposeAsync(buyer, target, new[] { offered }, 25m);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(seller, $"/api/exchange/proposals/{proposalId}/accept")).StatusCode);
+        Assert.Equal("RESERVED", await StatusAsync(seller, target));
+        Assert.Equal("RESERVED", await StatusAsync(buyer, offered));
+
+        var proposal = await seller.GetFromJsonAsync<JsonElement>($"/api/exchange/proposals/{proposalId}");
+        Assert.Equal("ACCEPTED", proposal.GetProperty("proposal").GetProperty("status").GetString());
+        Assert.Equal(25m, proposal.GetProperty("proposal").GetProperty("cashDifferenceEgp").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Same_Book_Cannot_Be_Committed_To_Two_Exchanges()
+    {
+        var sellerA = await SignedInAsync(_factory);
+        var sellerB = await SignedInAsync(_factory);
+        var targetA = await ListingAsync(sellerA, "هدف أ");
+        var targetB = await ListingAsync(sellerB, "هدف ب");
+
+        var buyer = await SignedInAsync(_factory);
+        var offered = await ListingAsync(buyer, "الكتاب الوحيد للعارض");
+
+        var (_, first) = await ProposeAsync(buyer, targetA, new[] { offered });
+        var (_, second) = await ProposeAsync(buyer, targetB, new[] { offered });
+
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(sellerA, $"/api/exchange/proposals/{first}/accept")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(sellerB, $"/api/exchange/proposals/{second}/accept")).StatusCode);
+        Assert.Equal("ACTIVE", await StatusAsync(sellerB, targetB));
+    }
+
+    [Fact]
+    public async Task Target_Committed_Elsewhere_Blocks_A_Second_Accept()
+    {
+        var seller = await SignedInAsync(_factory);
+        var target = await ListingAsync(seller, "هدف مطلوب");
+        var buyerA = await SignedInAsync(_factory);
+        var buyerB = await SignedInAsync(_factory);
+        var offeredA = await ListingAsync(buyerA, "عرض أ");
+        var offeredB = await ListingAsync(buyerB, "عرض ب");
+
+        var (_, first) = await ProposeAsync(buyerA, target, new[] { offeredA });
+        var (_, second) = await ProposeAsync(buyerB, target, new[] { offeredB });
+
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(seller, $"/api/exchange/proposals/{first}/accept")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(seller, $"/api/exchange/proposals/{second}/accept")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Proposer_Cannot_Accept_And_Only_Receiver_Can_Decline()
+    {
+        var seller = await SignedInAsync(_factory);
+        var target = await ListingAsync(seller, "هدف");
+        var buyer = await SignedInAsync(_factory);
+        var offered = await ListingAsync(buyer, "عرض");
+
+        var (_, proposalId) = await ProposeAsync(buyer, target, new[] { offered });
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(buyer, $"/api/exchange/proposals/{proposalId}/accept")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(buyer, $"/api/exchange/proposals/{proposalId}/decline")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(seller, $"/api/exchange/proposals/{proposalId}/decline")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Completed_Exchange_Marks_Both_Listings_Exchanged()
+    {
+        var seller = await SignedInAsync(_factory);
+        var target = await ListingAsync(seller, "هدف مكتمل");
+        var buyer = await SignedInAsync(_factory);
+        var offered = await ListingAsync(buyer, "عرض مكتمل");
+
+        var (_, proposalId) = await ProposeAsync(buyer, target, new[] { offered });
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(seller, $"/api/exchange/proposals/{proposalId}/accept")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(buyer, $"/api/exchange/proposals/{proposalId}/complete")).StatusCode);
+
+        Assert.Equal("EXCHANGED", await StatusAsync(buyer, offered));
+        Assert.Equal("EXCHANGED", await StatusAsync(seller, target));
+    }
+
+    [Fact]
+    public async Task Counter_Proposal_Reverses_The_Sides()
+    {
+        var seller = await SignedInAsync(_factory);
+        var target = await ListingAsync(seller, "هدف للتبادل");
+        var buyer = await SignedInAsync(_factory);
+        var offered = await ListingAsync(buyer, "عرض أول");
+
+        var (_, proposalId) = await ProposeAsync(buyer, target, new[] { offered });
+
+        var sellerBook = await ListingAsync(seller, "كتاب بديل");
+        var counterRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/exchange/proposals/{proposalId}/counter")
+        {
+            Content = JsonContent.Create(new { offeredListingIds = new[] { sellerBook }, cashDifferenceEgp = -50m })
+        };
+        counterRequest.Headers.Add("X-CSRF-Token", await CsrfAsync(seller));
+        var countered = await seller.SendAsync(counterRequest);
+        Assert.Equal(HttpStatusCode.Created, countered.StatusCode);
+
+        var counterId = (await countered.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("proposal").GetProperty("id").GetString();
+        var counter = await buyer.GetFromJsonAsync<JsonElement>($"/api/exchange/proposals/{counterId}");
+        Assert.Equal(-50m, counter.GetProperty("proposal").GetProperty("cashDifferenceEgp").GetDecimal());
+        Assert.Equal(proposalId.ToString(), counter.GetProperty("proposal").GetProperty("parentProposalId").GetString());
+
+        var parent = await buyer.GetFromJsonAsync<JsonElement>($"/api/exchange/proposals/{proposalId}");
+        Assert.Equal("COUNTERED", parent.GetProperty("proposal").GetProperty("status").GetString());
+    }
+}

@@ -1,0 +1,60 @@
+using Azbakeya.Domain.Catalog;
+
+namespace Azbakeya.Modules.Catalog;
+
+public sealed record CreateListingRequest(
+    string? Title, string? AuthorText, string? Isbn13, string? Language, short GenreId,
+    short GovernorateId, short DistrictId, string? ListingType, string? Condition, string? Description,
+    decimal? PriceEgp, int Quantity, string? SourceMethod, string? Status, Guid? BookEditionId,
+    string? Publisher, string? CoverUrl, string? Edition, int? PageCount);
+
+public sealed record UpdateListingRequest(
+    string? Title, string? AuthorText, string? Isbn13, string? Language, short? GenreId,
+    short? GovernorateId, short? DistrictId, string? ListingType, string? Condition, string? Description,
+    decimal? PriceEgp, int? Quantity, string? Publisher, string? CoverUrl, string? Edition,
+    int? PageCount);
+
+public sealed record ChangeStatusRequest(string? Status);
+
+public sealed record PresignPhotoRequest(string? ContentType, long SizeBytes);
+
+public sealed record PresignPhotoResponse(string UploadUrl, string ObjectKey, string PublicUrl, DateTimeOffset ExpiresAt);
+
+public sealed record ConfirmPhotoRequest(string? ObjectKey, short? SortOrder);
+
+public sealed record PhotoResponse(Guid Id, string ImageUrl, short SortOrder);
+
+public sealed record ListingResponse(
+    Guid Id, Guid SellerId, string SellerType, Guid? BookEditionId, string Title, string? AuthorText,
+    string? Isbn13, string Language, short GenreId, short GovernorateId, short DistrictId,
+    string ListingType, string Condition, string? Description, decimal? PriceEgp, int Quantity,
+    string? CoverUrl, string SourceMethod, string Status, DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? SoldAt,
+    IReadOnlyList<PhotoResponse> Photos, string? Publisher, string? Edition, int? PageCount,
+    long CatalogNo, string? CoverPlateTone);
+
+public sealed record PagedResponse<T>(IReadOnlyList<T> Items, int Page, int PageSize, int Total, int TotalPages)
+{
+    public static PagedResponse<T> From(IReadOnlyList<T> items, int page, int pageSize, int total) =>
+        new(items, page, pageSize, total, pageSize <= 0 ? 0 : (int)Math.Ceiling(total / (double)pageSize));
+}
+
+public sealed record CreateBookRequest(
+    string? TitleAr, string? TitleEn, short? GenreId, string? Description,
+    string? Isbn13, string? Publisher, string? Language, short? PublicationYear, string? CoverFormat);
+
+public sealed record BookResponse(
+    Guid MasterBookId, string? TitleAr, string? TitleEn, short? GenreId, Guid? EditionId,
+    string? Isbn13, string? Publisher, string? Language, short? PublicationYear);
+
+public static class ListingMapper
+{
+    public static ListingResponse ToResponse(Listing listing, IReadOnlyList<ListingPhoto> photos) => new(
+        listing.Id, listing.SellerId, listing.SellerType.ToString(), listing.BookEditionId, listing.Title,
+        listing.AuthorText, listing.Isbn13, listing.Language, listing.GenreId, listing.GovernorateId,
+        listing.DistrictId, listing.ListingType.ToString(), listing.Condition.ToString(), listing.Description,
+        listing.PriceEgp, listing.Quantity, listing.CoverUrl, listing.SourceMethod.ToString(),
+        listing.Status.ToString(), listing.CreatedAt, listing.UpdatedAt, listing.ExpiresAt, listing.SoldAt,
+        photos.Select(p => new PhotoResponse(p.Id, p.ImageUrl, p.SortOrder)).ToList(), listing.Publisher,
+        listing.Edition, listing.PageCount, listing.CatalogNo, listing.CoverPlateTone);
+}

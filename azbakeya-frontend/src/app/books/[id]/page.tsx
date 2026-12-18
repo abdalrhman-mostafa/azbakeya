@@ -1,0 +1,231 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { BookGallery } from "@/components/BookGallery";
+import {
+  ConditionBadge,
+  ListingTypeBadge,
+  SellerTypePill,
+  StatusBadge,
+  VerifiedPill,
+} from "@/components/Badges";
+import { ListingActions, ReportListingLink } from "@/components/ListingActions";
+import { ChevronLeftIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
+import { liveListing, liveSeller } from "@/lib/live";
+import { formatCount, formatDate, relativeDays } from "@/lib/format";
+import { cx } from "@/lib/ui";
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/books/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  const book = await liveListing(id);
+  if (!book) return { title: "Listing not found" };
+  return {
+    title: `${book.title} by ${book.author}`,
+    description: book.description.slice(0, 150),
+  };
+}
+
+export default async function BookPage({ params }: PageProps<"/books/[id]">) {
+  const { id } = await params;
+  const book = await liveListing(id);
+  if (!book || book.status === "Draft") {
+    notFound();
+  }
+
+  // A bookstore has a public store page; an individual seller has none, so the listing is all we show.
+  const seller =
+    (await liveSeller(book.sellerId, "Individual seller")) ?? {
+      id: book.sellerId,
+      name: "Individual seller",
+      type: "Individual" as const,
+      verified: false,
+      governorate: book.governorate,
+      district: book.district,
+      bio: "",
+      joinedAt: "",
+    };
+
+  const unavailable = book.status !== "Active";
+  const folio =
+    typeof book.catalogNo === "number" ? `No. ${String(book.catalogNo).padStart(4, "0")}` : null;
+
+  return (
+    <div className="shell section pb-24">
+      <Link
+        href="/browse"
+        className="t-label inline-flex items-center gap-1.5 py-1 text-muted transition-colors duration-[140ms] hover:text-brown"
+      >
+        <ChevronLeftIcon size={15} />
+        Back to Browse
+      </Link>
+
+      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-rule-2 pb-2">
+        <p className="t-label folio text-muted">{folio ?? "Catalogue"}</p>
+        <p className="t-label text-muted">Listing</p>
+      </div>
+
+      {unavailable && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-b border-rule pb-3">
+          <StatusBadge status={book.status} />
+          <p className="t-meta text-brown-2">
+            This listing is {book.status.toLowerCase()}. The seller is not taking new messages
+            about it.
+          </p>
+        </div>
+      )}
+
+      {/* the spread: the cover plate on the left, the ruled bibliographic block on the right */}
+      <div className="spread mt-8">
+        <BookGallery book={book} />
+
+        <div>
+          <h1 className="t-h1 text-brown">{book.title}</h1>
+          {book.titleAr && (
+            <p dir="auto" className="font-arabic mt-2 text-[19px] text-brown-2">
+              {book.titleAr}
+            </p>
+          )}
+          <p className="t-prose mt-3 text-muted">
+            by {book.author}
+            {book.authorAr ? (
+              <span dir="auto" className="font-arabic">
+                {" · "}
+                {book.authorAr}
+              </span>
+            ) : null}
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <ConditionBadge condition={book.condition} />
+            <ListingTypeBadge type={book.listingType} />
+            <span className="t-meta text-muted">Listed {relativeDays(book.listedAt)}</span>
+          </div>
+
+          <div className="mt-6 flex items-end justify-between gap-4 border-y border-rule-2 py-4">
+            <div>
+              {book.priceEgp === null ? (
+                <p className="font-display text-[26px] leading-none font-semibold tracking-[-0.02em] text-accent">
+                  Exchange only
+                </p>
+              ) : (
+                <p className="font-display text-[32px] leading-none font-semibold tracking-[-0.02em] text-accent tabular-nums">
+                  {book.priceAsEntered} <span className="t-label align-baseline">EGP</span>
+                </p>
+              )}
+              <p className="t-meta mt-2 text-muted">Set by the seller. Azbakeya never changes it.</p>
+            </div>
+            <div className="text-right">
+              <p className="t-meta flex items-center justify-end gap-1.5 text-muted tabular-nums">
+                <EyeIcon size={14} />
+                {formatCount(book.views)}
+              </p>
+              <p className="t-meta mt-1 flex items-center justify-end gap-1.5 text-muted tabular-nums">
+                <HeartIcon size={14} />
+                {formatCount(book.favoriteCount)}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5">
+            {unavailable ? (
+              <Link
+                href="/browse"
+                className="inline-flex h-12 items-center justify-center border border-brown px-6 text-[10px] font-medium tracking-[0.2em] uppercase text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2"
+              >
+                Find a similar copy
+              </Link>
+            ) : (
+              <ListingActions book={book} seller={seller} />
+            )}
+          </div>
+
+          {/* the bibliographic block: one hairline per line, no boxes */}
+          <dl className="biblio mt-10">
+            <BiblioRow label="Condition" value={book.condition} />
+            <BiblioRow label="Edition" value={book.edition || "Not stated"} />
+            <BiblioRow label="Publisher" value={book.publisher || "Not stated"} />
+            <BiblioRow label="Language" value={book.language} />
+            <BiblioRow
+              label="Pages"
+              value={book.pageCount ? String(book.pageCount) : "Not stated"}
+              mono={Boolean(book.pageCount)}
+            />
+            <BiblioRow label="Seller" value={seller.name} />
+            <BiblioRow label="Location" value={`${book.district}, ${book.governorate}`} />
+            <BiblioRow label="Genre" value={book.genre} />
+            {book.isbn && <BiblioRow label="ISBN" value={book.isbn} mono />}
+            <BiblioRow label="Copies" value={`${book.quantity}`} mono />
+            <BiblioRow label="Listed" value={formatDate(book.listedAt)} />
+          </dl>
+
+          {book.description && (
+            <div className="mt-10">
+              <p className="t-label text-muted">About this copy</p>
+              <p className="t-prose dropcap mt-3 text-brown-2">{book.description}</p>
+            </div>
+          )}
+
+          <div className="mt-10 border-t border-rule-2 pt-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="t-label text-muted">Seller</p>
+                <p className="t-h3 mt-1 truncate text-brown">{seller.name}</p>
+              </div>
+              <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                <SellerTypePill type={seller.type} />
+                <VerifiedPill verified={seller.verified} />
+              </div>
+            </div>
+
+            {seller.bio && <p className="t-prose mt-3 text-brown-2">{seller.bio}</p>}
+
+            <p className="t-meta mt-3 flex items-center gap-1.5 text-muted">
+              <MapPinIcon size={14} />
+              {[seller.district, seller.governorate].filter(Boolean).join(", ") || "Cairo"}
+              {seller.joinedAt ? ` · Joined ${formatDate(seller.joinedAt)}` : ""}
+            </p>
+
+            {seller.branches && seller.branches.length > 0 && (
+              <ul className="mt-3 border-t border-rule">
+                {seller.branches.map((branch) => (
+                  <li key={branch.id} className="t-meta border-b border-rule py-2 text-muted">
+                    {branch.name} — {branch.street}, {branch.district}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <Link
+                href={`/sellers/${seller.id}`}
+                className="t-label inline-flex h-10 items-center border border-rule-2 px-4 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown"
+              >
+                Seller profile
+              </Link>
+              <ReportListingLink book={book} />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BiblioRow({
+  label,
+  value,
+  mono,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="biblio-row">
+      <dt className="t-label text-muted">{label}</dt>
+      <dd className={cx("t-body-sm text-brown", mono && "tabular-nums")}>{value}</dd>
+    </div>
+  );
+}

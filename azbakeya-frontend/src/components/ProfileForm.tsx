@@ -1,0 +1,287 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { CheckIcon } from "@/components/icons";
+import { useSession } from "@/components/session";
+import { fieldErrors } from "@/components/AuthForms";
+import { districtsOf } from "@/components/use-locations";
+import { apiMutate } from "@/lib/api";
+import type { Locations } from "@/lib/live-locations";
+import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
+
+export interface ProfileUser {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  whatsappNumber: string | null;
+  facebookUrl: string | null;
+  accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN";
+  districtId: number | null;
+  createdAt: string;
+}
+
+/**
+ * My Profile: the account itself. My Listings (/dashboard) is a different page and holds the
+ * books he has listed; this one never shows listings.
+ */
+export function ProfileForm({ user, locations }: { user: ProfileUser; locations: Locations }) {
+  const router = useRouter();
+  const { refresh } = useSession();
+
+  const currentDistrict = locations.districts.find((d) => d.id === user.districtId) ?? null;
+  const currentGovernorate =
+    locations.governorates.find((g) => g.id === currentDistrict?.governorateId)?.name ?? "";
+
+  const [form, setForm] = useState({
+    name: user.fullName,
+    whatsapp: user.whatsappNumber ?? "",
+    facebook: user.facebookUrl ?? "",
+    governorate: currentGovernorate,
+    district: currentDistrict?.name ?? "",
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState(false);
+  const [pending, setPending] = useState(false);
+
+  const districts = districtsOf(locations, form.governorate);
+  const memberSince = new Date(user.createdAt).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+  async function save() {
+    const next: Record<string, string> = {};
+    if (form.name.trim().length < 2) next.name = "Enter your full name.";
+    if (form.whatsapp && form.whatsapp.replace(/[^0-9]/g, "").length < 8)
+      next.whatsapp = "Enter a WhatsApp number with at least 8 digits, or leave it empty.";
+
+    const district = districts.find((d) => d.name === form.district);
+    if (form.governorate && !district) next.district = "Choose a district from the list.";
+
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    setPending(true);
+    try {
+      await apiMutate("/api/users/me", "PATCH", {
+        fullName: form.name.trim(),
+        whatsappNumber: form.whatsapp.trim() || null,
+        facebookUrl: form.facebook.trim() || null,
+        districtId: district?.id ?? null,
+      });
+      await refresh();
+      setSaved(true);
+      window.setTimeout(() => setSaved(false), 2500);
+    } catch (cause) {
+      setErrors(fieldErrors(cause));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form
+      className="mt-6 space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+      noValidate
+    >
+      <div className="border border-rule bg-white p-5 sm:p-6">
+        <h2 className="font-display text-[20px] font-semibold text-brown">Account</h2>
+        <p className="mt-1.5 text-[12.5px] text-taupe">
+          This is who you are on Azbakeya. Buyers see your name and WhatsApp number on every
+          listing you publish.
+        </p>
+
+        {errors.form && (
+          <p
+            role="alert"
+            className="mt-4 border border-coral/40 bg-coral/8 px-3 py-2 text-[12.5px] font-medium text-coral"
+          >
+            {errors.form}
+          </p>
+        )}
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="profile-name" className={label}>
+              Full name
+            </label>
+            <input
+              id="profile-name"
+              name="name"
+              autoComplete="name"
+              value={form.name}
+              onChange={(event) => setForm({ ...form, name: event.target.value })}
+              className={field}
+            />
+            {errors.name && (
+              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                {errors.name}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="profile-email" className={label}>
+              Email
+            </label>
+            <input
+              id="profile-email"
+              name="email"
+              type="email"
+              value={user.email ?? ""}
+              readOnly
+              className={cx(field, "bg-cream text-brown-2")}
+            />
+            <p className="mt-1.5 text-[11.5px] text-muted">
+              The address you signed up with. It cannot be changed here.
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="profile-phone" className={label}>
+              Phone (account)
+            </label>
+            <input
+              id="profile-phone"
+              name="phone"
+              type="tel"
+              value={user.phone ?? ""}
+              readOnly
+              className={cx(field, "bg-cream text-brown-2")}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="profile-whatsapp" className={label}>
+              WhatsApp for buyers
+            </label>
+            <input
+              id="profile-whatsapp"
+              name="whatsapp"
+              type="tel"
+              inputMode="tel"
+              value={form.whatsapp}
+              onChange={(event) => setForm({ ...form, whatsapp: event.target.value })}
+              className={field}
+              placeholder="+20 100 000 0000"
+            />
+            {errors.whatsapp && (
+              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                {errors.whatsapp}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="profile-governorate" className={label}>
+              Governorate
+            </label>
+            <select
+              id="profile-governorate"
+              name="governorate"
+              value={form.governorate}
+              onChange={(event) =>
+                setForm({
+                  ...form,
+                  governorate: event.target.value,
+                  district: districtsOf(locations, event.target.value)[0]?.name ?? "",
+                })
+              }
+              className={field}
+            >
+              <option value="">Choose</option>
+              {locations.governorates.map((g) => (
+                <option key={g.id} value={g.name}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="profile-district" className={label}>
+              District
+            </label>
+            <select
+              id="profile-district"
+              name="district"
+              value={form.district}
+              disabled={!form.governorate}
+              onChange={(event) => setForm({ ...form, district: event.target.value })}
+              className={cx(field, "disabled:opacity-50")}
+            >
+              <option value="">Choose</option>
+              {districts.map((d) => (
+                <option key={d.id} value={d.name}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            {errors.district && (
+              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                {errors.district}
+              </p>
+            )}
+          </div>
+
+          <div className="sm:col-span-2">
+            <label htmlFor="profile-facebook" className={label}>
+              Facebook profile (optional)
+            </label>
+            <input
+              id="profile-facebook"
+              name="facebook"
+              value={form.facebook}
+              onChange={(event) => setForm({ ...form, facebook: event.target.value })}
+              className={field}
+              placeholder="https://facebook.com/your.profile"
+            />
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={pending} className={cx(pillBase, pillSize.md, pill.lavender)}>
+            {pending ? "Saving…" : "Save changes"}
+          </button>
+          <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+            Go to My Listings
+          </Link>
+          <span
+            aria-live="polite"
+            className={cx(
+              "flex items-center gap-1.5 text-[12.5px] font-medium text-sage-ink transition-opacity duration-[140ms]",
+              saved ? "opacity-100" : "opacity-0",
+            )}
+          >
+            <CheckIcon size={14} />
+            Profile saved
+          </span>
+        </div>
+      </div>
+
+      <div className="border border-rule bg-white p-5 sm:p-6">
+        <h2 className="font-display text-[20px] font-semibold text-brown">Account details</h2>
+        <dl className="mt-3 grid gap-3 text-[13px] sm:grid-cols-2">
+          <div>
+            <dt className="text-[10px] tracking-[0.2em] uppercase text-muted">Account type</dt>
+            <dd className="mt-1 text-brown">
+              {user.accountType === "BOOKSTORE" ? "Bookstore" : "Individual seller"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px] tracking-[0.2em] uppercase text-muted">Member since</dt>
+            <dd className="mt-1 text-brown tabular-nums">{memberSince}</dd>
+          </div>
+        </dl>
+      </div>
+    </form>
+  );
+}

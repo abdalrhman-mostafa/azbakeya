@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Azbakeya.Application\Azbakeya.Application.csproj" />
+    <ProjectReference Include="..\Azbakeya.Infrastructure\Azbakeya.Infrastructure.csproj" />
+    <ProjectReference Include="..\Azbakeya.Domain\Azbakeya.Domain.csproj" />
+    <ProjectReference Include="..\..\Modules\Azbakeya.Modules.Auth\Azbakeya.Modules.Auth.csproj" />
+    <ProjectReference Include="..\..\Modules\Azbakeya.Modules.Catalog\Azbakeya.Modules.Catalog.csproj" />
+    <ProjectReference Include="..\..\Modules\Azbakeya.Modules.Exchange\Azbakeya.Modules.Exchange.csproj" />
+    <ProjectReference Include="..\..\Modules\Azbakeya.Modules.Moderation\Azbakeya.Modules.Moderation.csproj" />
+    <ProjectReference Include="..\..\Modules\Azbakeya.Modules.Users\Azbakeya.Modules.Users.csproj" />
+  <ProjectReference Include="..\..\Modules\Azbakeya.Modules.Ads\Azbakeya.Modules.Ads.csproj" />
+  <ProjectReference Include="..\..\Modules\Azbakeya.Modules.Notifications\Azbakeya.Modules.Notifications.csproj" />
+  </ItemGroup>
+
+</Project>
