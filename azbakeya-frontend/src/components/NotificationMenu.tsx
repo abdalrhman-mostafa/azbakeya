@@ -5,12 +5,21 @@ import { useEffect, useRef, useState } from "react";
 import { BellIcon } from "@/components/icons";
 import { useNotifications } from "@/components/notifications-store";
 import { formatTime, relativeDays } from "@/lib/format";
+import { usePresence } from "@/lib/motion";
 import { cx } from "@/lib/ui";
 
 export function NotificationMenu() {
   const [open, setOpen] = useState(false);
   const { items, unreadCount, markAllRead } = useNotifications();
   const wrapRef = useRef<HTMLDivElement>(null);
+  // the list keeps its own open/close state so it can play its exit
+  const menu = usePresence(open, 130);
+  // the badge pops for a count that arrives while the reader is here, never on a cold page load
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setArmed(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -43,18 +52,24 @@ export function NotificationMenu() {
         className="relative flex size-11 items-center justify-center rounded-none text-charcoal/75 transition-colors duration-[140ms] ease-out hover:bg-oatmeal hover:text-charcoal"
       >
         <BellIcon size={19} />
-        {unreadCount > 0 && (
-          <span className="absolute top-1.5 right-1.5 flex size-4 items-center justify-center rounded-none bg-coral text-[9.5px] font-bold text-white tabular-nums">
-            {unreadCount}
+        <span
+          className="badge"
+          data-open={armed && unreadCount > 0 ? "true" : "false"}
+          aria-hidden="true"
+        >
+          <span className="badge-dot flex size-4 items-center justify-center rounded-none bg-coral text-[9.5px] font-bold text-white tabular-nums">
+            {unreadCount > 0 ? unreadCount : ""}
           </span>
-        )}
+        </span>
       </button>
 
-      {open && (
+      {menu.mounted && (
         <div
           role="menu"
           aria-label="Notifications"
-          className="absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] origin-top-right overflow-hidden rounded-none bg-white border border-rule-2 [animation:menu-in_160ms_var(--ease-out)]"
+          data-origin="top-right"
+          data-state={menu.state}
+          className="menu-pop absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-none bg-white border border-rule-2"
         >
           <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
             <p className="text-[13px] font-semibold text-charcoal">Notifications</p>

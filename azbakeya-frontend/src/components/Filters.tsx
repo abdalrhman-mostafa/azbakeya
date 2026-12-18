@@ -103,28 +103,31 @@ export function Filters({
             open ? "translate-x-0" : "-translate-x-full",
           )}
         >
-          <div className="flex items-center justify-between px-5 py-4">
-            <p className="text-[15px] font-bold text-charcoal">Filters</p>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close filters"
-              className="flex size-10 items-center justify-center rounded-none bg-oatmeal text-charcoal"
-            >
-              <XIcon size={18} />
-            </button>
-          </div>
-          <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
-            {controls}
-          </div>
-          <div className="border-t border-sand/60 p-4">
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className={cx(pillBase, pillSize.lg, pill.lavender, "w-full")}
-            >
-              Show {resultCount} {resultCount === 1 ? "book" : "books"}
-            </button>
+          {/* the drawer slides; its controls settle in 40ms behind it, so the panel arrives first */}
+          <div className="panel-reveal flex h-full min-h-0 flex-col" data-open={open}>
+            <div className="flex items-center justify-between px-5 py-4">
+              <p className="text-[15px] font-bold text-charcoal">Filters</p>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close filters"
+                className="flex size-10 items-center justify-center rounded-none bg-oatmeal text-charcoal"
+              >
+                <XIcon size={18} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
+              {controls}
+            </div>
+            <div className="border-t border-sand/60 p-4">
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className={cx(pillBase, pillSize.lg, pill.lavender, "w-full")}
+              >
+                Show {resultCount} {resultCount === 1 ? "book" : "books"}
+              </button>
+            </div>
           </div>
         </div>
       </div>

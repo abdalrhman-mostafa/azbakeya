@@ -178,7 +178,9 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
     return (
       <div className="border border-rule bg-cream-2 p-8 text-center">
         <span className="mx-auto flex size-12 items-center justify-center bg-cream text-brown">
-          <CheckIcon size={22} />
+          <span className="success-check" data-state="in">
+            <CheckIcon size={22} />
+          </span>
         </span>
         <p className="mt-3 text-[15px] font-semibold text-brown">
           {created} {created === 1 ? "listing" : "listings"} imported

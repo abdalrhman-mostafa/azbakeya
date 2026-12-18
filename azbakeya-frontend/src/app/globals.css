@@ -19,7 +19,9 @@
       cubic-bezier(0.22, 0.61, 0.36, 1). Big moves 600ms on
       cubic-bezier(0.625, 0.05, 0, 1). The spring
       cubic-bezier(0.28, 1.3, 0.36, 1) is for the heart and toggles only.
-      Nothing animates layout, shadow or filter. Text never enters.
+      Nothing animates layout or shadow. Filter is a 2px blur on an
+      icon-sized element and nothing else: never on a surface, never on
+      type. Text never enters; a caption may swap in place.
    6. GROUND. Cream, with one tiled noise image at 2 to 3 percent. No dark mode.
    ========================================================================== */
 
@@ -558,23 +560,6 @@ a:focus-visible > .link-draw::after {
   transform: scaleX(1);
 }
 
-/* the heart springs 1 to 1.15 and back over 240ms */
-@keyframes heart-spring {
-  0% {
-    transform: scale(1);
-  }
-  45% {
-    transform: scale(1.15);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
-.heart-spring {
-  animation: heart-spring 240ms var(--ease-spring);
-}
-
 /* --------------------------------------------------------------- the spread */
 
 /* the listing detail: a cover plate on the left, a ruled bibliographic block on the right */
@@ -645,36 +630,335 @@ a:focus-visible > .link-draw::after {
   animation-timing-function: var(--ease-out);
 }
 
-/* --------------------------------------------------------------- keyframes */
+/* ------------------------------------------------- the transitions pass */
 
-@keyframes menu-in {
+/* Seven transitions.dev patterns, retuned to the tokens above rather than pasted from the demo.
+   Every one of them moves transform and opacity only, on the one easing set, at the one duration
+   scale. The single exception to "nothing animates filter" is a 2px blur on an element the size of
+   an icon, where it reads as a lens: the heart, the check, the badge dot. It never touches a
+   surface or a line of type. Under prefers-reduced-motion the global rule at the foot of this file
+   flattens every duration, and the two stateful ones (the check and the badge) also jump straight
+   to their resting state so nothing can be left invisible. */
+
+:root {
+  --dialog-open: 220ms;
+  --dialog-close: 140ms;
+  --menu-open: 200ms;
+  --menu-close: 130ms;
+  --panel-open: 260ms;
+  --panel-close: 180ms;
+  --swap: 150ms;
+  --shake: 280ms;
+  --blur-icon: 2px;
+}
+
+/* 1. The dialog, for the contact-seller and exchange modals. It scales 0.98 to 1 and back to 0.99:
+   the exit is shorter than the entry, because leaving should never feel slower than arriving. */
+.dialog-scrim {
+  opacity: 0;
+  transition: opacity var(--dialog-close) var(--ease-out);
+}
+
+.dialog-scrim[data-state="open"] {
+  opacity: 1;
+  transition-duration: var(--dialog-open);
+}
+
+.dialog-panel {
+  transform-origin: center;
+  transform: scale(0.98);
+  opacity: 0;
+  transition:
+    transform var(--dialog-close) var(--ease-out),
+    opacity var(--dialog-close) var(--ease-out);
+  will-change: transform, opacity;
+}
+
+.dialog-panel[data-state="open"] {
+  transform: scale(1);
+  opacity: 1;
+  transition-duration: var(--dialog-open);
+}
+
+.dialog-panel[data-state="closing"] {
+  transform: scale(0.99);
+  opacity: 0;
+}
+
+/* 2. The menu, for the header account menu and the notification list. It grows out of the corner
+   it hangs from, so the eye follows the button it came from. */
+.menu-pop {
+  transform-origin: top right;
+  transform: scale(0.97);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--menu-close) var(--ease-out),
+    opacity var(--menu-close) var(--ease-out);
+  will-change: transform, opacity;
+}
+
+.menu-pop[data-origin="top-right"] {
+  transform-origin: top right;
+}
+
+.menu-pop[data-origin="top-left"] {
+  transform-origin: top left;
+}
+
+.menu-pop[data-state="open"] {
+  transform: scale(1);
+  opacity: 1;
+  pointer-events: auto;
+  transition-duration: var(--menu-open);
+}
+
+.menu-pop[data-state="closing"] {
+  transform: scale(0.99);
+  opacity: 0;
+}
+
+/* 3. The panel, for the mobile filter drawer: its contents settle 40ms after the drawer has started
+   moving, so the panel arrives first and the controls follow it in. No blur: this one is a surface. */
+.panel-reveal {
+  transform: translateY(8px);
+  opacity: 0;
+  transition:
+    transform var(--panel-close) var(--ease-out),
+    opacity var(--panel-close) var(--ease-out);
+}
+
+.panel-reveal[data-open="true"] {
+  transform: translateY(0);
+  opacity: 1;
+  transition:
+    transform var(--panel-open) var(--ease-out) 40ms,
+    opacity var(--panel-open) var(--ease-out) 40ms;
+}
+
+/* 4. The icon swap, for the favourite heart. Two icons share one grid cell, so nothing reflows;
+   the one leaving shrinks and blurs, the one arriving springs back to full size. */
+.icon-swap {
+  position: relative;
+  display: inline-grid;
+}
+
+/* no will-change here: a heart sits on every card in the catalogue, and a layer per heart is a
+   cost the whole page pays for a 200ms swap on one of them */
+.icon-swap > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-spring),
+    filter 200ms var(--ease-out);
+}
+
+.icon-swap[data-state="off"] > [data-icon="off"],
+.icon-swap[data-state="on"] > [data-icon="on"] {
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0);
+}
+
+.icon-swap[data-state="off"] > [data-icon="on"],
+.icon-swap[data-state="on"] > [data-icon="off"] {
+  opacity: 0;
+  transform: scale(0.7);
+  filter: blur(var(--blur-icon));
+}
+
+/* 5. The success check, after a listing is published or a sheet is imported. It turns in from 8deg,
+   rises 8px and settles, and the tick draws itself. The demo's 40px bob and 80deg turn are cut
+   right down: this is a confirmation on a quiet page, not a celebration. */
+.success-check {
+  display: inline-block;
+  transform-origin: center;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.success-check svg {
+  display: block;
+  overflow: visible;
+}
+
+.success-check svg path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+}
+
+.success-check[data-state="in"] {
+  animation:
+    check-fade 380ms var(--ease-out) forwards,
+    check-turn 420ms var(--ease-out) forwards,
+    check-rise 420ms var(--ease-spring) forwards,
+    check-focus 380ms var(--ease-out) forwards;
+}
+
+.success-check[data-state="in"] svg path {
+  animation: check-draw 380ms var(--ease-out) 80ms forwards;
+}
+
+@keyframes check-fade {
   from {
     opacity: 0;
-    transform: translateY(-4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
-@keyframes dialog-in {
+@keyframes check-turn {
   from {
-    opacity: 0;
-    transform: scale(0.98);
+    transform: rotate(8deg);
   }
   to {
-    opacity: 1;
-    transform: scale(1);
+    transform: rotate(0deg);
   }
 }
 
-@keyframes fade-in {
+@keyframes check-rise {
   from {
-    opacity: 0;
+    translate: 0 8px;
   }
   to {
+    translate: 0 0;
+  }
+}
+
+@keyframes check-focus {
+  from {
+    filter: blur(4px);
+  }
+  to {
+    filter: blur(0);
+  }
+}
+
+@keyframes check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* 6. The error shake, once per failed submit and never looping: 4px each way over 280ms, with a
+   2px overshoot so it reads as a refusal rather than a wobble. The class is added by useShake. */
+.shake {
+  animation: shake-x var(--shake) linear;
+  will-change: transform;
+}
+
+@keyframes shake-x {
+  0% {
+    transform: translateX(0);
+    animation-timing-function: var(--ease-out);
+  }
+  28.57% {
+    transform: translateX(4px);
+    animation-timing-function: var(--ease-out);
+  }
+  57.14% {
+    transform: translateX(-4px);
+    animation-timing-function: var(--ease-out);
+  }
+  78.57% {
+    transform: translateX(2px);
+    animation-timing-function: var(--ease-out);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* 7. The text swap, for the shelf caption as the shelf settles. The line leaves upward and the new
+   one arrives from below, in place: no blur, no size change, no layout. */
+.text-swap {
+  display: inline-block;
+  transform: translateY(0);
+  opacity: 1;
+  transition:
+    transform var(--swap) var(--ease-out),
+    opacity var(--swap) var(--ease-out);
+}
+
+.text-swap[data-state="out"] {
+  transform: translateY(-4px);
+  opacity: 0;
+}
+
+.text-swap[data-state="in-start"] {
+  transform: translateY(4px);
+  opacity: 0;
+  transition: none;
+}
+
+/* 8. The notification badge, on the header bell. The dot slides in diagonally and pops on the
+   spring; it shrinks away in 160ms when the last notification is read. It only plays when a count
+   arrives, never on a cold page load. */
+.badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.badge[data-open="true"] {
+  animation: badge-slide 240ms var(--ease-out);
+}
+
+.badge-dot {
+  display: block;
+  transform-origin: center;
+  transform: scale(1);
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    transform 400ms var(--ease-spring),
+    opacity 320ms var(--ease-out),
+    filter 400ms var(--ease-out);
+  will-change: transform, opacity;
+}
+
+.badge[data-open="false"] .badge-dot {
+  transform: scale(0);
+  opacity: 0;
+  filter: blur(var(--blur-icon));
+  transition:
+    transform 160ms var(--ease-out),
+    opacity 160ms var(--ease-out),
+    filter 160ms var(--ease-out);
+}
+
+@keyframes badge-slide {
+  from {
+    transform: translate(-6px, 10px);
+  }
+  to {
+    transform: translate(0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .success-check {
+    animation: none !important;
     opacity: 1;
+  }
+
+  .success-check svg path {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+
+  .badge,
+  .badge-dot {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .shake {
+    animation: none !important;
+    transform: none !important;
   }
 }
 

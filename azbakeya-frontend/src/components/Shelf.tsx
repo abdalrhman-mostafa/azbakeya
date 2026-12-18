@@ -5,6 +5,7 @@ import Link from "next/link";
 import Core from "smooothy";
 import { BookCover } from "@/components/BookCover";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
+import { SwapText } from "@/components/SwapText";
 import type { BookListing } from "@/data/types";
 
 /**
@@ -150,6 +151,16 @@ export function Shelf({
   };
 
   const current = books[settled] ?? books[0];
+  // the caption under the rule: the folio, the book, the price or the swap
+  const caption = `${String(settled + 1).padStart(3, "0")} of ${String(books.length).padStart(3, "0")} · ${
+    current?.title ?? ""
+  }${
+    current?.priceEgp === null
+      ? " · swap"
+      : current
+        ? ` · ${current.priceAsEntered} EGP`
+        : ""
+  }`;
 
   return (
     <div>
@@ -224,13 +235,7 @@ export function Shelf({
 
       <div className="mt-4 flex flex-wrap items-baseline justify-between gap-3 border-t border-rule-2 pt-3">
         <p className="shelf-caption" data-shelf-caption aria-live="polite">
-          {String(settled + 1).padStart(3, "0")} of {String(books.length).padStart(3, "0")} ·{" "}
-          {current?.title}
-          {current?.priceEgp === null
-            ? " · swap"
-            : current
-              ? ` · ${current.priceAsEntered} EGP`
-              : ""}
+          <SwapText text={caption} />
         </p>
         <div className="flex items-center gap-4">
           <p className="shelf-caption hidden sm:block">{note ?? `${books.length} on the shelf`}</p>

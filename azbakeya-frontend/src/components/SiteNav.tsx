@@ -16,6 +16,7 @@ import {
 } from "@/components/icons";
 import { NotificationMenu } from "@/components/NotificationMenu";
 import { Wordmark } from "@/components/Wordmark";
+import { usePresence } from "@/lib/motion";
 import { useSession } from "@/components/session";import { cx } from "@/lib/ui";
 
 const LINKS = [
@@ -30,6 +31,8 @@ export function SiteNav() {
   const { user, signOut } = useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  // the menu keeps its own open/close state so it can play its exit
+  const account = usePresence(accountOpen, 130);
   const [shownOn, setShownOn] = useState(pathname);
   const accountRef = useRef<HTMLDivElement>(null);
 
@@ -152,10 +155,12 @@ export function SiteNav() {
                     <ChevronDownIcon size={13} />
                   </button>
 
-                  {accountOpen && (
+                  {account.mounted && (
                     <div
                       role="menu"
-                      className="absolute right-0 z-50 mt-1 w-60 border border-rule-2 bg-cream-2 py-1 [animation:menu-in_160ms_var(--ease-out)]"
+                      data-origin="top-right"
+                      data-state={account.state}
+                      className="menu-pop absolute right-0 z-50 mt-1 w-60 border border-rule-2 bg-cream-2 py-1"
                     >
                       <div className="border-b border-rule px-3.5 pt-2 pb-2.5">
                         <p className="truncate text-[12px] font-medium text-brown">{user.name}</p>

@@ -10,6 +10,7 @@ import { facebookHref, whatsAppHref } from "@/lib/contact";
 import type { ApiGenre } from "@/lib/live";
 import { BookCover } from "@/components/BookCover";
 import { IsbnScanner, normaliseIsbn } from "@/components/IsbnScanner";
+import { useShake } from "@/lib/motion";
 import type { Locations } from "@/lib/live-locations";
 import type {
   BookLanguage,
@@ -128,6 +129,8 @@ export function SellForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [published, setPublished] = useState<"draft" | "live" | null>(null);
   const [publishing, setPublishing] = useState(false);
+  // one shake per refused submit, on the form itself
+  const { ref: formRef, shake } = useShake<HTMLFormElement>();
   const [scanOpen, setScanOpen] = useState(false);
   const [reach, setReach] = useState({
     whatsapp: contact?.whatsapp ?? "",
@@ -246,6 +249,7 @@ export function SellForm({
     if (!reach.whatsapp.trim() && !reach.facebook.trim())
       next.whatsapp = "Add a WhatsApp number or a Facebook page, or buyers cannot reach you.";
     setReachError(next);
+    if (Object.keys(next).length > 0) shake();
     return Object.keys(next).length === 0;
   }
 
@@ -261,6 +265,7 @@ export function SellForm({
       next.description = "Describe the copy so buyers know what they get.";
     if (Number(form.quantity) < 1) next.quantity = "At least one copy.";
     setErrors(next);
+    if (Object.keys(next).length > 0) shake();
     return Object.keys(next).length === 0;
   }
 
@@ -274,6 +279,7 @@ export function SellForm({
 
     if (!governorate || !district) {
       setErrors((current) => ({ ...current, district: "Choose a governorate and district from the list." }));
+      shake();
       return;
     }
 
@@ -319,6 +325,7 @@ export function SellForm({
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "The listing was not saved.";
       setErrors((current) => ({ ...current, title: message }));
+      shake();
     } finally {
       setPublishing(false);
     }
@@ -328,7 +335,9 @@ export function SellForm({
     return (
       <div className="rounded-none bg-white p-8 text-center border border-rule">
         <span className="mx-auto flex size-12 items-center justify-center rounded-none bg-sage/15 text-sage-ink">
-          <CheckIcon size={22} />
+          <span className="success-check" data-state="in">
+            <CheckIcon size={22} />
+          </span>
         </span>
         <h2 className="mt-3 text-[20px] font-bold text-charcoal">
           {published === "live" ? "Listing published" : "Draft saved"}
@@ -363,6 +372,7 @@ export function SellForm({
 
   return (
     <form
+      ref={formRef}
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
         save("Active");

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { CheckIcon, PlusIcon, SpinnerIcon, TrashIcon } from "@/components/icons";
 import { fieldErrors } from "@/components/AuthForms";
+import { useShake } from "@/lib/motion";
 import { useSession } from "@/components/session";
 import { districtsOf } from "@/components/use-locations";
 import { apiMutate } from "@/lib/api";
@@ -63,6 +64,9 @@ export function StoreManager({
   const [branchSaved, setBranchSaved] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  // one shake per refused submit: the store card, then the branch form
+  const { ref: storeRef, shake: shakeStore } = useShake<HTMLElement>();
+  const { ref: branchRef, shake: shakeBranch } = useShake<HTMLFormElement>();
 
   const districts = districtsOf(locations, draft.governorate);
 
@@ -91,7 +95,10 @@ export function StoreManager({
       next.phone = "Enter a number that works internationally, for example +20 100 123 4567.";
 
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (Object.keys(next).length > 0) {
+      shakeStore();
+      return;
+    }
 
     setPending(true);
     try {
@@ -112,6 +119,7 @@ export function StoreManager({
       window.setTimeout(() => setSaved(false), 2500);
     } catch (cause) {
       setErrors(storeErrors(cause));
+      shakeStore();
     } finally {
       setPending(false);
     }
@@ -133,7 +141,10 @@ export function StoreManager({
       next.phone = "Enter a number that works internationally, for example +20 100 123 4567.";
 
     setBranchErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (Object.keys(next).length > 0) {
+      shakeBranch();
+      return;
+    }
 
     setBranchPending(true);
     try {
@@ -156,6 +167,7 @@ export function StoreManager({
       router.refresh();
     } catch (cause) {
       setBranchErrors(storeErrors(cause));
+      shakeBranch();
     } finally {
       setBranchPending(false);
     }
@@ -186,7 +198,7 @@ export function StoreManager({
 
   return (
     <div className="space-y-4">
-      <section className="border border-rule bg-white p-5">
+      <section ref={storeRef} className="border border-rule bg-white p-5">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <h2 className={cx(sectionTitle, "text-[20px]")}>Store information</h2>
           <p className="text-[11.5px] text-taupe tabular-nums">
@@ -280,7 +292,7 @@ export function StoreManager({
         </div>
       </section>
 
-      <section className="border border-rule bg-white p-5">
+      <section ref={storeRef} className="border border-rule bg-white p-5">
         <h2 className={cx(sectionTitle, "text-[20px]")}>Branches</h2>
         <p className="mt-1.5 text-[13px] text-taupe">
           Buyers see every branch on your public profile.
@@ -362,7 +374,7 @@ export function StoreManager({
           </ul>
         )}
 
-        <form className="mt-5 grid gap-3 sm:grid-cols-2" onSubmit={addBranch} noValidate>
+        <form ref={branchRef} className="mt-5 grid gap-3 sm:grid-cols-2" onSubmit={addBranch} noValidate>
           <div>
             <label htmlFor="branch-name" className={label}>
               Branch name

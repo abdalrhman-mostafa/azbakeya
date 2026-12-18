@@ -5,6 +5,7 @@ import { apiMutate, ApiError } from "@/lib/api";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useShake } from "@/lib/motion";
 import { CheckIcon, SpinnerIcon } from "@/components/icons";
 import { GoogleMark } from "@/components/brand-icons";
 import { useSession, type ApiUser } from "@/components/session";
@@ -185,6 +186,8 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
   const [sentTo, setSentTo] = useState("");
+  // one shake per refused submit, on the form itself
+  const { ref: formRef, shake } = useShake<HTMLFormElement>();
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -217,7 +220,10 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
     if (!form.terms) next.terms = "Accept the terms and privacy policy to continue.";
 
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (Object.keys(next).length > 0) {
+      shake();
+      return;
+    }
 
     const district = districts.find((item) => item.name === form.district);
     const e164 = phone.value!;
@@ -255,6 +261,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
       .catch((cause: unknown) => {
         setErrors(fieldErrors(cause));
         setPending(false);
+        shake();
       });
   }
 
@@ -262,7 +269,9 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
     return (
       <div className="py-6 text-center">
         <span className="mx-auto flex size-12 items-center justify-center rounded-none bg-sage/15 text-sage-ink">
-          <CheckIcon size={22} />
+          <span className="success-check" data-state="in">
+            <CheckIcon size={22} />
+          </span>
         </span>
         <p className="mt-3 text-[15px] font-semibold text-charcoal">
           Account created
@@ -275,7 +284,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
+    <form ref={formRef} onSubmit={submit} className="space-y-4" noValidate>
       <fieldset>
         <legend className={label}>Account type</legend>
         <div className="flex gap-2">
