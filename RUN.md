@@ -147,7 +147,7 @@ Check the result directly:
 psql -d azbakeya -c "select count(*) from information_schema.tables where table_schema in ('auth','catalog','chat','exchange','moderation','ads','notifications','core');"
 psql -d azbakeya -c "select count(*) from auth.governorates;"     # expect 27
 psql -d azbakeya -c "select count(*) from auth.districts;"        # expect 399
-psql -d azbakeya -c "select count(*) from catalog.genres;"        # expect 12
+psql -d azbakeya -c "select count(*) from catalog.genres;"        # one row per genre the migrations seed, not a fixed number
 ```
 
 ## Step 4: start the API
