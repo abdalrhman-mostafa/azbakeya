@@ -18,6 +18,7 @@ public sealed record BulkRow(
     string? Genre,
     string? Isbn,
     string? Copies,
+    string? PageCount,
     string? CoverUrl,
     string? Governorate,
     string? District,
@@ -134,6 +135,10 @@ public sealed class BulkImportService
             var language = ParseLanguage(row.Language);
             if (language is null) Fail("language", "Language must be Arabic, English, French or German (or empty for Arabic).");
 
+            var pageCount = ParsePages(row.PageCount);
+            if (!string.IsNullOrWhiteSpace(row.PageCount) && pageCount is null)
+                Fail("page_count", "Pages must be a whole number, or left empty.");
+
             Guid? branchId = null;
             if (!string.IsNullOrWhiteSpace(row.Branch))
             {
@@ -160,7 +165,7 @@ public sealed class BulkImportService
                 AuthorText = row.Author,
                 Publisher = row.Publisher,
                 Edition = null,
-                PageCount = null,
+                PageCount = pageCount,
                 Isbn13 = isbn,
                 Language = language ?? "ar",
                 GenreId = genre?.Id ?? 0,
@@ -270,6 +275,7 @@ public sealed class BulkImportService
                 ListingType = ListingType.SALE,
                 Condition = condition.Value,
                 Publisher = NullIfBlank(row.Publisher),
+                PageCount = ParsePages(row.PageCount),
                 CoverUrl = NullIfBlank(row.CoverUrl),
                 PriceEgp = ParsePrice(row.Price),
                 Quantity = ParseCount(row.Copies) ?? 1,
@@ -364,6 +370,18 @@ public sealed class BulkImportService
             System.Globalization.CultureInfo.InvariantCulture, out var value)
             ? value
             : null;
+    }
+
+    /// <summary>
+    /// The page count, which unlike copies has no sensible default: an empty cell stays empty and
+    /// the listing says "Not stated", exactly as the single form does.
+    /// </summary>
+    private static int? ParsePages(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+
+        var digits = new string(NormalizeDigits(raw).Where(char.IsAsciiDigit).ToArray());
+        return digits.Length > 0 && int.TryParse(digits, out var value) ? value : null;
     }
 
     private static int? ParseCount(string? raw)

@@ -8,6 +8,33 @@ import { apiMutate, ApiError } from "@/lib/api";
 import { mapSheet, parseCsv, type SheetRow } from "@/lib/csv";
 import { cx, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 
+/** The fields the ISBN lookup knows that a sheet can be missing. */
+interface LookupFields {
+  coverUrl?: string | null;
+  publisher?: string | null;
+  language?: string | null;
+  pageCount?: number | null;
+}
+
+/**
+ * The lookup answers in language codes; the sheet and the API take these names. An unknown code
+ * leaves the cell blank, which the API reads as the sheet's default rather than as a guess.
+ */
+function languageCell(code: string | null | undefined): string {
+  switch ((code ?? "").trim().toLowerCase()) {
+    case "ar":
+      return "ar";
+    case "en":
+      return "en";
+    case "fr":
+      return "fr";
+    case "de":
+      return "de";
+    default:
+      return "";
+  }
+}
+
 interface RowProblem {
   field: string;
   message: string;
@@ -83,28 +110,26 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
   }
 
   /**
-   * Rows with an ISBN but no cover get the cover the same lookup uses on the sell form (Google
-   * Books first, then Open Library), so an imported listing arrives with its cover already stored.
-   * A lookup that finds nothing is not an error: the covers route still resolves by ISBN.
+   * Rows with an ISBN get whatever the same lookup the sell form uses already knows: the cover
+   * (Google Books first, then Open Library) and, when the sheet left them blank, the publisher,
+   * the language and the page count. A lookup that finds nothing is not an error: the covers route
+   * still resolves by ISBN, and a blank cell keeps the sheet's own meaning.
    */
-  async function fillCovers(next: SheetRow[]): Promise<SheetRow[]> {
-    const wanted = next.filter((row) => row.isbn && !row.coverUrl);
+  async function fillFromIsbn(next: SheetRow[]): Promise<SheetRow[]> {
+    const wanted = next.filter(
+      (row) => row.isbn && (!row.coverUrl || !row.publisher || !row.language || !row.pageCount),
+    );
     if (wanted.length === 0) return next;
 
-    const byIsbn = new Map<string, string | null>();
+    const byIsbn = new Map<string, LookupFields | null>();
     const unique = Array.from(new Set(wanted.map((row) => row.isbn)));
     let done = 0;
 
     for (const isbn of unique) {
-      setCoverProgress(`Looking up covers… ${done} of ${unique.length}`);
+      setCoverProgress(`Filling from the ISBN… ${done} of ${unique.length}`);
       try {
         const response = await fetch(`/isbn/${encodeURIComponent(isbn)}`);
-        if (response.ok) {
-          const body = (await response.json()) as { coverUrl?: string | null };
-          byIsbn.set(isbn, body.coverUrl ?? null);
-        } else {
-          byIsbn.set(isbn, null);
-        }
+        byIsbn.set(isbn, response.ok ? ((await response.json()) as LookupFields) : null);
       } catch {
         byIsbn.set(isbn, null);
       }
@@ -112,21 +137,27 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
     }
 
     setCoverProgress(null);
-    return next.map((row) =>
-      row.isbn && !row.coverUrl && byIsbn.get(row.isbn)
-        ? { ...row, coverUrl: byIsbn.get(row.isbn) as string }
-        : row,
-    );
+    return next.map((row) => {
+      const found = row.isbn ? byIsbn.get(row.isbn) : null;
+      if (!found) return row;
+      return {
+        ...row,
+        coverUrl: row.coverUrl || found.coverUrl || "",
+        publisher: row.publisher || found.publisher || "",
+        language: row.language || languageCell(found.language),
+        pageCount: row.pageCount || (found.pageCount ? String(found.pageCount) : ""),
+      };
+    });
   }
 
   async function preview() {
     setError(null);
     setPending(true);
     try {
-      const withCovers = await fillCovers(rows);
-      setRows(withCovers);
+      const enriched = await fillFromIsbn(rows);
+      setRows(enriched);
 
-      const body = await apiMutate<Report>("/api/listings/bulk/preview", "POST", { rows: withCovers });
+      const body = await apiMutate<Report>("/api/listings/bulk/preview", "POST", { rows: enriched });
       setReport(body);
       setStep("preview");
     } catch (cause) {

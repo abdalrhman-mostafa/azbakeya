@@ -7,6 +7,12 @@ import { allow, tooManyRequests } from "@/lib/rate-limit";
  * Google Books first (richer metadata), Open Library second. Nothing is invented: when neither
  * source knows the ISBN the route answers 404 and the form tells the seller to type the details.
  * Answers are cached for a week, so a repeated scan of the same book costs one request.
+ *
+ * The answer carries the page count as well as the bibliographic fields, because the count is the
+ * field a seller is least likely to know off the shelf and the one both sources usually do have:
+ * Google Books gives `pageCount`, Open Library gives `number_of_pages`. Google Books answers 429
+ * once its anonymous daily quota is spent, and then Open Library answers alone, which is also the
+ * source that actually carries the Arabic catalogue.
  */
 
 const CACHE_SECONDS = 60 * 60 * 24 * 7;
@@ -18,6 +24,7 @@ export interface IsbnBook {
   publisher: string | null;
   publishedYear: number | null;
   language: string | null;
+  pageCount: number | null;
   coverUrl: string | null;
   categories: string[];
   source: "google-books" | "open-library";
@@ -67,6 +74,7 @@ async function fromGoogle(isbn: string): Promise<IsbnBook | null> {
         publisher?: string;
         publishedDate?: string;
         language?: string;
+        pageCount?: number;
         categories?: string[];
         imageLinks?: { thumbnail?: string; smallThumbnail?: string };
         industryIdentifiers?: { type: string; identifier: string }[];
@@ -91,6 +99,7 @@ async function fromGoogle(isbn: string): Promise<IsbnBook | null> {
       publisher: info.publisher?.trim() ?? null,
       publishedYear: year(info.publishedDate),
       language: info.language ?? null,
+      pageCount: typeof info.pageCount === "number" && info.pageCount > 0 ? info.pageCount : null,
       coverUrl: https(info.imageLinks?.thumbnail ?? info.imageLinks?.smallThumbnail),
       categories: info.categories ?? [],
       source: "google-books",
@@ -114,6 +123,7 @@ async function fromOpenLibrary(isbn: string): Promise<IsbnBook | null> {
       authors?: { name: string }[];
       publishers?: { name: string }[];
       publish_date?: string;
+      number_of_pages?: number;
       subjects?: { name: string }[];
       cover?: { medium?: string; large?: string; small?: string };
     }
@@ -129,6 +139,10 @@ async function fromOpenLibrary(isbn: string): Promise<IsbnBook | null> {
     publisher: book.publishers?.map((p) => p.name).join(", ") ?? null,
     publishedYear: year(book.publish_date),
     language: null,
+    pageCount:
+      typeof book.number_of_pages === "number" && book.number_of_pages > 0
+        ? book.number_of_pages
+        : null,
     coverUrl: https(book.cover?.medium ?? book.cover?.large ?? book.cover?.small),
     categories: book.subjects?.map((s) => s.name).slice(0, 6) ?? [],
     source: "open-library",

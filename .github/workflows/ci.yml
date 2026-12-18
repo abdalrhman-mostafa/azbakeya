@@ -64,6 +64,11 @@ jobs:
         working-directory: ${{ steps.locate.outputs.dir }}
         run: npm run lint
 
+      - name: Test
+        working-directory: ${{ steps.locate.outputs.dir }}
+        # The cover matcher, the sheet parser and the rate limiter, as plain node:test units.
+        run: npm test
+
       - name: Type check
         working-directory: ${{ steps.locate.outputs.dir }}
         # Next generates the PageProps/LayoutProps route types; without this, tsc cannot see them.

@@ -28,7 +28,7 @@ public static class BulkImportEndpoints
     public static readonly string[] TemplateHeaders =
     {
         "title", "author", "publisher", "condition", "price", "genre", "isbn", "copies",
-        "cover_url", "governorate", "district", "language", "branch"
+        "page_count", "cover_url", "governorate", "district", "language", "branch"
     };
 
     public static IEndpointRouteBuilder MapBulkImportEndpoints(this IEndpointRouteBuilder app)
@@ -39,9 +39,9 @@ public static class BulkImportEndpoints
         {
             var csv = new StringBuilder();
             csv.Append(string.Join(",", TemplateHeaders)).Append("\r\n");
-            csv.Append("مئة عام من العزلة,Márquez,دار التنوير,Good,120,Fiction,9789953891231,1,,")
+            csv.Append("مئة عام من العزلة,Márquez,دار التنوير,Good,120,Fiction,9789953891231,1,417,,")
                .Append("القاهرة,مدينة نصر,ar,\r\n");
-            csv.Append("\"The Hobbit, or There and Back Again\",Tolkien,Allen & Unwin,Like New,250,fantasy,9780261102217,2,,")
+            csv.Append("\"The Hobbit, or There and Back Again\",Tolkien,Allen & Unwin,Like New,250,fantasy,9780261102217,2,310,,")
                .Append("Giza,Dokki,en,\r\n");
 
             // A BOM so Excel opens the Arabic in the right encoding instead of mojibake.

@@ -167,6 +167,7 @@ export function SellForm({
         author?: string | null;
         publisher?: string | null;
         language?: string | null;
+        pageCount?: number | null;
         coverUrl?: string | null;
         categories?: string[];
         source?: string;
@@ -190,6 +191,10 @@ export function SellForm({
         author: body.author ?? current.author,
         publisher: body.publisher ?? current.publisher,
         language: languageName(body.language) ?? current.language,
+        // The page count is the one field a seller never has to hand, and the one the lookup
+        // usually knows. A count the seller already typed is left alone.
+        pageCount:
+          current.pageCount.trim() || !body.pageCount ? current.pageCount : String(body.pageCount),
         genre: genreFromSubjects(body.categories) ?? current.genre,
         coverUrl: body.coverUrl ?? current.coverUrl,
       }));

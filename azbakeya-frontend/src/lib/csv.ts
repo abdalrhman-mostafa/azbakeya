@@ -116,6 +116,7 @@ export const SHEET_COLUMNS = [
   "genre",
   "isbn",
   "copies",
+  "page_count",
   "cover_url",
   "governorate",
   "district",
@@ -133,6 +134,7 @@ export interface SheetRow {
   genre: string;
   isbn: string;
   copies: string;
+  pageCount: string;
   coverUrl: string;
   governorate: string;
   district: string;
@@ -159,7 +161,12 @@ export function mapSheet(sheet: ParsedSheet): SheetMapping {
   };
 
   const missing = SHEET_COLUMNS.filter(
-    (column) => column !== "cover_url" && column !== "branch" && column !== "language" && !index.has(column),
+    (column) =>
+      column !== "cover_url" &&
+      column !== "branch" &&
+      column !== "language" &&
+      column !== "page_count" &&
+      !index.has(column),
   );
   const ignored = sheet.headers.filter(
     (header) => header && !(SHEET_COLUMNS as readonly string[]).includes(header),
@@ -176,6 +183,7 @@ export function mapSheet(sheet: ParsedSheet): SheetMapping {
       genre: cell(row.cells, "genre"),
       isbn: cell(row.cells, "isbn"),
       copies: cell(row.cells, "copies"),
+      pageCount: cell(row.cells, "page_count"),
       coverUrl: cell(row.cells, "cover_url"),
       governorate: cell(row.cells, "governorate"),
       district: cell(row.cells, "district"),

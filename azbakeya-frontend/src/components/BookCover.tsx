@@ -37,23 +37,42 @@ const FRAME = {
   lg: "inset-[14px_16px_16px_26px]",
 } as const;
 
-/** The images the card tries, in order: the stored cover, then the Open Library cover by ISBN. */
+/**
+ * The images the card tries, in order: the stored cover, the cover by ISBN, then the cover by title
+ * and author for the listings that have no ISBN (or whose ISBN no source knows). The last one is
+ * what makes a stall of old Arabic paperbacks show covers instead of plates.
+ */
 export function coverSources({
   coverUrl,
   isbn,
+  title,
+  author,
   size = "md",
 }: {
   coverUrl?: string | null;
   isbn?: string;
+  title?: string;
+  author?: string;
   size?: keyof typeof TITLE;
 }): string[] {
   const sources: string[] = [];
   if (coverUrl) sources.push(coverUrl);
+
+  // s=L is the 1200px render; s=S is the small one the ruled rows use.
+  const scale = size === "sm" ? "S" : "L";
+
   const clean = isbn?.replace(/[^0-9Xx]/g, "");
   if (clean && (clean.length === 10 || clean.length === 13)) {
-    // s=L is the 1200px render; s=S is the small one the ruled rows use.
-    sources.push(`/covers/${clean}${size === "sm" ? "?s=S" : "?s=L"}`);
+    sources.push(`/covers/${clean}?s=${scale}`);
   }
+
+  const named = title?.trim();
+  if (named) {
+    const query = new URLSearchParams({ title: named, s: scale });
+    if (author?.trim()) query.set("author", author.trim());
+    sources.push(`/covers/search?${query.toString()}`);
+  }
+
   return sources;
 }
 
@@ -86,7 +105,7 @@ export function BookCover({
   /** "View listing", shown on hover over the cover instead of always sitting there. */
   action?: boolean;
 }) {
-  const sources = coverSources({ coverUrl, isbn, size });
+  const sources = coverSources({ coverUrl, isbn, title, author, size });
   const [attempt, setAttempt] = useState(0);
   const src = sources[attempt] ?? null;
   const showImage = src !== null;

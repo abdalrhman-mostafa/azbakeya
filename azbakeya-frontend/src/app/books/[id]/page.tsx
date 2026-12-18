@@ -163,7 +163,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
           {book.description && (
             <div className="mt-10">
               <p className="t-label text-muted">About this copy</p>
-              <p className="t-prose dropcap mt-3 text-brown-2">{book.description}</p>
+              <p className="t-prose mt-3 text-brown-2">{book.description}</p>
             </div>
           )}
 
