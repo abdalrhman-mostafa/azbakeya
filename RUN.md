@@ -88,8 +88,8 @@ server`. Nothing else breaks.
 | --- | --- | --- |
 | `Google__ClientId` | `1234.apps.googleusercontent.com` | From Google Cloud Console |
 | `Google__ClientSecret` | `GOCSPX-...` | From Google Cloud Console |
-| `Google__RedirectUri` | `https://azbakeya.com/api/auth/google/callback` | Must match the console exactly. It is on the **site's** origin, not the API's |
-| `Google__FrontendOrigin` | `https://azbakeya.com` | Where the callback sends the browser afterwards |
+| `Google__RedirectUri` | `http://localhost:3000/api/auth/google/callback` for local work, `https://azbakeya.com/api/auth/google/callback` in production | Must match the console exactly, character for character; register each one you use. It is on the **site's** origin, not the API's |
+| `Google__FrontendOrigin` | `http://localhost:3000` for local work, `https://azbakeya.com` in production | Where the callback sends the browser afterwards |
 
 Leave any of the first three empty and the two Google routes answer 503 with a message saying so;
 nothing else changes. The exact console steps (consent screen, client, redirect URIs, scopes) are in
@@ -136,8 +136,10 @@ From the backend folder (`azbakeya-backend/`):
 dotnet run --project src/Azbakeya.Api -- --migrate
 ```
 
-Confirm: it prints `Migrations successful=True executed=4 error=(null)` on a fresh database and exits
-with code 0. Run it again and it prints `executed=0`, which is how you know it is idempotent.
+Confirm: on a fresh database a first run applies every migration present in `database/migrations` and
+reports them, ending with `Migrations successful=True executed=<n> error=(null)` and exit code 0, where
+`<n>` is however many migrations the repository holds at the time you run it. Run it again and it
+prints `executed=0`, which is how you know it is idempotent.
 
 Check the result directly:
 

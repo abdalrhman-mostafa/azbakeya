@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { SlidersIcon, XIcon } from "@/components/icons";
+import { useEffect, useId, useState } from "react";
+import { ChevronDownIcon, SlidersIcon, XIcon } from "@/components/icons";
 import { districtsOf } from "@/components/use-locations";
 import type { Locations } from "@/lib/live-locations";
 import type { Condition, ListingType } from "@/data/types";
@@ -17,6 +17,9 @@ const LISTING_TYPES: ListingType[] = [
   "Sale or Exchange",
 ];
 const SELLER_TYPES = ["Individual", "Bookstore"] as const;
+
+/** How many genres show before See more. The rest are one press away. */
+const GENRE_PREVIEW = 5;
 
 export function Filters({
   params,
@@ -189,31 +192,12 @@ function FilterControls({
       </div>
 
       <Field label="Genre">
-        <div className="flex flex-wrap gap-1.5">
-          {genres.map((genre) => {
-            const name = genre.nameEn;
-            const active = params.genre === name;
-            return (
-              <button
-                key={genre.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => update({ genre: active ? undefined : name })}
-                className={cx(
-                  chip,
-                  active
-                    ? "bg-lavender text-white"
-                    : "bg-oatmeal text-charcoal hover:bg-sand",
-                )}
-              >
-                {name}
-                {genreCounts && (
-                  <span className="ml-1.5 tabular-nums opacity-70">{genreCounts.get(genre.id) ?? 0}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <GenreChips
+          genres={genres}
+          genreCounts={genreCounts}
+          selected={params.genre}
+          onSelect={(name) => update({ genre: name })}
+        />
       </Field>
 
       <Field label="Governorate" htmlFor="filter-governorate">
@@ -381,6 +365,106 @@ function FilterControls({
           })}
         </div>
       </Field>
+    </div>
+  );
+}
+
+/**
+ * The genre chips, five at rest.
+ *
+ * The five shown are the ones with the most listings, so the visible row is the useful one.
+ * The rest sit behind See more and come back in place. A genre that is filtering the page is
+ * never hidden by the collapse: if it falls outside the first five it stays in the list anyway,
+ * so the buyer can always see and clear what they picked.
+ */
+function GenreChips({
+  genres,
+  genreCounts,
+  selected,
+  onSelect,
+}: {
+  genres: { id: number; nameEn: string }[];
+  genreCounts?: Map<number, number>;
+  selected?: string;
+  onSelect: (name: string | undefined) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+
+  // Most listings first; equal counts keep the order the API sent.
+  const ordered = [...genres].sort(
+    (a, b) => (genreCounts?.get(b.id) ?? 0) - (genreCounts?.get(a.id) ?? 0),
+  );
+  const preview = ordered.slice(0, GENRE_PREVIEW);
+  const collapsible = ordered.length > GENRE_PREVIEW;
+  const selectedGenre = selected
+    ? ordered.find((genre) => genre.nameEn === selected)
+    : undefined;
+
+  let visible = ordered;
+  if (collapsible && !expanded) {
+    const pinned =
+      selectedGenre && !preview.some((genre) => genre.id === selectedGenre.id)
+        ? selectedGenre
+        : undefined;
+    visible = pinned
+      ? ordered.filter((genre) => preview.includes(genre) || genre.id === pinned.id)
+      : preview;
+  }
+
+  return (
+    <div>
+      <div id={listId} className="flex flex-wrap gap-1.5">
+        {visible.map((genre) => {
+          const name = genre.nameEn;
+          const active = selected === name;
+          return (
+            <button
+              key={genre.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onSelect(active ? undefined : name)}
+              className={cx(
+                chip,
+                active
+                  ? "bg-lavender text-white"
+                  : "bg-oatmeal text-charcoal hover:bg-sand",
+              )}
+            >
+              {name}
+              {genreCounts && (
+                <span className="ml-1.5 tabular-nums opacity-70">
+                  {genreCounts.get(genre.id) ?? 0}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {collapsible && (
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={expanded}
+          aria-controls={listId}
+          className="mt-2.5 inline-flex items-center gap-1.5 rounded-none border-b border-rule-2 px-0.5 pb-0.5 text-[11px] font-medium tracking-[0.14em] uppercase text-brown-2 transition-colors duration-[140ms] ease-out hover:border-brown hover:text-brown"
+        >
+          {expanded ? "See less" : "See more"}
+          {!expanded && (
+            <span aria-hidden="true" className="tabular-nums text-muted">
+              {ordered.length - visible.length}
+            </span>
+          )}
+          <ChevronDownIcon
+            size={13}
+            className={cx(
+              "transition-transform duration-[140ms] ease-out",
+              expanded && "rotate-180",
+            )}
+          />
+        </button>
+      )}
     </div>
   );
 }
