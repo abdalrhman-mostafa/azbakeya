@@ -39,11 +39,24 @@ public sealed class AuthService
                 new Dictionary<string, string> { ["email"] = "This email is already registered." });
         }
 
-        var phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
-        if (phone is not null && await _users.PhoneExistsAsync(phone, ct))
+        // The number is stored, checked for duplicates and turned into a WhatsApp link in one shape:
+        // E.164. The validator has already refused anything that cannot exist in its own country, so
+        // a number that reaches here normalises; the check is repeated rather than assumed.
+        string? phone = null;
+        if (!string.IsNullOrWhiteSpace(request.Phone))
         {
-            return (AuthOutcome.Fail(409, "An account with this phone already exists."),
-                new Dictionary<string, string> { ["phone"] = "This phone number is already registered." });
+            PhoneNumbers.TryNormalize(request.Phone, out phone, out var phoneProblem);
+            if (phone is null)
+            {
+                return (AuthOutcome.Fail(400, "Validation failed."),
+                    new Dictionary<string, string> { ["phone"] = phoneProblem ?? "Enter a valid phone number." });
+            }
+
+            if (await _users.PhoneExistsAsync(phone, ct))
+            {
+                return (AuthOutcome.Fail(409, "An account with this phone already exists."),
+                    new Dictionary<string, string> { ["phone"] = "This phone number is already registered." });
+            }
         }
 
         var accountType = Enum.Parse<AccountType>(request.AccountType!.Trim().ToUpperInvariant());
@@ -57,8 +70,8 @@ public sealed class AuthService
             AccountStatus = AccountStatus.ACTIVE,
             DistrictId = request.DistrictId,
             // The number a buyer's WhatsApp button will open, in the one shape the link builder
-            // and the database both accept. Null when it cannot be dialled internationally.
-            WhatsappNumber = ContactLinks.NormalizeWhatsApp(phone)
+            // and the database both accept: the same E.164 value, not a second guess at it.
+            WhatsappNumber = phone
         }, ct);
 
         if (accountType == AccountType.BOOKSTORE && !string.IsNullOrWhiteSpace(request.StoreName))

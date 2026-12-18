@@ -10,6 +10,8 @@ import { GoogleMark } from "@/components/brand-icons";
 import { useSession, type ApiUser } from "@/components/session";
 import { districtsOf, useLocations } from "@/components/use-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
+import { checkPhone } from "@/lib/phone";
+import { emailProblem, nameProblem } from "@/lib/validate";
 
 /** The API's own rule: 8 characters with at least one letter and one digit. */
 export function passwordProblem(value: string): string | null {
@@ -182,6 +184,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
+  const [sentTo, setSentTo] = useState("");
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -192,35 +195,41 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    // Every field is trimmed before it is judged or sent, and the phone is put into the E.164 shape
+    // the API stores. The same rules run again on the server, which is what actually decides.
+    const name = form.name.trim();
+    const email = form.email.trim();
+    const storeName = form.storeName.trim();
+    const phone = checkPhone(form.phone);
+
     const next: Record<string, string> = {};
-    if (!form.name.trim()) next.name = "Enter your full name.";
-    if (!form.email.includes("@")) next.email = "Enter an email you can check.";
+    const nameIssue = nameProblem(name);
+    if (nameIssue) next.name = nameIssue;
+    const emailIssue = emailProblem(email);
+    if (emailIssue) next.email = emailIssue;
     const weak = passwordProblem(form.password);
     if (weak) next.password = weak;
     if (!form.governorate) next.governorate = "Choose your governorate.";
     if (!form.district) next.district = "Choose your district.";
-    if (form.phone.replace(/[^0-9]/g, "").length < 10)
-      next.phone = "Enter a phone number buyers can reach.";
-    if (sellerType === "Bookstore" && !form.storeName.trim())
-      next.storeName = "Enter your store name.";
+    if (phone.problem) next.phone = phone.problem;
+    if (sellerType === "Bookstore" && !storeName) next.storeName = "Enter your store name.";
     if (!form.terms) next.terms = "Accept the terms and privacy policy to continue.";
 
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
     const district = districts.find((item) => item.name === form.district);
-    const phone = form.phone.startsWith("+")
-      ? form.phone
-      : `+20${form.phone.replace(/[^0-9]/g, "").replace(/^0/, "")}`;
+    const e164 = phone.value!;
 
     setPending(true);
     apiMutate<{ user: ApiUser }>("/api/auth/register", "POST", {
-      fullName: form.name,
-      email: form.email,
-      phone,
+      fullName: name,
+      email,
+      phone: e164,
       password: form.password,
       accountType: sellerType === "Bookstore" ? "BOOKSTORE" : "INDIVIDUAL",
-      storeName: sellerType === "Bookstore" ? form.storeName : undefined,
+      storeName: sellerType === "Bookstore" ? storeName : undefined,
       acceptedTerms: form.terms,
     })
       .then(async (body) => {
@@ -230,14 +239,15 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
           // Registration has no district field; keep the one he picked on his profile.
           try {
             await apiMutate("/api/users/me", "PATCH", {
-              fullName: form.name.trim(),
-              whatsappNumber: phone,
+              fullName: name,
+              whatsappNumber: e164,
               districtId: district.id,
             });
           } catch {
             // A profile that failed to save is not a failed account; he can set it on /profile.
           }
         }
+        setSentTo(email);
         setDone(true);
         setPending(false);
         window.setTimeout(() => router.push("/dashboard"), 800);
@@ -258,7 +268,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
           Account created
         </p>
         <p className="mt-1.5 text-[13px] text-taupe">
-          We sent a confirmation link to {form.email.trim()}. Taking you to your dashboard…
+          We sent a confirmation link to {sentTo}. Taking you to your dashboard…
         </p>
       </div>
     );

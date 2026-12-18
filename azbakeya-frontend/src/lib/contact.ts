@@ -5,27 +5,16 @@
  * 006_seller_contact.sql), but this file still normalises before building a link: a listing saved
  * before that change, or a value written by hand into the database, must never produce a link that
  * goes nowhere. Normalising is idempotent, so running it on an already-clean value changes nothing.
+ *
+ * The number rules themselves live in lib/phone.ts, which the sign-up form uses too, so a number
+ * saved from the sell form and one typed when the account was created are the same shape.
  */
 
-const EGYPT = "20";
+import { normalisePhone } from "@/lib/phone";
 
 /** "+20 100 123 4567", "00201001234567", "01001234567" and "1001234567" all become "+201001234567". */
 export function normaliseWhatsApp(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-
-  let digits = raw.replace(/[^0-9]/g, "");
-  if (!digits) return null;
-
-  if (digits.startsWith("00")) {
-    digits = digits.slice(2);
-  } else if (digits.startsWith("0")) {
-    if (digits.length === 11) digits = EGYPT + digits.slice(1);
-  } else if (digits.length === 10 && digits.startsWith("1") && "0125".includes(digits[1])) {
-    digits = EGYPT + digits;
-  }
-
-  if (!/^\+?[1-9][0-9]{7,14}$/.test(`+${digits}`)) return null;
-  return `+${digits}`;
+  return normalisePhone(raw);
 }
 
 /** The wa.me link, with the message already written. Null when there is no usable number. */

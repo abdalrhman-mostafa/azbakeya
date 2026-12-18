@@ -18,13 +18,10 @@ namespace Azbakeya.Domain.Users;
 public static partial class ContactLinks
 {
     /// <summary>Egypt. A local number typed as 01012345678 is read as an Egyptian mobile.</summary>
-    public const string DefaultCountryCode = "20";
+    public const string DefaultCountryCode = PhoneNumbers.DefaultCountryCode;
 
     public const string WhatsAppHost = "https://wa.me/";
     public const string FacebookRoot = "https://www.facebook.com/";
-
-    [GeneratedRegex(@"^\+[1-9][0-9]{7,14}$")]
-    private static partial Regex E164();
 
     /// <summary>
     /// The one shape the facebook_url column keeps. The database enforces the same expression
@@ -71,33 +68,11 @@ public static partial class ContactLinks
     /// A dialable international number, or null. Accepts "+20 100 123 4567", "00201001234567",
     /// "01001234567" and "1001234567" for the same Egyptian mobile, and any other country code
     /// written in full. Returns null for anything a wa.me link could not open.
+    ///
+    /// The rules live in <see cref="PhoneNumbers"/>, which registration uses too, so a number saved
+    /// from the sell form and one typed at sign-up are the same shape.
     /// </summary>
-    public static string? NormalizeWhatsApp(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return null;
-
-        var digits = new string(raw.Where(char.IsAsciiDigit).ToArray());
-        if (digits.Length == 0) return null;
-
-        if (digits.StartsWith("00", StringComparison.Ordinal))
-        {
-            digits = digits[2..];
-        }
-        else if (digits[0] == '0')
-        {
-            // An Egyptian mobile typed the local way: 0 + 10 digits. Anything else that starts
-            // with a trunk 0 is ambiguous, so it is refused rather than guessed at.
-            if (digits.Length == 11) digits = DefaultCountryCode + digits[1..];
-        }
-        else if (digits.Length == 10 && digits[0] == '1' && digits[1] is '0' or '1' or '2' or '5')
-        {
-            // The same mobile with the trunk 0 dropped: 1001234567.
-            digits = DefaultCountryCode + digits;
-        }
-
-        var candidate = "+" + digits;
-        return E164().IsMatch(candidate) ? candidate : null;
-    }
+    public static string? NormalizeWhatsApp(string? raw) => PhoneNumbers.Normalize(raw);
 
     /// <summary>
     /// One canonical Facebook profile URL, or null. Accepts a profile on facebook.com, fb.com,

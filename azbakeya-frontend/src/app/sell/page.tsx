@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SellForm } from "@/components/SellForm";
+import { VerifyEmailNotice } from "@/components/VerifyEmailNotice";
 import { apiGetServer } from "@/lib/api-server";
 import { liveGenres } from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
@@ -39,6 +40,8 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
         </Link>
         .
       </p>
+      <VerifyEmailNotice className="mt-6" />
+
       <div className="mt-6">
         <SellForm
           editingId={editingId}

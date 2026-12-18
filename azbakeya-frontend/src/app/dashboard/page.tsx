@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DashboardClient } from "@/components/DashboardClient";
+import { VerifyEmailNotice } from "@/components/VerifyEmailNotice";
 import { StoreIcon, UserIcon } from "@/components/icons";
 import { apiGetServer } from "@/lib/api-server";
 import { liveMyListings } from "@/lib/live";
@@ -46,6 +47,8 @@ export default async function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      <VerifyEmailNotice className="mt-8" />
 
       <div className="mt-8">
         <DashboardClient seed={listings} />
