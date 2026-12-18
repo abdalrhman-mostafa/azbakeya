@@ -16,6 +16,9 @@ public enum GoogleSignInStatus
 
 public sealed record GoogleSignInResult(GoogleSignInStatus Status, string? SessionToken, string? ReturnTo, Guid? UserId);
 
+/// <summary>Where to send the browser, and the state that must come back with it.</summary>
+public sealed record GoogleStart(string Url, string State);
+
 /// <summary>
 /// Google sign-in: the start, the callback, and the one rule that decides what happens when the
 /// address Google returns already belongs to an account.
@@ -30,7 +33,8 @@ public sealed record GoogleSignInResult(GoogleSignInStatus Status, string? Sessi
 /// </summary>
 public sealed class GoogleAuthService
 {
-    private static readonly TimeSpan StateLifetime = TimeSpan.FromMinutes(10);
+    /// <summary>How long a round trip may take, and how long the browser's state cookie lives.</summary>
+    public static readonly TimeSpan StateLifetime = TimeSpan.FromMinutes(10);
 
     private readonly IGoogleOAuthClient _google;
     private readonly IOAuthLoginStateStore _states;
@@ -54,8 +58,12 @@ public sealed class GoogleAuthService
 
     public bool IsConfigured => _google.IsConfigured;
 
-    /// <summary>Registers a round trip and returns the URL to send the browser to.</summary>
-    public async Task<string?> StartAsync(string? returnTo, CancellationToken ct)
+    /// <summary>
+    /// Registers a round trip and returns the URL to send the browser to, together with the state it
+    /// minted. The caller puts the state in a cookie on this browser as well as in the URL, so the
+    /// callback can tell a round trip that started here from one that started somewhere else.
+    /// </summary>
+    public async Task<GoogleStart?> StartAsync(string? returnTo, CancellationToken ct)
     {
         if (!_google.IsConfigured) return null;
 
@@ -64,7 +72,7 @@ public sealed class GoogleAuthService
         var challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
 
         await _states.CreateAsync(state, verifier, SafeReturnTo(returnTo), _clock.UtcNow.Add(StateLifetime), ct);
-        return _google.BuildAuthorizeUrl(state, challenge);
+        return new GoogleStart(_google.BuildAuthorizeUrl(state, challenge), state);
     }
 
     public async Task<GoogleSignInResult> CompleteAsync(
