@@ -11,6 +11,7 @@ import {
   MenuIcon,
   MessageIcon,
   StoreIcon,
+  SwapIcon,
   UserIcon,
   XIcon,
 } from "@/components/icons";
@@ -178,6 +179,9 @@ export function SiteNav() {
                       <MenuLink href="/messages" icon={<MessageIcon size={15} />}>
                         Messages
                       </MenuLink>
+                      <MenuLink href="/exchanges" icon={<SwapIcon size={15} />}>
+                        Book exchanges
+                      </MenuLink>
                       <button
                         type="button"
                         onClick={signOut}
@@ -256,6 +260,7 @@ export function SiteNav() {
             {[...LINKS, ...(user ? [
               { href: "/favorites", label: "Favorites" },
               { href: "/messages", label: "Messages" },
+              { href: "/exchanges", label: "Book exchanges" },
               { href: "/notifications", label: "Notifications" },
               { href: "/profile", label: "My Profile" },
               { href: "/dashboard", label: "My Listings" },

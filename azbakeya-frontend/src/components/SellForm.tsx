@@ -4,12 +4,24 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { CheckIcon, ScanIcon, UploadIcon, XIcon } from "@/components/icons";
-import { apiMutate } from "@/lib/api";
+import { ApiError, apiMutate } from "@/lib/api";
+import {
+  FIELD_IDS,
+  firstInvalidField,
+  isbn13From,
+  mapApiFieldErrors,
+  orderIssues,
+  validateListing,
+  type FieldErrors,
+  type FieldKey,
+  type Issue,
+} from "@/lib/listing-form";
+import { uploadListingPhoto } from "@/lib/listing-photos";
 import { CONDITION_IDS, LANGUAGE_IDS, TYPE_IDS } from "@/lib/live-query";
 import { facebookHref, whatsAppHref } from "@/lib/contact";
 import type { ApiGenre } from "@/lib/live";
 import { BookCover } from "@/components/BookCover";
-import { IsbnScanner, normaliseIsbn } from "@/components/IsbnScanner";
+import { IsbnScanner } from "@/components/IsbnScanner";
 import { useShake } from "@/lib/motion";
 import type { Locations } from "@/lib/live-locations";
 import type {
@@ -69,10 +81,16 @@ interface LookupState {
 
 interface Photo {
   id: string;
-  name: string;
-  url: string;
+  file: File;
+  /** What the seller sees while the file is still only in this tab. */
+  previewUrl: string;
   progress: number;
+  status: "pending" | "uploading" | "done" | "failed";
+  error?: string;
 }
+
+/** The API's own cap (Storage:MaxPhotosPerListing), so the picker cannot promise more than it takes. */
+const MAX_PHOTOS = 8;
 
 export function SellForm({
   editingId,
@@ -126,7 +144,13 @@ export function SellForm({
     coverUrl: existing?.coverUrl ?? "",
   });
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  // Every refusal the seller has to act on: per-field messages, and sentences with no field of
+  // their own. Both are listed in one summary at the top of the form.
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [formLevel, setFormLevel] = useState<string[]>([]);
+  // Photos that were already in the listing when it was saved: the listing exists either way.
+  const [photoFailures, setPhotoFailures] = useState<string[]>([]);
+  const summaryRef = useRef<HTMLDivElement>(null);
   const [published, setPublished] = useState<"draft" | "live" | null>(null);
   const [publishing, setPublishing] = useState(false);
   // one shake per refused submit, on the form itself
@@ -136,13 +160,14 @@ export function SellForm({
     whatsapp: contact?.whatsapp ?? "",
     facebook: contact?.facebook ?? "",
   });
-  const [reachError, setReachError] = useState<Record<string, string>>({});
   const [lookup, setLookup] = useState<LookupState>({ status: "idle" });
   const [scanned, setScanned] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const districts = districtsFor(form.governorate);
   const exchangeOnly = form.listingType === "Exchange";
+  // The summary at the top of the form, in the order the fields appear on the page.
+  const issues = orderIssues(errors);
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -153,7 +178,9 @@ export function SellForm({
    * and leaves the fields for the seller to type.
    */
   async function lookupIsbn(raw: string) {
-    const isbn = normaliseIsbn(raw);
+    // A 10-digit ISBN is a valid ISBN; the API stores 13 digits, so it is converted before either
+    // the lookup or the form sees it.
+    const isbn = isbn13From(raw);
     if (!isbn) {
       setLookup({ status: "missing", message: "That is not a valid ISBN. It has 13 digits." });
       return;
@@ -216,24 +243,12 @@ export function SellForm({
     if (!files) return;
     const next: Photo[] = Array.from(files).map((file) => ({
       id: `${file.name}-${Date.now()}-${Math.random().toString(16).slice(2)}`,
-      name: file.name,
-      url: URL.createObjectURL(file),
+      file,
+      previewUrl: URL.createObjectURL(file),
       progress: 0,
+      status: "pending",
     }));
-    setPhotos((current) => [...current, ...next]);
-
-    next.forEach((photo) => {
-      let progress = 0;
-      const timer = window.setInterval(() => {
-        progress = Math.min(100, progress + 20);
-        setPhotos((current) =>
-          current.map((item) =>
-            item.id === photo.id ? { ...item, progress } : item,
-          ),
-        );
-        if (progress >= 100) window.clearInterval(timer);
-      }, 90);
-    });
+    setPhotos((current) => [...current, ...next].slice(0, MAX_PHOTOS));
   }
 
   function move(index: number, direction: -1 | 1) {
@@ -245,53 +260,89 @@ export function SellForm({
     setPhotos(next);
   }
 
-  function validateContact() {
-    const next: Record<string, string> = {};
+  /**
+   * The contact fields are optional now: a buyer can always message a seller on the site, so a seller
+   * without WhatsApp or Facebook can still be reached. Only the shape of a value that was typed is
+   * checked, because a wa.me link built from a malformed number opens nothing.
+   */
+  function contactErrors(): FieldErrors {
+    const next: FieldErrors = {};
     if (reach.whatsapp.trim() && !whatsAppHref(reach.whatsapp))
       next.whatsapp = "Enter a number that works internationally, for example +20 100 123 4567.";
     if (reach.facebook.trim() && !facebookHref(reach.facebook))
       next.facebook = "Paste your profile link (facebook.com/your.name) or just your username.";
-    if (!reach.whatsapp.trim() && !reach.facebook.trim())
-      next.whatsapp = "Add a WhatsApp number or a Facebook page, or buyers cannot reach you.";
-    setReachError(next);
-    if (Object.keys(next).length > 0) shake();
-    return Object.keys(next).length === 0;
+    return next;
   }
 
-  function validate() {
-    const next: Record<string, string> = {};
-    if (!form.title.trim()) next.title = "Add the book title.";
-    if (!form.author.trim()) next.author = "Add the author.";
-    if (!exchangeOnly) {
-      if (!form.price.trim()) next.price = "Set your price in EGP.";
-      else if (Number(form.price) <= 0) next.price = "Use a price above zero.";
-    }
-    if (!form.description.trim())
-      next.description = "Describe the copy so buyers know what they get.";
-    if (Number(form.quantity) < 1) next.quantity = "At least one copy.";
-    setErrors(next);
-    if (Object.keys(next).length > 0) shake();
-    return Object.keys(next).length === 0;
+  function focusField(field: FieldKey) {
+    const element = document.getElementById(FIELD_IDS[field]);
+    if (!element) return;
+    element.scrollIntoView({ block: "center", behavior: "smooth" });
+    element.focus({ preventScroll: true });
+  }
+
+  /**
+   * Shows every refusal at once, then moves the seller to the first one. A message under a field
+   * three screens down is not a message: the summary says what is missing and the page goes there.
+   */
+  function showErrors(fields: FieldErrors, formMessages: string[] = []) {
+    setErrors(fields);
+    setFormLevel(formMessages);
+    shake();
+    const first = firstInvalidField(fields);
+    window.requestAnimationFrame(() => {
+      if (first) focusField(first);
+      else summaryRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+  }
+
+  function clearField(field: FieldKey) {
+    setErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
   }
 
   async function save(status: "Draft" | "Active") {
-    if (status === "Active" && !validate()) return;
-    if (status === "Active" && !validateContact()) return;
+    const mode = status === "Active" ? "active" : "draft";
+    const found: FieldErrors = validateListing(
+      {
+        title: form.title,
+        author: form.author,
+        isbn: form.isbn,
+        publisher: form.publisher,
+        edition: form.edition,
+        pageCount: form.pageCount,
+        quantity: form.quantity,
+        description: form.description,
+        price: form.price,
+        listingType: form.listingType,
+        governorate: form.governorate,
+        district: form.district,
+      },
+      { exchangeOnly, mode },
+    );
+    if (status === "Active") Object.assign(found, contactErrors());
+    if (Object.keys(found).length > 0) {
+      showErrors(found);
+      return;
+    }
 
     const genreId = genres.find((item) => item.nameEn === form.genre)?.id ?? genres[0]?.id ?? 0;
     const governorate = locations.governorates.find((item) => item.name === form.governorate);
     const district = districts.find((item) => item.name === form.district);
 
     if (!governorate || !district) {
-      setErrors((current) => ({ ...current, district: "Choose a governorate and district from the list." }));
-      shake();
+      showErrors({ district: "Choose a governorate and district from the list." });
       return;
     }
 
     const payload = {
       title: form.title.trim(),
       authorText: form.author.trim() || null,
-      isbn13: form.isbn.trim() || null,
+      isbn13: isbn13From(form.isbn),
       language: LANGUAGE_IDS[form.language] ?? "ar",
       genreId,
       governorateId: governorate.id,
@@ -310,9 +361,12 @@ export function SellForm({
     };
 
     setPublishing(true);
+    setErrors({});
+    setFormLevel([]);
+    setPhotoFailures([]);
     try {
-      // The contact channels are what makes a listing reachable, so they are saved before the
-      // listing goes live. An empty string clears a channel; an omitted field would leave it.
+      // The contact channels are saved on the account before the listing goes live. An empty string
+      // clears a channel; an omitted field would leave it.
       if (status === "Active") {
         await apiMutate("/api/users/me", "PATCH", {
           whatsappNumber: reach.whatsapp.trim(),
@@ -320,17 +374,58 @@ export function SellForm({
         });
       }
 
+      let listingId = existing?.id;
       if (existing) {
         await apiMutate(`/api/listings/${existing.id}`, "PATCH", payload);
       } else {
-        await apiMutate("/api/listings", "POST", payload);
+        const created = await apiMutate<{ listing: { id: string } }>("/api/listings", "POST", payload);
+        listingId = created.listing.id;
       }
+
+      // The photos go up once the listing has an id: the upload URL is signed for that listing, and
+      // the API records each photo against it. A photo that fails is reported, never dropped.
+      const failures: string[] = [];
+      if (listingId) {
+        for (const [index, photo] of photos.entries()) {
+          if (photo.status === "done") continue;
+          setPhotos((current) =>
+            current.map((item) =>
+              item.id === photo.id ? { ...item, status: "uploading", error: undefined } : item,
+            ),
+          );
+          try {
+            await uploadListingPhoto(listingId, photo.file, index + 1, (percent) =>
+              setPhotos((current) =>
+                current.map((item) => (item.id === photo.id ? { ...item, progress: percent } : item)),
+              ),
+            );
+            setPhotos((current) =>
+              current.map((item) =>
+                item.id === photo.id ? { ...item, status: "done", progress: 100 } : item,
+              ),
+            );
+          } catch (cause) {
+            const message = cause instanceof Error ? cause.message : "The photo was not uploaded.";
+            failures.push(`${photo.file.name}: ${message}`);
+            setPhotos((current) =>
+              current.map((item) =>
+                item.id === photo.id ? { ...item, status: "failed", error: message } : item,
+              ),
+            );
+          }
+        }
+      }
+
+      setPhotoFailures(failures);
       setPublished(status === "Draft" ? "draft" : "live");
       router.refresh();
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "The listing was not saved.";
-      setErrors((current) => ({ ...current, title: message }));
-      shake();
+      if (cause instanceof ApiError) {
+        const mapped = mapApiFieldErrors(cause.fieldErrors, cause.message);
+        showErrors(mapped.fieldErrors, mapped.formLevel);
+      } else {
+        showErrors({}, ["The listing was not saved."]);
+      }
     } finally {
       setPublishing(false);
     }
@@ -352,6 +447,27 @@ export function SellForm({
             ? "Your book is on Browse now. Buyers contact you directly on WhatsApp, and your price stays exactly as you entered it."
             : "Only you can see a draft. Publish it from your dashboard when the photos are ready."}
         </p>
+
+        {photoFailures.length > 0 && (
+          <div role="alert" className="mx-auto mt-4 max-w-md border border-coral/50 bg-coral/8 px-4 py-3 text-left">
+            <p className="text-[12.5px] font-semibold text-coral">
+              {photoFailures.length === 1
+                ? "One photo was not added to the listing."
+                : `${photoFailures.length} photos were not added to the listing.`}
+            </p>
+            <ul className="mt-1.5 space-y-1">
+              {photoFailures.map((failure) => (
+                <li key={failure} className="text-[12px] leading-relaxed text-coral">
+                  {failure}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[12px] leading-relaxed text-taupe">
+              The listing itself was saved. You can add the photos again from the listing.
+            </p>
+          </div>
+        )}
+
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Link
             href="/dashboard"
@@ -364,6 +480,7 @@ export function SellForm({
             onClick={() => {
               setPublished(null);
               setPhotos([]);
+              setPhotoFailures([]);
               setForm({ ...form, title: "", author: "", isbn: "", description: "", price: "" });
             }}
             className={cx(pillBase, pillSize.md, pill.oatmeal)}
@@ -385,6 +502,45 @@ export function SellForm({
       className="space-y-4"
       noValidate
     >
+      {(issues.length > 0 || formLevel.length > 0) && (
+        <div
+          ref={summaryRef}
+          role="alert"
+          aria-live="assertive"
+          className="border border-coral bg-coral/8 px-4 py-3 sm:px-5 sm:py-4"
+        >
+          <p className="text-[13px] font-semibold text-coral">
+            {issues.length + formLevel.length === 1
+              ? "One thing needs fixing before this listing can be published."
+              : `${issues.length + formLevel.length} things need fixing before this listing can be published.`}
+          </p>
+          {issues.length > 0 && (
+            <ul className="mt-2 space-y-1">
+              {issues.map((issue: Issue) => (
+                <li key={issue.field} className="text-[12.5px] leading-relaxed text-coral">
+                  <button
+                    type="button"
+                    onClick={() => focusField(issue.field)}
+                    className="text-left underline decoration-coral/50 underline-offset-2 hover:decoration-coral"
+                  >
+                    {issue.label}: {issue.message}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {formLevel.length > 0 && (
+            <ul className="mt-2 space-y-1">
+              {formLevel.map((message) => (
+                <li key={message} className="text-[12.5px] leading-relaxed text-coral">
+                  {message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
         <h2 className={cx(sectionTitle, "text-[20px]")}>Book information</h2>
 
@@ -394,7 +550,11 @@ export function SellForm({
               id="sell-title"
               name="title"
               value={form.title}
-              onChange={(event) => set("title", event.target.value)}
+              onChange={(event) => {
+                set("title", event.target.value);
+                clearField("title");
+              }}
+              aria-invalid={Boolean(errors.title)}
               className={field}
               placeholder="The Alchemist"
             />
@@ -404,14 +564,18 @@ export function SellForm({
               id="sell-author"
               name="author"
               value={form.author}
-              onChange={(event) => set("author", event.target.value)}
+              onChange={(event) => {
+                set("author", event.target.value);
+                clearField("author");
+              }}
+              aria-invalid={Boolean(errors.author)}
               className={field}
               placeholder="Paulo Coelho"
             />
           </Field>
           <div className="sm:col-span-2">
             <label htmlFor="sell-isbn" className={label}>
-              ISBN
+              ISBN <span className="font-normal tracking-normal normal-case text-muted">(optional)</span>
             </label>
             <div className="flex gap-2">
               <input
@@ -419,7 +583,12 @@ export function SellForm({
                 name="isbn"
                 inputMode="numeric"
                 value={form.isbn}
-                onChange={(event) => set("isbn", event.target.value)}
+                onChange={(event) => {
+                  set("isbn", event.target.value);
+                  clearField("isbn");
+                }}
+                aria-invalid={Boolean(errors.isbn)}
+                aria-describedby={errors.isbn ? "sell-isbn-error" : undefined}
                 className={cx(field, "tabular-nums")}
                 placeholder="9780062315007"
               />
@@ -441,9 +610,14 @@ export function SellForm({
               </button>
             </div>
             <p className="mt-1.5 text-[11.5px] text-muted">
-              Scan the barcode on the back cover and the title, author, publisher, language and
+              Scan the barcode on the back cover and the title, author, publisher, language, pages and
               cover fill in by themselves. You only add the price and the condition.
             </p>
+            {errors.isbn && (
+              <p id="sell-isbn-error" role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                {errors.isbn}
+              </p>
+            )}
             {lookup.message && (
               <p
                 role="status"
@@ -459,33 +633,45 @@ export function SellForm({
             )}
           </div>
 
-          <Field id="sell-publisher" label="Publisher">
+          <Field id="sell-publisher" label="Publisher (optional)" error={errors.publisher}>
             <input
               id="sell-publisher"
               name="publisher"
               value={form.publisher}
-              onChange={(event) => set("publisher", event.target.value)}
+              onChange={(event) => {
+                set("publisher", event.target.value);
+                clearField("publisher");
+              }}
+              aria-invalid={Boolean(errors.publisher)}
               className={field}
               placeholder="HarperOne"
             />
           </Field>
-          <Field id="sell-edition" label="Edition">
+          <Field id="sell-edition" label="Edition (optional)" error={errors.edition}>
             <input
               id="sell-edition"
               name="edition"
               value={form.edition}
-              onChange={(event) => set("edition", event.target.value)}
+              onChange={(event) => {
+                set("edition", event.target.value);
+                clearField("edition");
+              }}
+              aria-invalid={Boolean(errors.edition)}
               className={field}
               placeholder="2nd edition, 2019"
             />
           </Field>
-          <Field id="sell-pages" label="Pages">
+          <Field id="sell-pages" label="Pages (optional)" error={errors.pageCount}>
             <input
               id="sell-pages"
               name="pageCount"
               inputMode="numeric"
               value={form.pageCount}
-              onChange={(event) => set("pageCount", event.target.value.replace(/[^0-9]/g, ""))}
+              onChange={(event) => {
+                set("pageCount", event.target.value.replace(/[^0-9]/g, ""));
+                clearField("pageCount");
+              }}
+              aria-invalid={Boolean(errors.pageCount)}
               className={cx(field, "tabular-nums")}
               placeholder="208"
             />
@@ -530,7 +716,11 @@ export function SellForm({
               inputMode="numeric"
               min={1}
               value={form.quantity}
-              onChange={(event) => set("quantity", event.target.value)}
+              onChange={(event) => {
+                set("quantity", event.target.value);
+                clearField("quantity");
+              }}
+              aria-invalid={Boolean(errors.quantity)}
               className={cx(field, "tabular-nums")}
             />
           </Field>
@@ -543,7 +733,11 @@ export function SellForm({
               name="description"
               rows={4}
               value={form.description}
-              onChange={(event) => set("description", event.target.value)}
+              onChange={(event) => {
+                set("description", event.target.value);
+                clearField("description");
+              }}
+              aria-invalid={Boolean(errors.description)}
               className={field}
               placeholder="Condition details, edition, what is written inside, anything a buyer would ask."
             />
@@ -553,7 +747,7 @@ export function SellForm({
 
       <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
         <h2 className={cx(sectionTitle, "text-[20px]")}>Condition</h2>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div id="sell-condition" tabIndex={-1} className="mt-3 flex flex-wrap gap-2 outline-none">
           {CONDITIONS.map((condition) => (
             <button
               key={condition}
@@ -573,7 +767,7 @@ export function SellForm({
         </div>
 
         <h2 className={cx(sectionTitle, "mt-6 text-[20px]")}>Listing type</h2>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div id="sell-listing-type" tabIndex={-1} className="mt-3 flex flex-wrap gap-2 outline-none">
           {LISTING_TYPES.map((type) => (
             <button
               key={type}
@@ -604,7 +798,11 @@ export function SellForm({
             min={0}
             disabled={exchangeOnly}
             value={form.price}
-            onChange={(event) => set("price", event.target.value)}
+            onChange={(event) => {
+              set("price", event.target.value);
+              clearField("price");
+            }}
+            aria-invalid={Boolean(errors.price)}
             className={cx(field, "tabular-nums disabled:opacity-50")}
             placeholder="120"
           />
@@ -629,13 +827,13 @@ export function SellForm({
       <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
         <h2 className={cx(sectionTitle, "text-[20px]")}>How buyers reach you</h2>
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-taupe">
-          Azbakeya has no cart and no checkout: the buyer opens WhatsApp or Facebook from your
-          listing. These two are saved on your account, so they appear on every book you list.
+          Buyers can always message you here on Azbakeya, so both of these are optional. If you add
+          one, it is saved on your account and appears on every book you list.
         </p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="sell-whatsapp" className={label}>
-              WhatsApp number
+              WhatsApp number <span className="font-normal tracking-normal normal-case text-muted">(optional)</span>
             </label>
             <input
               id="sell-whatsapp"
@@ -643,37 +841,45 @@ export function SellForm({
               type="tel"
               inputMode="tel"
               value={reach.whatsapp}
-              onChange={(event) => setReach({ ...reach, whatsapp: event.target.value })}
+              onChange={(event) => {
+                setReach({ ...reach, whatsapp: event.target.value });
+                clearField("whatsapp");
+              }}
+              aria-invalid={Boolean(errors.whatsapp)}
               className={cx(field, "tabular-nums")}
               placeholder="+20 100 123 4567"
             />
-            {reachError.whatsapp && (
-              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-accent">
-                {reachError.whatsapp}
+            {errors.whatsapp && (
+              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                {errors.whatsapp}
               </p>
             )}
-            {whatsAppHref(reach.whatsapp) && !reachError.whatsapp && (
+            {whatsAppHref(reach.whatsapp) && !errors.whatsapp && (
               <p className="mt-1.5 text-[11.5px] text-muted">Buyers will open wa.me with this number.</p>
             )}
           </div>
           <div>
             <label htmlFor="sell-facebook" className={label}>
-              Facebook profile
+              Facebook profile <span className="font-normal tracking-normal normal-case text-muted">(optional)</span>
             </label>
             <input
               id="sell-facebook"
               name="facebook"
               value={reach.facebook}
-              onChange={(event) => setReach({ ...reach, facebook: event.target.value })}
+              onChange={(event) => {
+                setReach({ ...reach, facebook: event.target.value });
+                clearField("facebook");
+              }}
+              aria-invalid={Boolean(errors.facebook)}
               className={field}
               placeholder="facebook.com/your.name"
             />
-            {reachError.facebook && (
-              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-accent">
-                {reachError.facebook}
+            {errors.facebook && (
+              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                {errors.facebook}
               </p>
             )}
-            {facebookHref(reach.facebook) && !reachError.facebook && (
+            {facebookHref(reach.facebook) && !errors.facebook && (
               <p className="mt-1.5 text-[11.5px] text-muted">
                 Saved as {facebookHref(reach.facebook)}.
               </p>
@@ -735,7 +941,9 @@ export function SellForm({
         >
           <UploadIcon size={20} className="text-brown" />
           <span className="text-[13.5px] font-semibold">Add photos</span>
-          <span className="text-[12px] text-taupe">JPG or PNG, up to 6</span>
+          <span className="text-[12px] text-taupe">
+            JPG, PNG or WebP, up to {MAX_PHOTOS}, 5 MB each
+          </span>
         </button>
         <input
           ref={inputRef}
@@ -744,8 +952,16 @@ export function SellForm({
           multiple
           className="sr-only"
           aria-label="Add listing photos"
-          onChange={(event) => addPhotos(event.target.files)}
+          onChange={(event) => {
+            addPhotos(event.target.files);
+            // Let the same file be picked again after it was removed.
+            event.target.value = "";
+          }}
         />
+        <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+          The photos are uploaded when you press Publish or Save Draft, and they show on the listing
+          as soon as it is saved.
+        </p>
 
         {photos.length > 0 && (
           <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -754,8 +970,8 @@ export function SellForm({
                 <div className="relative overflow-hidden rounded-none bg-oatmeal">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={photo.url}
-                    alt={photo.name}
+                    src={photo.previewUrl}
+                    alt={photo.file.name}
                     width={320}
                     height={240}
                     className="h-24 w-full object-cover"
@@ -767,7 +983,7 @@ export function SellForm({
                         current.filter((item) => item.id !== photo.id),
                       )
                     }
-                    aria-label={`Remove ${photo.name}`}
+                    aria-label={`Remove ${photo.file.name}`}
                     className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-none bg-cream-2 text-charcoal"
                   >
                     <XIcon size={14} />
@@ -775,19 +991,28 @@ export function SellForm({
                 </div>
                 <div className="mt-1.5 h-1 overflow-hidden rounded-none bg-oatmeal">
                   <div
-                    className="h-full origin-left bg-sage transition-transform duration-[140ms]"
+                    className={cx(
+                      "h-full origin-left transition-transform duration-[140ms]",
+                      photo.status === "failed" ? "bg-coral" : "bg-sage",
+                    )}
                     style={{ transform: `scaleX(${photo.progress / 100})` }}
                   />
                 </div>
                 <div className="mt-1.5 flex items-center justify-between">
-                  <span className="text-[11px] text-taupe tabular-nums">
-                    {photo.progress === 100 ? "Ready" : `${photo.progress}%`}
+                  <span className={cx("text-[11px] tabular-nums", photo.status === "failed" ? "text-coral" : "text-taupe")}>
+                    {photo.status === "done"
+                      ? "Uploaded"
+                      : photo.status === "uploading"
+                        ? `${photo.progress}%`
+                        : photo.status === "failed"
+                          ? "Not uploaded"
+                          : "Ready"}
                   </span>
                   <span className="flex gap-1">
                     <button
                       type="button"
                       onClick={() => move(index, -1)}
-                      aria-label={`Move ${photo.name} earlier`}
+                      aria-label={`Move ${photo.file.name} earlier`}
                       className="rounded-none px-1.5 text-[12px] text-taupe hover:text-charcoal"
                     >
                       ←
@@ -795,13 +1020,18 @@ export function SellForm({
                     <button
                       type="button"
                       onClick={() => move(index, 1)}
-                      aria-label={`Move ${photo.name} later`}
+                      aria-label={`Move ${photo.file.name} later`}
                       className="rounded-none px-1.5 text-[12px] text-taupe hover:text-charcoal"
                     >
                       →
                     </button>
                   </span>
                 </div>
+                {photo.error && (
+                  <p role="alert" className="mt-1 text-[11px] leading-relaxed text-coral">
+                    {photo.error}
+                  </p>
+                )}
               </li>
             ))}
           </ul>
@@ -852,16 +1082,18 @@ export function SellForm({
       <div className="flex flex-wrap gap-2.5">
         <button
           type="button"
+          disabled={publishing}
           onClick={() => save("Draft")}
-          className={cx(pillBase, pillSize.lg, pill.oatmeal)}
+          className={cx(pillBase, pillSize.lg, pill.oatmeal, "disabled:opacity-60")}
         >
           Save Draft
         </button>
         <button
           type="submit"
-          className={cx(pillBase, pillSize.lg, pill.coral)}
+          disabled={publishing}
+          className={cx(pillBase, pillSize.lg, pill.coral, "disabled:opacity-60")}
         >
-          Publish Listing
+          {publishing ? "Saving…" : "Publish Listing"}
         </button>
       </div>
 
@@ -896,7 +1128,7 @@ function Field({
       </label>
       {children}
       {error && (
-        <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
           {error}
         </p>
       )}

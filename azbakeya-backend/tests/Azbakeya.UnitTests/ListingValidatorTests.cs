@@ -132,4 +132,65 @@ public class ListingValidatorTests
         var toStatus = Enum.Parse<Azbakeya.Domain.Catalog.ListingStatus>(to);
         Assert.Equal(allowed, ListingValidator.IsAllowedTransition(fromStatus, toStatus));
     }
+
+    // The bibliography is optional: a seller who does not know the edition or the page count must be
+    // able to publish. The page count is the one field the ISBN lookup fills in by itself.
+    [Fact]
+    public void Edition_And_Page_Count_Are_Optional()
+    {
+        var errors = ListingValidator.Validate(Valid() with { Edition = null, PageCount = null });
+        Assert.Empty(errors);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(20001)]
+    public void Page_Count_Outside_The_Range_Is_Rejected(int pages)
+    {
+        var errors = ListingValidator.Validate(Valid() with { PageCount = pages });
+        Assert.Contains("pageCount", errors.Keys);
+    }
+
+    [Fact]
+    public void A_Photo_Uploaded_In_Development_May_Be_The_Cover()
+    {
+        var errors = ListingValidator.Validate(Valid() with
+        {
+            CoverUrl = "/api/dev/uploads/listings/6f1c1f9b2d3e4a5b8c7d6e5f4a3b2c1d/9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d.jpg"
+        });
+        Assert.Empty(errors);
+    }
+
+    [Theory]
+    [InlineData("//evil.example/cover.jpg")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("ftp://example.com/cover.jpg")]
+    public void A_Cover_That_Is_Not_An_Http_Image_Is_Rejected(string cover)
+    {
+        var errors = ListingValidator.Validate(Valid() with { CoverUrl = cover });
+        Assert.Contains("coverUrl", errors.Keys);
+    }
+
+    // A draft still needs a price: catalog.listings.listings_price_required enforces it for every
+    // non-EXCHANGE row, so a validator that let a draft through would turn into a 500 at the
+    // database. The draft is relaxed in every other way (title, description, edition, pages).
+    [Fact]
+    public void Draft_Without_Price_Is_Rejected_Like_The_Database_Would()
+    {
+        var errors = ListingValidator.Validate(Valid() with { Status = "DRAFT", PriceEgp = null });
+        Assert.Contains("priceEgp", errors.Keys);
+    }
+
+    // What a draft is relaxed about is the rest of the form: a title and a price are the two things
+    // a listing cannot exist without (both are also NOT NULL / checked in catalog.listings).
+    [Fact]
+    public void Draft_Without_Description_Edition_Or_Pages_Is_Accepted()
+    {
+        var errors = ListingValidator.Validate(Valid() with
+        {
+            Status = "DRAFT", Description = null, Edition = null, PageCount = null
+        });
+        Assert.Empty(errors);
+    }
 }

@@ -96,6 +96,8 @@ export interface BookListing {
   catalogNo?: number | null;
   /** A real cover image (the seller's own photo or the ISBN lookup result). */
   coverUrl?: string | null;
+  /** The seller's own photos, in the order they chose. The first one is the cover on the card. */
+  photos?: { id: string; url: string }[];
   plateTone: PlateTone;
   favoriteCount: number;
   views: number;

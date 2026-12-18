@@ -1,3 +1,4 @@
+using Azbakeya.Infrastructure.Storage;
 using Azbakeya.Modules.Auth;
 
 namespace Azbakeya.Api.Middleware;
@@ -21,7 +22,7 @@ public static class SecurityMiddleware
         });
     }
 
-    public static IApplicationBuilder UseCsrfProtection(this IApplicationBuilder app)
+    public static IApplicationBuilder UseCsrfProtection(this IApplicationBuilder app, bool isDevelopment = false)
     {
         var exempt = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -40,6 +41,15 @@ public static class SecurityMiddleware
             var path = context.Request.Path.Value ?? string.Empty;
 
             if (!isUnsafe || !path.StartsWith("/api", StringComparison.OrdinalIgnoreCase) || exempt.Contains(path))
+            {
+                await next();
+                return;
+            }
+
+            // The Development stand-in for a presigned R2 upload. It is authorised by the one-time
+            // token in the URL, the same way the presigned URL it replaces is, and it exists only in
+            // Development. The double-submit token cannot be sent by a plain presigned PUT.
+            if (isDevelopment && path.StartsWith(LocalObjectStorage.UploadPath, StringComparison.OrdinalIgnoreCase))
             {
                 await next();
                 return;

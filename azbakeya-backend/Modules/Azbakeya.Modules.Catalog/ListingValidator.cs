@@ -57,12 +57,14 @@ public static class ListingValidator
         if (draft.PageCount is < 1 or > 20000)
             Fail("pageCount", "Pages must be between 1 and 20000, or left empty.");
 
-        // A cover is a link to an image (the ISBN lookup returns one); anything else is refused so
-        // the card never points at javascript: or a local path.
+        // A cover is a link to an image (the ISBN lookup returns one), or a path on this site for a
+        // photo the seller uploaded in development, where storage serves files from /api/dev/uploads.
+        // Anything else is refused so the card never points at javascript: or a local file path.
         if (!string.IsNullOrWhiteSpace(draft.CoverUrl))
         {
             var cover = draft.CoverUrl.Trim();
             if (cover.Length > 1000) Fail("coverUrl", "Keep the cover link under 1000 characters.");
+            else if (IsSitePath(cover)) { /* a same-site path: nothing to check beyond the shape */ }
             else if (!Uri.TryCreate(cover, UriKind.Absolute, out var coverUri)
                      || (coverUri.Scheme != Uri.UriSchemeHttp && coverUri.Scheme != Uri.UriSchemeHttps))
                 Fail("coverUrl", "The cover must be an http or https image link.");
@@ -90,7 +92,10 @@ public static class ListingValidator
         else if (!ListingTransitions.IsSellerAssignable(status))
             Fail("status", "A seller cannot set that status.");
 
-        // EXCHANGE listings carry no price; SALE and BOTH must have one.
+        // EXCHANGE listings carry no price; SALE and BOTH must have one. This holds for a draft
+        // too: catalog.listings carries the same rule as a check constraint
+        // (listings_price_required, 001_initial_schema.sql), so a draft without a price would fail
+        // at the database and surface as a 500 rather than a field message.
         if (draft.ListingType is not null && Enum.TryParse<ListingType>(draft.ListingType, true, out type))
         {
             if (type == ListingType.EXCHANGE)
@@ -115,6 +120,13 @@ public static class ListingValidator
 
         return errors;
     }
+
+    /// <summary>
+    /// A path on this site, such as "/api/dev/uploads/listings/....jpg". Protocol-relative values
+    /// ("//elsewhere.example/x.jpg") are not site paths and fall through to the URL check.
+    /// </summary>
+    public static bool IsSitePath(string value) =>
+        value.StartsWith('/') && !value.StartsWith("//", StringComparison.Ordinal);
 
     /// <summary>ISBN-13 check digit: alternating weights 1 and 3, total divisible by 10.</summary>
     public static bool IsValidIsbn13(string value)

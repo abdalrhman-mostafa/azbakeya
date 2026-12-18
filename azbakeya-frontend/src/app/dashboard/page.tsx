@@ -3,9 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DashboardClient } from "@/components/DashboardClient";
 import { VerifyEmailNotice } from "@/components/VerifyEmailNotice";
-import { StoreIcon, UserIcon } from "@/components/icons";
+import { StoreIcon, SwapIcon, UserIcon } from "@/components/icons";
 import { apiGetServer } from "@/lib/api-server";
-import { liveMyListings } from "@/lib/live";
+import { liveMyListings, liveProposals } from "@/lib/live";
 import { cx, pageTitle, pill, pillBase, pillSize } from "@/lib/ui";
 
 export const metadata: Metadata = {
@@ -25,6 +25,15 @@ export default async function DashboardPage() {
 
   const listings = await liveMyListings();
 
+  // A proposal waiting on this seller is the one thing on this page that needs an answer, so the
+  // link to the exchanges says how many there are instead of leaving the page undiscoverable.
+  const proposals = await liveProposals();
+  const pendingExchanges = proposals.filter(
+    (proposal) =>
+      proposal.receiverId === me.user.id &&
+      (proposal.status === "PENDING" || proposal.status === "COUNTERED"),
+  ).length;
+
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -40,6 +49,15 @@ export default async function DashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link href="/exchanges" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+            <SwapIcon size={16} />
+            Book exchanges
+            {pendingExchanges > 0 && (
+              <span className="ml-1 inline-flex min-w-5 items-center justify-center bg-accent px-1.5 text-[11px] font-semibold text-cream-2 tabular-nums">
+                {pendingExchanges}
+              </span>
+            )}
+          </Link>
           <Link href="/profile" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
             <UserIcon size={16} />
             My profile

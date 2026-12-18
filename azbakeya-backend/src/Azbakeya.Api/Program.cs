@@ -75,7 +75,21 @@ builder.Services.AddHttpClient<IBookVisionProvider, OpenAiBookVisionProvider>();
 builder.Services.AddScoped<ShelfScanService>();
 builder.Services.AddScoped<IFavoriteRepository, FavoriteRepository>();
 builder.Services.AddScoped<IChatRepository, ChatRepository>();
-builder.Services.AddSingleton<IObjectStorage, R2ObjectStorage>();
+// Photo storage. R2 when it is configured; otherwise, in Development, the API's own disk, so a
+// checkout with no Cloudflare account can still list a book with photos. Outside Development an
+// unconfigured server keeps the documented 503 rather than writing images to a container's disk.
+builder.Services.AddSingleton<IObjectStorage>(services =>
+{
+    var r2 = new R2ObjectStorage(config);
+    if (r2.IsConfigured || !isDevelopment) return r2;
+
+    var local = new LocalObjectStorage(config);
+    services.GetRequiredService<ILoggerFactory>().CreateLogger("Storage").LogWarning(
+        "Storage is not configured, so Development keeps uploaded photos on local disk at {Root} and " +
+        "serves them from {Path}. Set Storage__Endpoint, Storage__Bucket, Storage__AccessKey and " +
+        "Storage__SecretKey to use Cloudflare R2 instead.", local.Root, LocalObjectStorage.UploadPath);
+    return local;
+});
 builder.Services.AddSingleton<IOutboxWriter, OutboxWriter>();
 builder.Services.AddSingleton<INotificationWriter, NotificationWriter>();
 builder.Services.AddScoped<IExchangeRepository, ExchangeRepository>();
@@ -209,7 +223,7 @@ app.UseSecurityHeaders(isDevelopment);
 app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
-app.UseCsrfProtection();
+app.UseCsrfProtection(isDevelopment);
 app.UseAuthorization();
 
 app.MapOpenApi();
@@ -229,6 +243,10 @@ app.MapGoogleAuthEndpoints(authOptions);
 app.MapUsersEndpoints();
 app.MapCatalogEndpoints();
 app.MapBulkImportEndpoints();
+
+// The local stand-in for R2 exists only where it is registered, and only in Development.
+if (app.Services.GetRequiredService<IObjectStorage>() is LocalObjectStorage)
+    app.MapDevUploadEndpoints();
 app.MapShelfScanEndpoints();
 app.MapEngagementEndpoints();
 app.MapExchangeEndpoints();

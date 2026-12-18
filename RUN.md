@@ -71,8 +71,15 @@ The API reads standard ASP.NET Core configuration. Environment variables use `__
 
 ### Image uploads (Cloudflare R2), all optional
 
-Leave these empty and the photo endpoints answer `503 Image storage is not configured on this
-server`. Nothing else breaks.
+Leave these empty and, **in Development only**, uploaded photos are written to local disk and served
+by the API itself: `Storage:LocalRoot` (default `App_Data/uploads` next to the built API) and the
+routes `/api/dev/uploads/...`. A fresh checkout can list a book with photos with no Cloudflare
+account, and the listing's gallery shows them. The API logs one line at startup saying where the
+files are going.
+
+Outside Development, leaving these empty keeps the documented behaviour: the photo endpoints answer
+`503 Image storage is not configured on this server`, and the sell form shows that sentence instead
+of losing the photo.
 
 | Variable | Example |
 | --- | --- |
@@ -84,6 +91,7 @@ server`. Nothing else breaks.
 | `Storage__PublicBaseUrl` | `https://photos.yourdomain.com` |
 | `Storage__MaxUploadBytes` | `5242880` |
 | `Storage__MaxPhotosPerListing` | `8` |
+| `Storage__LocalRoot` | `App_Data/uploads` under the API's build output | Development only: where the local stand-in for R2 keeps uploaded photos when no bucket is configured |
 | `Storage__UploadUrlTtlSeconds` | `900` |
 
 ### Google sign-in, optional

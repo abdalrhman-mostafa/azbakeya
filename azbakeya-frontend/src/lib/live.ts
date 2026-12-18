@@ -172,6 +172,12 @@ export function toBookListing(listing: ApiListing, names: ReferenceData): BookLi
     pageCount: listing.pageCount ?? null,
     catalogNo: listing.catalogNo ?? null,
     coverUrl: listing.coverUrl ?? null,
+    // The photos the seller uploaded, in their order. Kept as URLs: the gallery shows them as they
+    // were taken, and the plates are only what a listing with no photos falls back to.
+    photos: (listing.photos ?? [])
+      .slice()
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((photo) => ({ id: photo.id, url: photo.imageUrl })),
     plateTone: plateToneOf(listing),
     favoriteCount: 0,
     views: 0,
