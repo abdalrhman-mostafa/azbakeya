@@ -1,0 +1,357 @@
+// Drives Azbakeya in real Chrome the way a buyer or a seller would, and writes down what broke.
+// See README.md for what has to be running first. Evidence lands in ./shots, results in
+// ./results-<run>.json. Exit code 0 means every journey passed with nothing recorded against it.
+import fs from 'node:fs';
+import { chromium } from '../azbakeya-frontend/node_modules/playwright-core/index.mjs';
+
+const BASE = process.env.BASE || 'http://localhost:3000';
+const RUN = process.env.RUN || 'desktop';
+const VP = RUN === 'mobile' ? { width: 390, height: 844 } : { width: 1440, height: 900 };
+const PASS_WORD = 'Azbakeya2026';
+const FIX = new URL('./fixtures/', import.meta.url).pathname;
+const SHOTS = new URL('./shots/', import.meta.url).pathname;
+fs.mkdirSync(SHOTS, { recursive: true });
+
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+const results = [];
+const fail = m => { throw new Error(m); };
+const flat = s => s.replace(/\s+/g, ' ');
+const text = async page => flat(await page.locator('body').innerText());
+
+async function flow(name, fn) {
+  const bag = { console: [], pageerrors: [], failed: [], http: [], anon: false };
+  const context = await browser.newContext({ viewport: VP, isMobile: RUN === 'mobile', hasTouch: RUN === 'mobile' });
+  const page = await context.newPage();
+  page.on('console', m => {
+    if (m.type() !== 'error') return;
+    if (bag.anon && /status of 401/.test(m.text())) return; // guest session probe
+    bag.console.push(m.text().slice(0, 200));
+  });
+  page.on('pageerror', e => bag.pageerrors.push(String(e).slice(0, 200)));
+  page.on('requestfailed', r => {
+    if (/favicon|wa\.me|facebook\.com|instagram\.com|openlibrary|google\.com\/books/.test(r.url())) return;
+    bag.failed.push(r.url().slice(0, 120));
+  });
+  page.on('response', r => {
+    if (r.status() < 400) return;
+    const u = r.url();
+    if (bag.anon && r.status() === 401 && /\/api\/(auth\/me|favorites|notifications)/.test(u)) return;
+    bag.http.push(r.status() + ' ' + u.replace(BASE, ''));
+  });
+  const rec = { flow: name, ok: false, notes: [], issues: [] };
+  const t0 = Date.now();
+  try { await fn(page, rec, bag); rec.ok = true; }
+  catch (e) {
+    rec.notes.push('FAILED: ' + String(e.message || e).slice(0, 240));
+    try { await page.screenshot({ path: `${SHOTS}/${RUN}-${name}-failed.png` }); } catch {}
+  }
+  rec.ms = Date.now() - t0;
+  Object.assign(rec, { console: [...new Set(bag.console)].slice(0, 5), pageerrors: [...new Set(bag.pageerrors)].slice(0, 3), failed: [...new Set(bag.failed)].slice(0, 3), http: [...new Set(bag.http)].slice(0, 5) });
+  results.push(rec);
+  fs.writeFileSync(new URL(`./results-${RUN}.json`, import.meta.url), JSON.stringify(results, null, 1));
+  console.log(`${rec.ok ? 'PASS' : 'FAIL'} ${name} (${rec.ms}ms) ${rec.notes.join(' ; ')}`);
+  await context.close();
+}
+
+async function signIn(page, email = 'nour.hassan@azbakeya.test') {
+  await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
+  await page.fill('input[name=email]', email);
+  await page.fill('input[name=password]', PASS_WORD);
+  await Promise.all([page.waitForLoadState('networkidle').catch(() => {}), page.click('button[type=submit]')]);
+  await page.waitForTimeout(1200);
+}
+
+// The first listing a visitor sees, so the journeys do not hardcode an id from one seed run.
+async function firstListing(page, kind = 'any') {
+  const all = await (await page.request.get(BASE + '/api/listings?pageSize=60')).json();
+  const items = all.items || [];
+  const pick = kind === 'exchange'
+    ? items.find(i => i.listingType === 'EXCHANGE' || i.listingType === 'BOTH')
+    : items[0];
+  if (!pick) fail('no listing in the seed to drive: is the database seeded?');
+  return pick;
+}
+
+await flow('home', async (page, rec, bag) => {
+  bag.anon = true;
+  await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2000);
+  const cards = await page.locator('a[href^="/books/"]').count();
+  rec.notes.push(`listing cards: ${cards}`);
+  if (cards < 4) fail('the home page shows fewer than four listings');
+});
+
+await flow('browse-filters-and-search', async (page, rec, bag) => {
+  bag.anon = true;
+  await page.goto(BASE + '/browse', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  const chips = () => page.locator('button').evaluateAll(bs => bs.map(b => flat(b.innerText).trim()).filter(t => /^[A-Z][A-Z &]+ \d+$/.test(t)));
+  const before = await page.locator('a[href^="/books/"]').count();
+  const genres = await chips();
+  if (!genres.length) fail('no genre chips on /browse');
+  await page.locator('button', { hasText: new RegExp('^' + genres[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }).first().click();
+  await page.waitForTimeout(1800);
+  const after = await page.locator('a[href^="/books/"]').count();
+  rec.notes.push(`${genres[0]} -> ${before} then ${after} cards`);
+  if (after === before && before > 0) rec.issues.push('choosing a genre did not change the result count');
+  const search = page.locator('input[type=search]').first();
+  await search.fill('1984');
+  await search.press('Enter');
+  await page.waitForTimeout(2000);
+  const body = await text(page);
+  rec.notes.push('search 1984: ' + (page.url().replace(BASE, '')));
+  if (!/1984/.test(body)) fail('searching for 1984 returned no result');
+});
+
+await flow('listing-detail-and-contact', async (page, rec, bag) => {
+  bag.anon = true;
+  const listing = await firstListing(page);
+  await page.goto(BASE + '/books/' + listing.id, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  const body = await text(page);
+  if (!body.includes(listing.title.slice(0, 12))) fail('the listing page does not show its title');
+  if (/Cairo · Joined/.test(body)) rec.issues.push('the seller card shows a fallback city instead of the seller real place');
+  await page.getByRole('button', { name: /Contact Seller/i }).first().click();
+  await page.waitForTimeout(800);
+  const dialog = flat(await page.locator('[role=dialog]').first().innerText());
+  rec.notes.push('contact dialog: ' + dialog.slice(0, 90));
+  if (!/Sign in to message|Message on Azbakeya/.test(dialog)) fail('the contact dialog offers no way to reach the seller');
+});
+
+await flow('seller-profile-and-unknown-seller', async (page, rec, bag) => {
+  bag.anon = true;
+  const listing = await firstListing(page);
+  const seller = await (await page.request.get(`${BASE}/api/listings/${listing.id}`)).json();
+  const sellerId = seller.listing.sellerId;
+  await page.goto(`${BASE}/sellers/${sellerId}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  const body = await text(page);
+  rec.notes.push('seller page: ' + body.slice(60, 160));
+  if (/, · Joined/.test(body)) rec.issues.push('the seller page prints an empty place as ", · Joined"');
+  const unknown = await page.goto(`${BASE}/sellers/1`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  rec.notes.push('unknown seller status: ' + unknown.status());
+  if (unknown.status() !== 404) rec.issues.push('a seller id that does not exist does not answer 404');
+});
+
+await flow('register-validation', async (page, rec, bag) => {
+  bag.anon = true;
+  await page.goto(BASE + '/register', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  await page.getByRole('button', { name: /CREATE ACCOUNT/i }).first().click();
+  await page.waitForTimeout(800);
+  const errors = (await page.locator('[role=alert]').allInnerTexts()).join(' ').replace(/\s+/g, ' ');
+  rec.notes.push('errors: ' + errors.slice(0, 120));
+  if (!/Enter your full name/.test(errors)) fail('an empty registration form reports nothing');
+  if (!page.url().includes('/register')) fail('an empty registration form navigated away');
+});
+
+await flow('login-logout', async (page, rec, bag) => {
+  bag.anon = true;
+  await page.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
+  await page.fill('input[name=email]', 'nour.hassan@azbakeya.test');
+  await page.fill('input[name=password]', 'definitely-wrong-1');
+  await page.getByRole('button', { name: /SIGN IN/i }).first().click();
+  await page.waitForTimeout(1800);
+  const wrong = await text(page);
+  if (!/incorrect/i.test(wrong)) fail('a wrong password is not reported');
+  await page.fill('input[name=password]', PASS_WORD);
+  await page.getByRole('button', { name: /SIGN IN/i }).first().click();
+  await page.waitForTimeout(2200);
+  if (!/My listings|My profile/.test(await text(page))) fail('signing in with the right password did not reach the dashboard');
+  const menu = page.locator('header button').filter({ hasText: /\S/ }).last();
+  if (await menu.count()) {
+    await menu.click(); await page.waitForTimeout(600);
+    const item = page.getByRole('menuitem', { name: /Sign out/i }).or(page.getByRole('button', { name: /Sign out/i })).first();
+    if (await item.count()) { await item.click(); await page.waitForTimeout(1800); rec.notes.push('signed out to ' + page.url().replace(BASE, '')); }
+    else rec.issues.push('the account menu has no Sign out item');
+  }
+});
+
+await flow('forgot-password', async (page, rec, bag) => {
+  bag.anon = true;
+  for (const address of ['nour.hassan@azbakeya.test', 'nobody.at.all@azbakeya.test']) {
+    await page.goto(BASE + '/forgot-password', { waitUntil: 'domcontentloaded' });
+    await page.fill('input[name=email]', address);
+    await page.getByRole('button', { name: /SEND|RESET/i }).first().click();
+    await page.waitForTimeout(1800);
+    rec.notes.push(address.split('@')[0] + ': ' + (await text(page)).slice(160, 260));
+  }
+});
+
+await flow('sell-publish-and-edit', async (page, rec, bag) => {
+  await signIn(page);
+  await page.goto(BASE + '/sell', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: /PUBLISH LISTING/i }).first().click();
+  await page.waitForTimeout(1200);
+  const summary = await text(page);
+  if (!/needs? fixing|Describe the copy|Enter/i.test(summary)) fail('publishing an empty form says nothing about what is missing');
+  const title = 'Verify ' + Date.now();
+  await page.fill('input[name=title]', title);
+  await page.fill('input[name=author]', 'Verification Author');
+  await page.fill('textarea[name=description]', 'Copy used by verify/verify.mjs.');
+  await page.fill('input[name=quantity]', '1');
+  await page.selectOption('select[name=genre]', { index: 1 });
+  await page.locator('button', { hasText: /^Good$/ }).first().click();
+  await page.locator('button', { hasText: /^For Sale$/ }).first().click();
+  await page.fill('input[name=price]', '75');
+  await page.selectOption('select[name=governorate]', { index: 1 });
+  await page.waitForTimeout(700);
+  await page.selectOption('select[name=district]', { index: 1 });
+  await page.setInputFiles('input[type=file]', [FIX + 'photo1.png', FIX + 'photo2.png']);
+  await page.waitForTimeout(3000);
+  await page.getByRole('button', { name: /PUBLISH LISTING/i }).first().click();
+  await page.waitForTimeout(4500);
+  if (!/\/books\//.test(page.url())) fail('publishing did not open the new listing: ' + page.url());
+  const id = page.url().split('/books/')[1];
+  const body = await text(page);
+  if (!/75\s*EGP/.test(body)) fail('the published listing does not show the price that was set');
+  rec.notes.push('published ' + id);
+  await page.goto(`${BASE}/sell?id=${id}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2000);
+  if ((await page.inputValue('input[name=title]')) !== title) fail('the edit form did not load the listing');
+  await page.fill('input[name=price]', '88');
+  await page.getByRole('button', { name: /SAVE/i }).first().click();
+  await page.waitForTimeout(2500);
+  await page.goto(BASE + '/books/' + id, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  if (!/88\s*EGP/.test(await text(page))) fail('the edited price is not on the listing');
+});
+
+await flow('sell-edit-refused-to-a-non-owner', async (page, rec, bag) => {
+  await signIn(page, 'karim.mostafa@azbakeya.test');
+  const other = await firstListing(page);
+  await page.goto(`${BASE}/sell?id=${other.id}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  if (await page.locator('input[name=title]').count()) rec.issues.push('a non-owner gets the edit form for someone else listing');
+  rec.notes.push('non-owner page: ' + (await text(page)).slice(60, 140));
+});
+
+await flow('favourites', async (page, rec, bag) => {
+  await signIn(page);
+  const listing = await firstListing(page);
+  await page.goto(BASE + '/books/' + listing.id, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  const heart = page.getByRole('button', { name: /favorite|saved/i }).first();
+  if (!(await heart.count())) fail('no favourite button on the listing');
+  if (!/saved/i.test(await heart.innerText())) { await heart.click(); await page.waitForTimeout(1800); }
+  await page.goto(BASE + '/favorites', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  const cards = await page.locator('a[href^="/books/"]').count();
+  rec.notes.push('favourites: ' + cards);
+  if (!cards) fail('the favourite did not appear on /favorites');
+});
+
+await flow('messages', async (page, rec, bag) => {
+  await signIn(page);
+  await page.goto(BASE + '/messages', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2200);
+  const message = 'Verification message ' + Date.now();
+  await page.fill('textarea[placeholder*="message" i]', message);
+  await page.getByRole('button', { name: /^Send$/i }).first().click();
+  await page.waitForTimeout(2200);
+  if (!(await text(page)).includes(message)) fail('the sent message is not in the thread');
+});
+
+await flow('exchange-proposal', async (page, rec, bag) => {
+  await signIn(page);
+  const listing = await firstListing(page, 'exchange');
+  await page.goto(BASE + '/books/' + listing.id, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  const propose = page.getByRole('button', { name: /Propose an Exchange/i }).first();
+  if (!(await propose.count())) fail('an exchangeable listing has no Propose an Exchange button');
+  await propose.click();
+  await page.waitForTimeout(1000);
+  await page.getByRole('button', { name: /Send Exchange Proposal/i }).first().click();
+  await page.waitForTimeout(2500);
+  const dialog = flat(await page.locator('[role=dialog]').first().innerText());
+  if (!/Proposal sent/i.test(dialog)) fail('the proposal was not confirmed');
+  await page.goto(BASE + '/exchanges', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  rec.notes.push('exchanges page: ' + (await text(page)).slice(60, 130));
+});
+
+await flow('bulk-sheet-import', async (page, rec, bag) => {
+  await signIn(page);
+  await page.goto(BASE + '/sell/bulk', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  const template = await page.request.get(BASE + '/api/listings/bulk/template');
+  if (template.status() !== 200) fail('the template does not download');
+  await page.setInputFiles('input[type=file]', FIX + 'good.csv');
+  await page.waitForTimeout(800);
+  await page.getByRole('button', { name: /CHECK THE SHEET/i }).first().click();
+  await page.waitForTimeout(3000);
+  const preview = await text(page);
+  const importBtn = page.locator('button', { hasText: /^IMPORT \d+ LISTINGS?$/ }).first();
+  const label = await importBtn.innerText().catch(() => '');
+  rec.notes.push('preview: ' + label + ' | ' + preview.slice(preview.indexOf('rows will be imported'), preview.indexOf('rows will be imported') + 60));
+  if (/IMPORT 0/.test(label)) rec.issues.push('a valid sheet imported no rows: ' + preview.slice(preview.indexOf('LINE'), preview.indexOf('LINE') + 200));
+  await page.goto(BASE + '/sell/bulk', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  await page.setInputFiles('input[type=file]', FIX + 'bad.csv');
+  await page.waitForTimeout(700);
+  await page.getByRole('button', { name: /CHECK THE SHEET/i }).first().click();
+  await page.waitForTimeout(2500);
+  const bad = await text(page);
+  if (!/IMPORT 0/.test(bad)) rec.issues.push('a sheet with a bad price was offered for import');
+});
+
+await flow('photo-page-without-a-vision-key', async (page, rec, bag) => {
+  await signIn(page);
+  await page.goto(BASE + '/sell/photo', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  await page.setInputFiles('input[type=file]', FIX + 'photo1.png');
+  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: /READ THE SHELF/i }).first().click();
+  await page.waitForTimeout(3000);
+  const body = await text(page);
+  rec.notes.push('after reading: ' + body.slice(body.indexOf('The photos'), body.indexOf('The photos') + 160));
+  if (!/not configured|no key|unavailable|503/i.test(body)) rec.issues.push('the photo page says nothing when the vision key is missing');
+});
+
+await flow('dashboard-and-store', async (page, rec, bag) => {
+  await signIn(page);
+  await page.goto(BASE + '/dashboard', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2000);
+  const body = await text(page);
+  if (!/My listings/.test(body)) fail('the dashboard does not list the seller listings');
+  rec.notes.push('dashboard actions: ' + ['MARK RESERVED', 'EDIT', 'VIEW'].filter(a => body.includes(a)).join(','));
+  await page.goto(BASE + '/dashboard/store', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  if (!/individual seller/.test(await text(page))) rec.issues.push('an individual account is not told why the store page is not theirs');
+});
+
+await flow('notifications-and-admin', async (page, rec, bag) => {
+  await signIn(page, 'yasmin.ashraf@azbakeya.test');
+  await page.goto(BASE + '/notifications', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  const before = (await text(page)).match(/(\d+) unread/);
+  rec.notes.push('unread: ' + (before ? before[0] : 'none'));
+  const mark = page.getByRole('button', { name: /MARK ALL AS READ/i }).first();
+  if (await mark.count()) { await mark.click(); await page.waitForTimeout(2000); }
+  else rec.issues.push('no MARK ALL AS READ button');
+  await page.goto(BASE + '/admin', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  if (!/for admins/i.test(await text(page))) rec.issues.push('a non-admin can see the moderation console');
+});
+
+await flow('not-found-and-mobile-layout', async (page, rec, bag) => {
+  bag.anon = true;
+  const missing = await page.goto(BASE + '/this-page-does-not-exist', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1000);
+  if (missing.status() !== 404) rec.issues.push('an unknown route does not answer 404');
+  for (const route of ['/', '/browse', '/login']) {
+    await page.goto(BASE + route, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1200);
+    const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
+    rec.notes.push(`${route} ${m.sw}/${m.iw}`);
+    if (m.sw > m.iw + 1) rec.issues.push(`horizontal overflow on ${route}: ${m.sw} > ${m.iw}`);
+  }
+});
+
+await browser.close();
+const bad = results.filter(r => !r.ok || r.issues.length || r.console.length || r.pageerrors.length || r.failed.length || r.http.length);
+console.log(`\n${results.length} journeys, ${results.filter(r => r.ok).length} passed, ${bad.length} with something recorded`);
+for (const r of bad) console.log(`  ${r.flow}: ${[...r.issues, ...r.console, ...r.pageerrors, ...r.failed, ...r.http].slice(0, 2).join(' | ')}`);
+process.exit(bad.length ? 1 : 0);

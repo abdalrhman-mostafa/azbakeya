@@ -1,0 +1,3 @@
+title,author,publisher,condition,price,genre,isbn,copies,cover_url,governorate,district,language,branch
+"Test Book One","Test Author","Test Press",Good,120,Poetry,9780140449136,1,,Cairo,Nasr City,en,
+"Test Book Two","Other Author",,LikeNew,80,Fantasy,,1,,Giza,Dokki,en,
