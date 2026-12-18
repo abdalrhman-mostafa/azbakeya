@@ -175,7 +175,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
               </div>
               <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
                 <SellerTypePill type={seller.type} />
-                <VerifiedPill verified={seller.verified} />
+                <VerifiedPill verified={seller.verified} type={seller.type} />
               </div>
             </div>
 

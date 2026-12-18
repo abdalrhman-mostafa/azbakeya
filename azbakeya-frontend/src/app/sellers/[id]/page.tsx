@@ -44,7 +44,7 @@ export default async function SellerPage({
                 {seller.name}
               </h1>
               <SellerTypePill type={seller.type} />
-              <VerifiedPill verified={seller.verified} tone="slate" />
+              <VerifiedPill verified={seller.verified} type={seller.type} tone="slate" />
             </div>
             <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-taupe">
               <MapPinIcon size={14} />

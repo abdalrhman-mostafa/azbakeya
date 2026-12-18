@@ -72,14 +72,22 @@ export function ExchangeBadge({ status }: { status: ExchangeStatus }) {
   );
 }
 
+/**
+ * The verified badge, which only a bookstore can earn: the API sets `verified` when the store
+ * profile has a `verified_at`, and never for an individual, whose account is email-verified and
+ * which this badge does not speak about. The type is required rather than optional so a caller
+ * cannot render "Verified Bookstore" beside a person.
+ */
 export function VerifiedPill({
   verified,
+  type,
   tone = "slate",
 }: {
   verified: boolean;
+  type: "Individual" | "Bookstore";
   tone?: "slate" | "lavender" | "sage";
 }) {
-  if (!verified) return null;
+  if (!verified || type !== "Bookstore") return null;
   const tones = {
     slate: "text-brown-2",
     lavender: "text-brown-2",

@@ -68,3 +68,14 @@ query. Open Library is doing all the work, and it turns out to carry the Arabic 
   of `بين القصرين`, which is the intended behaviour.
 - `npm test` (14 units: the title matcher, the sheet parser, the limiter), lint, `tsc`, `next build`,
   and `dotnet build Azbakeya.slnx` on .NET 10.
+
+## A second fix: the verified badge on an individual seller
+
+The seller card rendered "Verified Bookstore" beside anyone whose profile carried `verified`, and
+`VerifiedPill` never looked at the account type. The API is right about the data (`verified` is
+`bookstore_profiles.verified_at is not null`, so an individual is always false), but the component
+believed a bare boolean, and any surface that ever sets it for a person would have printed a
+bookstore badge next to their name. `VerifiedPill` now requires the seller's type and renders only
+for a bookstore, so the badge cannot appear on a person by construction. Checked in Chrome: an
+individual with `verified` true shows only the INDIVIDUAL chip, and a bookstore still shows the
+badge.
