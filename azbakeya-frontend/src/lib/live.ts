@@ -237,7 +237,7 @@ async function branchPlaces(): Promise<{
   };
 }
 
-export async function liveSeller(id: string, fallbackName = "Azbakeya seller"): Promise<Seller | null> {
+export async function liveSeller(id: string): Promise<Seller | null> {
   // One call answers the whole seller card: the display name (store name or person), the store
   // bio, and the two contact channels. A seller who has set neither still comes back with the
   // name, so the page can say so plainly instead of showing an empty contact box.
@@ -272,33 +272,28 @@ export async function liveSeller(id: string, fallbackName = "Azbakeya seller"): 
   ]);
 
   if (!profile) {
-    // The account itself could not be read. Better an honest placeholder than a wrong name.
-    return {
-      id,
-      name: fallbackName,
-      type: "Individual",
-      verified: false,
-      governorate: "",
-      district: "",
-      bio: "",
-      joinedAt: "",
-    };
+    // There is no such account. A placeholder here would put a made-up seller and their stock on
+    // the page, so the caller gets nothing and the page answers 404.
+    return null;
   }
 
   // A branch carries a district id and its hours as jsonb; the public card shows the names and
-  // the hours a store actually saved, not an empty line.
+  // the hours a store actually saved, not an empty line. The account's own district is resolved
+  // the same way, so the card never shows a blank place or a guessed city.
   const branches = store?.branches ?? [];
-  const places = branches.some((branch) => branch.districtId !== null)
+  const places = profile.districtId !== null || branches.some((branch) => branch.districtId !== null)
     ? await branchPlaces()
     : null;
+  const ownDistrict = profile.districtId === null ? undefined : places?.districts.get(profile.districtId);
 
   return {
     id: profile.id,
     name: profile.storeName ?? profile.displayName,
     type: profile.accountType === "BOOKSTORE" ? "Bookstore" : "Individual",
     verified: profile.verified,
-    governorate: "",
-    district: "",
+    governorate:
+      ownDistrict === undefined ? "" : (places?.governorates.get(ownDistrict.governorateId) ?? ""),
+    district: ownDistrict?.name ?? "",
     bio: profile.bio ?? "",
     joinedAt: profile.createdAt ? profile.createdAt.slice(0, 10) : "",
     whatsapp: profile.whatsappNumber ?? undefined,

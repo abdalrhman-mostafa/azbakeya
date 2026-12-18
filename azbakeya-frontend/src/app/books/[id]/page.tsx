@@ -36,7 +36,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
 
   // A bookstore has a public store page; an individual seller has none, so the listing is all we show.
   const seller =
-    (await liveSeller(book.sellerId, "Individual seller")) ?? {
+    (await liveSeller(book.sellerId)) ?? {
       id: book.sellerId,
       name: "Individual seller",
       type: "Individual" as const,
@@ -183,7 +183,9 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
 
             <p className="t-meta mt-3 flex items-center gap-1.5 text-muted">
               <MapPinIcon size={14} />
-              {[seller.district, seller.governorate].filter(Boolean).join(", ") || "Cairo"}
+              {[seller.district, seller.governorate].filter(Boolean).join(", ") ||
+                [book.district, book.governorate].filter(Boolean).join(", ") ||
+                "Egypt"}
               {seller.joinedAt ? ` · Joined ${formatDate(seller.joinedAt)}` : ""}
             </p>
 

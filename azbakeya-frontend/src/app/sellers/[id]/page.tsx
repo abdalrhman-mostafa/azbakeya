@@ -48,8 +48,10 @@ export default async function SellerPage({
             </div>
             <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-taupe">
               <MapPinIcon size={14} />
-              {seller.district}, {seller.governorate} · Joined{" "}
-              {formatDate(seller.joinedAt)}
+              {[[seller.district, seller.governorate].filter(Boolean).join(", "),
+                seller.joinedAt ? `Joined ${formatDate(seller.joinedAt)}` : ""]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
             <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-charcoal/85">
               {seller.bio}
