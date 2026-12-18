@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import sharp from "sharp";
+import { allow, tooManyRequests } from "@/lib/rate-limit";
 
 /**
  * Cover images by ISBN.
@@ -160,6 +161,10 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ isbn: string }> },
 ) {
+  // Before any upstream call: an ISBN this instance has never seen costs two requests to Google
+  // Books and Open Library, and their quota is not ours to spend on a loop.
+  if (!allow("covers", request)) return tooManyRequests();
+
   const { isbn } = await params;
   const clean = isbn.replace(/[^0-9Xx]/g, "").toUpperCase();
   if (!isIsbn13(clean) && !isIsbn10(clean)) {

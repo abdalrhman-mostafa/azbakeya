@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { allow, tooManyRequests } from "@/lib/rate-limit";
 
 /**
  * ISBN lookup for the sell flow.
@@ -135,9 +136,13 @@ async function fromOpenLibrary(isbn: string): Promise<IsbnBook | null> {
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ isbn: string }> },
 ) {
+  // Before any upstream call: Google Books has a per-IP daily quota and no key here, so a script
+  // walking ISBNs can take the lookup away from everyone for the rest of the day.
+  if (!allow("isbn", request)) return tooManyRequests();
+
   const { isbn: raw } = await params;
   const isbn = cleanIsbn(raw);
   if (!isbn) {
