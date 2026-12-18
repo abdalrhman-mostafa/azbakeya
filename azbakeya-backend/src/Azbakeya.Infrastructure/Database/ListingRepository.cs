@@ -65,6 +65,14 @@ public sealed class ListingRepository : IListingRepository
         return new ListingPage(rows.Select(r => r.ToDomain()).ToList(), total);
     }
 
+    public async Task<bool> HasActiveListingAsync(Guid sellerId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteScalarAsync<bool>(
+            "select exists (select 1 from catalog.listings where seller_id = @sellerId and status = 'ACTIVE')",
+            new { sellerId });
+    }
+
     public async Task<IReadOnlyList<GenreCount>> GenreCountsAsync(CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);

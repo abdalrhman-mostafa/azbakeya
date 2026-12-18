@@ -44,13 +44,19 @@ public store page exposes a store's name and branches, which is intended, but it
 a given user id exists. **Accepted risk; document it.**
 
 ### Scraping the catalogue
-The public search endpoint is unauthenticated and unlimited. There is no per-IP limit on it, so the
-entire active catalogue can be pulled. If the catalogue is a business asset, this needs a limit and
-possibly pagination caps. **Gap.**
+The public search endpoint is unauthenticated, so the active catalogue can be pulled page by page
+(60 listings at a time). It is rate limited per address and per route (`RateLimiting:PublicPermitLimit`,
+default 300 a minute), which slows a script down without stopping a patient one. Pulling a public
+catalogue is a business question more than a security one; a stricter cap belongs in front of the API
+(Cloudflare) if it matters. **Accepted, with the rate limit as the mitigation.**
 
 ### Contact harvesting
-Seller contact details are not returned by the listing endpoints today. Contact clicks are recorded
-per logged-in viewer, which means a scraper with an account can still harvest by clicking. **Gap.**
+The listing endpoints return a seller id, never a contact detail. The public seller card
+(`GET /api/users/{id}/public`) returns the WhatsApp number and Facebook link only for an account that
+has at least one active listing, so walking every user id no longer collects the details of people who
+never listed anything. A script that walks the listings and then each seller's card can still collect
+the sellers' numbers: that is the cost of a marketplace where the buyer contacts the seller directly.
+The `public` rate limit applies to both routes. **Accepted, with the rate limit as the mitigation.**
 
 ### Exchange double-commit
 This is the highest-value integrity threat: promising one book to two people. Defence is two partial

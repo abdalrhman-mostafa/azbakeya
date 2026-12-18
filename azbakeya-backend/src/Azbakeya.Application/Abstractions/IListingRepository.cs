@@ -77,6 +77,13 @@ public interface IListingRepository
     Task<ListingPage> SearchAsync(ListingQuery query, CancellationToken ct);
     Task<ListingPage> ListBySellerAsync(Guid sellerId, int page, int pageSize, CancellationToken ct);
 
+    /// <summary>
+    /// Whether this seller has anything on sale right now. The public seller card publishes contact
+    /// details only for a seller who does: an account with nothing listed is a buyer, and a buyer's
+    /// WhatsApp number is not the site's to hand out.
+    /// </summary>
+    Task<bool> HasActiveListingAsync(Guid sellerId, CancellationToken ct);
+
     /// <summary>Active listings per genre. The browse index prints these numbers next to a genre.</summary>
     Task<IReadOnlyList<GenreCount>> GenreCountsAsync(CancellationToken ct);
     Task<Listing> CreateAsync(NewListing listing, CancellationToken ct);

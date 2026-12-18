@@ -21,10 +21,18 @@ public static class UsersEndpoints
         // The seller card every public page renders. It answers with what a buyer needs to reach
         // the seller and nothing else: no email, no account phone, no district of a person who did
         // not set one.
-        users.MapGet("/{id:guid}/public", async (Guid id, IUserRepository repo, CancellationToken ct) =>
+        //
+        // Contact details are published only for a seller who has something on sale. An account with
+        // nothing listed is a buyer, and walking every id must not collect the WhatsApp numbers of
+        // people who never offered anything. A buyer opening a live listing still gets them, because
+        // that seller has an active listing by definition.
+        users.MapGet("/{id:guid}/public", async (Guid id, IUserRepository repo, IListingRepository listings,
+            CancellationToken ct) =>
         {
             var profile = await repo.FindPublicProfileAsync(id, ct);
             if (profile is null) return Results.NotFound();
+
+            var reachable = await listings.HasActiveListingAsync(id, ct);
 
             return Results.Ok(new
             {
@@ -33,13 +41,13 @@ public static class UsersEndpoints
                 accountType = profile.AccountType,
                 verified = profile.Verified,
                 bio = profile.Bio,
-                whatsappNumber = profile.WhatsappNumber,
-                facebookUrl = profile.FacebookUrl,
+                whatsappNumber = reachable ? profile.WhatsappNumber : null,
+                facebookUrl = reachable ? profile.FacebookUrl : null,
                 districtId = profile.DistrictId,
                 createdAt = profile.CreatedAt,
                 storeName = profile.StoreName
             });
-        }).WithName("PublicUserProfile");
+        }).RequireRateLimiting("public").WithName("PublicUserProfile");
 
         users.MapPatch("/me", async (ProfileUpdateRequest request, HttpContext http,
             IUserRepository repo, ILocationRepository locations, CancellationToken ct) =>

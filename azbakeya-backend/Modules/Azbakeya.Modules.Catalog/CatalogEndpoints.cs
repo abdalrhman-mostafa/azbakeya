@@ -63,6 +63,8 @@ public static class CatalogEndpoints
                 edition?.Publisher, edition?.Language, edition?.PublicationYear));
         }).RequireAuthorization().WithName("CreateCatalogBook");
 
+        // The list a scraper walks to find every seller id. Rate limited per address, generously,
+        // because server-rendered browse pages call this from the proxy's address.
         catalog.MapGet("/listings", async (HttpRequest request, IListingRepository repo, CancellationToken ct) =>
         {
             if (!TryParseQuery(request, out var query, out var problem)) return problem!;
@@ -70,7 +72,7 @@ public static class CatalogEndpoints
             return Results.Ok(PagedResponse<ListingResponse>.From(
                 page.Items.Select(l => ListingMapper.ToResponse(l, Array.Empty<ListingPhoto>())).ToList(),
                 query.Page, query.PageSize, page.Total));
-        }).WithName("SearchListings");
+        }).RequireRateLimiting("public").WithName("SearchListings");
 
         // The numbers beside each genre in the browse index and the category strip.
         catalog.MapGet("/listings/genre-counts", async (IListingRepository repo, CancellationToken ct) =>
