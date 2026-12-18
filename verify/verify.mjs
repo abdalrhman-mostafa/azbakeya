@@ -205,10 +205,18 @@ await flow('sell-publish-and-edit', async (page, rec, bag) => {
   await page.waitForTimeout(3000);
   await page.getByRole('button', { name: /PUBLISH LISTING/i }).first().click();
   await page.waitForTimeout(4500);
-  if (!/\/books\//.test(page.url())) fail('publishing did not open the new listing: ' + page.url());
-  const id = page.url().split('/books/')[1];
+  // Publishing answers with a success card on the same URL, not a redirect: the form is replaced by
+  // "Listing published". The listing itself is reached from the dashboard.
+  const done = await text(page);
+  if (!/Listing published/.test(done)) fail('publishing showed no confirmation: ' + done.slice(0, 160));
+  const dashboard = await (await page.request.get(BASE + '/api/listings?pageSize=5')).json();
+  const id = (dashboard.items || []).find(i => i.title === title)?.id;
+  if (!id) fail('the published listing is not in the catalogue');
+  await page.goto(BASE + '/books/' + id, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
   const body = await text(page);
   if (!/75\s*EGP/.test(body)) fail('the published listing does not show the price that was set');
+  if (!/PLATE|Photo/.test(body)) rec.issues.push('the published listing shows no photo gallery');
   rec.notes.push('published ' + id);
   await page.goto(`${BASE}/sell?id=${id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(2000);

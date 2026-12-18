@@ -1,6 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { BookmarkIcon } from "@/components/icons";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
+
+export const metadata: Metadata = {
+  title: "Page not found",
+  description: "The page you asked for is not here. Browse the books that are.",
+};
 
 export default function NotFound() {
   return (
