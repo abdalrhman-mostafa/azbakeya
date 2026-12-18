@@ -48,29 +48,34 @@ public class SevenFixesApiTests : IClassFixture<ApiFactory>
         return await client.SendAsync(request);
     }
 
-    private static object Listing(
+    private static async Task<object> BuildListingAsync(
+        HttpClient client,
         string title,
         string? publisher = null,
         string? coverUrl = null,
-        string? isbn = null) => new
+        string? isbn = null)
     {
-        title,
-        authorText = "Paulo Coelho",
-        isbn13 = isbn,
-        language = "en",
-        genreId = 1,
-        governorateId = 1,
-        districtId = 1,
-        listingType = "SALE",
-        condition = "GOOD",
-        description = "A clean copy.",
-        publisher,
-        coverUrl,
-        priceEgp = 140m,
-        quantity = 1,
-        sourceMethod = "ISBN_SCAN",
-        status = "ACTIVE"
-    };
+        var (governorateId, districtId) = await TestLocations.FirstAsync(client);
+        return new
+        {
+            title,
+            authorText = "Paulo Coelho",
+            isbn13 = isbn,
+            language = "en",
+            genreId = 1,
+            governorateId,
+            districtId,
+            listingType = "SALE",
+            condition = "GOOD",
+            description = "A clean copy.",
+            publisher,
+            coverUrl,
+            priceEgp = 140m,
+            quantity = 1,
+            sourceMethod = "ISBN_SCAN",
+            status = "ACTIVE"
+        };
+    }
 
     [Fact]
     public async Task Districts_Cover_Every_Governorate()
@@ -101,7 +106,8 @@ public class SevenFixesApiTests : IClassFixture<ApiFactory>
     public async Task Listing_Keeps_The_Publisher_And_The_Cover()
     {
         var client = await SignedInAsync(_factory);
-        var created = await PostListingAsync(client, Listing(
+        var created = await PostListingAsync(client, await BuildListingAsync(
+            client,
             "The Alchemist",
             publisher: "HarperOne",
             coverUrl: "https://covers.openlibrary.org/b/id/15091614-M.jpg",
@@ -122,7 +128,8 @@ public class SevenFixesApiTests : IClassFixture<ApiFactory>
     public async Task Listing_Refuses_A_Cover_That_Is_Not_Http()
     {
         var client = await SignedInAsync(_factory);
-        var response = await PostListingAsync(client, Listing("Bad cover", coverUrl: "javascript:alert(1)"));
+        var response = await PostListingAsync(
+            client, await BuildListingAsync(client, "Bad cover", coverUrl: "javascript:alert(1)"));
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -134,7 +141,8 @@ public class SevenFixesApiTests : IClassFixture<ApiFactory>
     {
         var client = await SignedInAsync(_factory);
         var title = $"Visible {Guid.NewGuid():N}";
-        Assert.Equal(HttpStatusCode.Created, (await PostListingAsync(client, Listing(title))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,
+            (await PostListingAsync(client, await BuildListingAsync(client, title))).StatusCode);
 
         // This is the exact query /browse sends: server-side filtering, page 1, the card page size.
         var page = await client.GetFromJsonAsync<JsonElement>(

@@ -56,13 +56,14 @@ public class TrustAndSafetyTests : IClassFixture<ApiFactory>
 
     private static async Task<Guid> ListingAsync(HttpClient client, string title = "كتاب للاختبار")
     {
+        var (governorateId, districtId) = await TestLocations.FirstAsync(client);
         var response = await SendAsync(client, HttpMethod.Post, "/api/listings", new
         {
             title,
             language = "ar",
             genreId = 1,
-            governorateId = 1,
-            districtId = 1,
+            governorateId,
+            districtId,
             listingType = "SALE",
             condition = "GOOD",
             priceEgp = 100m,
@@ -84,11 +85,12 @@ public class TrustAndSafetyTests : IClassFixture<ApiFactory>
             new { storeName = "مكتبة النيل", bio = "كتب جديدة ومستعملة" });
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
 
+        var (_, branchDistrictId) = await TestLocations.FirstAsync(store);
         var branch = await SendAsync(store, HttpMethod.Post, "/api/bookstores/me/branches", new
         {
             label = "الفرع الرئيسي",
             streetAddress = "١٢ شارع طلعت حرب",
-            districtId = 1,
+            districtId = branchDistrictId,
             workingHours = new { saturday = "10:00-22:00" }
         });
         Assert.Equal(HttpStatusCode.Created, branch.StatusCode);
@@ -116,13 +118,14 @@ public class TrustAndSafetyTests : IClassFixture<ApiFactory>
 
         await ListingAsync(store, "الكتاب الأول");
 
+        var (governorateId, districtId) = await TestLocations.FirstAsync(store);
         var second = await SendAsync(store, HttpMethod.Post, "/api/listings", new
         {
             title = "الكتاب الثاني",
             language = "ar",
             genreId = 1,
-            governorateId = 1,
-            districtId = 1,
+            governorateId,
+            districtId,
             listingType = "SALE",
             condition = "GOOD",
             priceEgp = 100m,

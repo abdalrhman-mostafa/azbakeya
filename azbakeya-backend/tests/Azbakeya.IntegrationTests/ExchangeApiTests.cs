@@ -32,6 +32,7 @@ public class ExchangeApiTests : IClassFixture<ApiFactory>
 
     private static async Task<Guid> ListingAsync(HttpClient client, string title)
     {
+        var (governorateId, districtId) = await TestLocations.FirstAsync(client);
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/listings")
         {
             Content = JsonContent.Create(new
@@ -39,8 +40,8 @@ public class ExchangeApiTests : IClassFixture<ApiFactory>
                 title,
                 language = "ar",
                 genreId = 1,
-                governorateId = 1,
-                districtId = 1,
+                governorateId,
+                districtId,
                 listingType = "EXCHANGE",
                 condition = "GOOD",
                 quantity = 1,

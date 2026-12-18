@@ -45,13 +45,14 @@ public class NotificationAndAdsTests : IClassFixture<ApiFactory>
 
     private static async Task<Guid> ListingAsync(HttpClient client, string title, string listingType = "EXCHANGE")
     {
+        var (governorateId, districtId) = await TestLocations.FirstAsync(client);
         var response = await SendAsync(client, HttpMethod.Post, "/api/listings", new
         {
             title,
             language = "ar",
             genreId = 1,
-            governorateId = 1,
-            districtId = 1,
+            governorateId,
+            districtId,
             listingType,
             condition = "GOOD",
             priceEgp = listingType == "EXCHANGE" ? (decimal?)null : 150m,

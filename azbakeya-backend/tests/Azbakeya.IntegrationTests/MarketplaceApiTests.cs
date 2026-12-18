@@ -38,6 +38,7 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
         string listingType = "SALE", int quantity = 2, string status = "ACTIVE")
     {
         var token = await CsrfAsync(client);
+        var (governorateId, districtId) = await TestLocations.FirstAsync(client);
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/listings")
         {
             Content = JsonContent.Create(new
@@ -46,8 +47,8 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
                 authorText = "نجيب محفوظ",
                 language = "ar",
                 genreId = 1,
-                governorateId = 1,
-                districtId = 1,
+                governorateId,
+                districtId,
                 listingType,
                 condition = "GOOD",
                 description = "نسخة جيدة",

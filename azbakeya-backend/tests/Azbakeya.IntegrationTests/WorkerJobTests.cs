@@ -77,6 +77,7 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
 
     private static async Task<Guid> ListingAsync(HttpClient client, string title, string listingType = "EXCHANGE")
     {
+        var (governorateId, districtId) = await TestLocations.FirstAsync(client);
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/listings")
         {
             Content = JsonContent.Create(new
@@ -84,8 +85,8 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
                 title,
                 language = "ar",
                 genreId = 1,
-                governorateId = 1,
-                districtId = 1,
+                governorateId,
+                districtId,
                 listingType,
                 condition = "GOOD",
                 priceEgp = listingType == "EXCHANGE" ? (decimal?)null : 100m,

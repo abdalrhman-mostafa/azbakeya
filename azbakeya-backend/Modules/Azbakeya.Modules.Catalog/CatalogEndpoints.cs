@@ -105,7 +105,7 @@ public static class CatalogEndpoints
 
         catalog.MapPost("/listings", async (CreateListingRequest request, HttpContext http,
             IListingRepository repo, ICatalogRepository catalogRepo, IBookstoreRepository bookstores,
-            CancellationToken ct) =>
+            ILocationRepository locations, CancellationToken ct) =>
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
             var accountType = http.User.FindFirstValue("account_type");
@@ -150,6 +150,12 @@ public static class CatalogEndpoints
             if (!await catalogRepo.GenreExistsAsync(request.GenreId, ct))
                 return Results.ValidationProblem(Problem("genreId", "Unknown genre."));
 
+            // The district and the governorate are one place. A pair that does not exist is a field
+            // error here, rather than a composite foreign key violation that comes back as a 500.
+            if (!await DistrictIsInGovernorateAsync(locations, draft.GovernorateId, draft.DistrictId, ct))
+                return Results.ValidationProblem(
+                    Problem("districtId", "Choose a district inside the chosen governorate."));
+
             if (request.BookEditionId is { } editionId && await catalogRepo.GetEditionAsync(editionId, ct) is null)
                 return Results.ValidationProblem(Problem("bookEditionId", "Unknown book edition."));
 
@@ -183,7 +189,8 @@ public static class CatalogEndpoints
         }).RequireAuthorization().WithName("CreateListing");
 
         catalog.MapPatch("/listings/{id:guid}", async (Guid id, UpdateListingRequest request, HttpContext http,
-            IListingRepository repo, ICatalogRepository catalogRepo, CancellationToken ct) =>
+            IListingRepository repo, ICatalogRepository catalogRepo, ILocationRepository locations,
+            CancellationToken ct) =>
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
 
@@ -228,6 +235,11 @@ public static class CatalogEndpoints
 
             if (request.GenreId is { } genreId && !await catalogRepo.GenreExistsAsync(genreId, ct))
                 return Results.ValidationProblem(Problem("genreId", "Unknown genre."));
+
+            if ((request.GovernorateId is not null || request.DistrictId is not null)
+                && !await DistrictIsInGovernorateAsync(locations, merged.GovernorateId, merged.DistrictId, ct))
+                return Results.ValidationProblem(
+                    Problem("districtId", "Choose a district inside the chosen governorate."));
 
             var patch = new ListingPatch
             {
@@ -390,6 +402,14 @@ public static class CatalogEndpoints
 
     private static Guid? CurrentUserId(HttpContext http) =>
         Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+
+    /// <summary>Whether a district exists inside a governorate, the pair catalog.listings requires.</summary>
+    private static async Task<bool> DistrictIsInGovernorateAsync(
+        ILocationRepository locations, short governorateId, short districtId, CancellationToken ct)
+    {
+        var districts = await locations.GetDistrictsAsync(governorateId, ct);
+        return districts.Any(district => district.Id == districtId);
+    }
 
     private static Dictionary<string, string[]> Problem(string field, string message) =>
         new() { [field] = new[] { message } };
