@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { apiGet, apiMutate } from "@/lib/api";
+import { useSession } from "@/components/session";
 
 interface FavoritesValue {
   ids: string[];
@@ -29,8 +30,12 @@ const FavoritesContext = createContext<FavoritesValue | null>(null);
 export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [ids, setIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const { user, hydrated } = useSession();
 
+  // Favourites belong to an account, so a visitor with no session is not asked for them: the answer
+  // would only be a 401 in the console.
   useEffect(() => {
+    if (!hydrated || !user) return;
     let cancelled = false;
     apiGet<{ items: { id: string }[] }>("/api/favorites?pageSize=60").then((body) => {
       if (!cancelled) setIds((body?.items ?? []).map((item) => item.id));
@@ -38,7 +43,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [user, hydrated]);
 
   const add = useCallback(async (id: string) => {
     setIds((current) => (current.includes(id) ? current : [...current, id]));
@@ -62,19 +67,21 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // A visitor with no session has no favourites, whatever the last account left behind.
+  const signedIn = user !== null;
   const value = useMemo<FavoritesValue>(
     () => ({
-      ids,
-      count: ids.length,
+      ids: signedIn ? ids : [],
+      count: signedIn ? ids.length : 0,
       error,
-      isFavorite: (id: string) => ids.includes(id),
+      isFavorite: (id: string) => signedIn && ids.includes(id),
       toggle: (id: string) => {
         if (ids.includes(id)) void remove(id);
         else void add(id);
       },
       remove: (id: string) => void remove(id),
     }),
-    [ids, error, add, remove],
+    [ids, signedIn, error, add, remove],
   );
 
   return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>;

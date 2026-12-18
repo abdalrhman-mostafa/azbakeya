@@ -62,18 +62,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
-  // The session lives in an HttpOnly cookie; this asks the API who is signed in.
+  // The session lives in an HttpOnly cookie; this asks the API who is signed in. /api/auth/session
+  // answers 200 with a null user for a visitor who is not signed in, so a page load never leaves a
+  // failed request in the browser's console.
   const load = useCallback(async () => {
-    const body = await apiGet<{ user: ApiUser }>("/api/auth/me");
-    setUser(body ? toProfile(body.user) : null);
+    const body = await apiGet<{ user: ApiUser | null }>("/api/auth/session");
+    setUser(body?.user ? toProfile(body.user) : null);
     setHydrated(true);
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    apiGet<{ user: ApiUser }>("/api/auth/me").then((body) => {
+    apiGet<{ user: ApiUser | null }>("/api/auth/session").then((body) => {
       if (cancelled) return;
-      setUser(body ? toProfile(body.user) : null);
+      setUser(body?.user ? toProfile(body.user) : null);
       setHydrated(true);
     });
     return () => {

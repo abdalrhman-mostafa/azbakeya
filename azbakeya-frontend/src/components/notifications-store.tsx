@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { apiGet, apiMutate } from "@/lib/api";
+import { useSession } from "@/components/session";
 import type { AppNotification, NotificationKind } from "@/data/types";
 
 interface NotificationsValue {
@@ -47,8 +48,12 @@ interface ApiNotification {
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const { user, hydrated } = useSession();
 
+  // Notifications belong to an account, so a visitor with no session is not asked for them: the
+  // answer would only be a 401 in the console.
   useEffect(() => {
+    if (!hydrated || !user) return;
     let cancelled = false;
     apiGet<{ items: ApiNotification[] }>("/api/notifications?pageSize=50").then((body) => {
       if (cancelled) return;
@@ -67,7 +72,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [user, hydrated]);
 
   const markRead = useCallback((id: string) => {
     setItems((current) => current.map((item) => (item.id === id ? { ...item, unread: false } : item)));
@@ -83,15 +88,18 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // A visitor with no session has no notifications, whatever the last account left behind.
+  const signedIn = user !== null;
+  const shown = signedIn ? items : [];
   const value = useMemo<NotificationsValue>(
     () => ({
-      items,
-      unreadCount: items.filter((item) => item.unread).length,
+      items: shown,
+      unreadCount: shown.filter((item) => item.unread).length,
       markRead,
       markAllRead,
       error,
     }),
-    [items, markRead, markAllRead, error],
+    [shown, markRead, markAllRead, error],
   );
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>;
