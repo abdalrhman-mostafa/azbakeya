@@ -1,6 +1,65 @@
 import type { NextConfig } from "next";
 
+/**
+ * Security headers for every page the site serves.
+ *
+ * The API sets its own headers for the JSON surface (SecurityMiddleware); these are for the HTML.
+ * Two of them do the real work:
+ *
+ *   - `frame-ancestors 'none'` with `X-Frame-Options: DENY`, so no page can be dropped into someone
+ *     else's iframe with a button drawn on top of it. The API's double-submit CSRF token does not
+ *     help there: the click comes from the real page, in the real browser.
+ *   - a CSP that keeps script, connect, font and frame sources on this origin.
+ *
+ * `script-src` has to allow inline scripts because Next inlines its own bootstrap and hydration
+ * data into the HTML. Everything else stays same-origin: the site loads no third-party script, no
+ * external font (the woff2 files are served from /fonts) and no external stylesheet.
+ *
+ * `img-src` allows any https host because a listing's cover is a URL the seller supplied, and the
+ * object-storage domain is configured per deployment rather than known here.
+ */
+function securityHeaders(): { key: string; value: string }[] {
+  const production = process.env.NODE_ENV === "production";
+
+  const contentSecurityPolicy = [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    // The dev server's hot reload talks over a websocket on this origin; the built site does not.
+    production ? "connect-src 'self'" : "connect-src 'self' ws: wss:",
+    "media-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+
+  const headers = [
+    { key: "Content-Security-Policy", value: contentSecurityPolicy },
+    { key: "X-Frame-Options", value: "DENY" },
+    { key: "X-Content-Type-Options", value: "nosniff" },
+    { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+    // The ISBN scanner needs the camera. Nothing on the site asks for a microphone or a location.
+    { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
+    { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  ];
+
+  if (production) {
+    headers.push({
+      key: "Strict-Transport-Security",
+      value: "max-age=31536000; includeSubDomains",
+    });
+  }
+
+  return headers;
+}
+
 const nextConfig: NextConfig = {
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders() }];
+  },
   // The API runs separately; the browser talks to it through this origin so cookies stay same-site.
   async rewrites() {
     const api = process.env.API_ORIGIN ?? "http://127.0.0.1:8080";
