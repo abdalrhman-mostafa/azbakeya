@@ -254,7 +254,7 @@ no request bodies outside Development, so a reset link never reaches the log.
 
 **Twelve 401s instead of a 429 in the check above.** The API is not reading `X-Forwarded-For`, so it
 sees Caddy's address for everyone and the limiter is one bucket. Check that
-`PROXY_KNOWN_PROXIES` in `.env` equals Caddy's `ipv4_address` in `compose.prod.yml` (172.28.0.2 by
+`PROXY_KNOWN_PROXIES` in `.env` equals Caddy's `ipv4_address` in `compose.prod.yml` (172.28.0.254 by
 default) and that both were changed together if you changed either. The API refuses to start on a
 malformed address, so a typo shows up as an exit rather than as silent breakage.
 

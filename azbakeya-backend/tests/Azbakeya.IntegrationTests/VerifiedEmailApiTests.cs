@@ -96,7 +96,8 @@ public class VerifiedEmailApiTests : IClassFixture<ApiFactory>
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
         // The site shows `detail`; `code` is what a client can branch on without reading English.
         Assert.Equal("email_unverified", problem.GetProperty("code").GetString());
-        Assert.Contains("Confirm your email address", problem.GetProperty("detail").GetString());
+        Assert.Contains("Confirm your email address", problem.GetProperty("title").GetString());
+        Assert.Contains("confirmed email address", problem.GetProperty("detail").GetString());
     }
 
     [Fact]

@@ -16,6 +16,10 @@
 # request comes from a proxy it knows, and everything else in this file arrives from another address.
 # Without a fixed address the setting would have to trust the whole subnet, which is the same as
 # trusting every container - including a future one that should not be able to name a client.
+#
+# The address is at the top of the range on purpose. Docker hands out addresses from the bottom of
+# the subnet upwards, so the first container on this network takes 172.28.0.2; a proxy pinned there
+# would collide with whichever service started first.
 
 name: azbakeya
 
@@ -61,7 +65,7 @@ services:
       # image carries the scripts, so a fresh database comes up complete.
       Database__AutoMigrate: "true"
       # The one proxy the API believes. See the note at the top of this file.
-      Proxy__KnownProxies__0: ${PROXY_KNOWN_PROXIES:-172.28.0.2}
+      Proxy__KnownProxies__0: ${PROXY_KNOWN_PROXIES:-172.28.0.254}
       Proxy__ForwardLimit: ${PROXY_FORWARD_LIMIT:-1}
       # The browser only ever talks to the site's own origin, so this is the one allowed origin.
       Cors__AllowedOrigins__0: ${SITE_ORIGIN:?set SITE_ORIGIN in .env}
@@ -106,6 +110,10 @@ services:
     restart: unless-stopped
     depends_on:
       postgres:
+        condition: service_healthy
+      # The API is what applies the migrations on boot, so the worker waits for it rather than
+      # logging "relation does not exist" on the first start of a fresh database.
+      api:
         condition: service_healthy
     environment:
       DOTNET_ENVIRONMENT: Production
@@ -166,7 +174,7 @@ services:
       - caddy_config:/config
     networks:
       edge:
-        ipv4_address: ${PROXY_KNOWN_PROXIES:-172.28.0.2}
+        ipv4_address: ${PROXY_KNOWN_PROXIES:-172.28.0.254}
 
 volumes:
   pgdata:
@@ -177,4 +185,4 @@ networks:
   edge:
     ipam:
       config:
-        - subnet: 172.28.0.0/16
+        - subnet: 172.28.0.0/24
