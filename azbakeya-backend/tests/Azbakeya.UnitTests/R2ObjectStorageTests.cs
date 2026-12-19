@@ -40,4 +40,49 @@ public sealed class R2ObjectStorageTests
 
         Assert.False(storage.IsConfigured);
     }
+
+    [Fact]
+    public void A_Presigned_Upload_Signs_The_Size_So_The_Bucket_Enforces_It()
+    {
+        // The ceiling is only real if the number travels in the signature: the bucket refuses a
+        // request whose signed headers do not match, so a client that ignores the size the API
+        // approved gets a 403 from R2 instead of a stored object.
+        using var storage = new R2ObjectStorage(Configured());
+        Assert.True(storage.IsConfigured);
+
+        var upload = storage.CreateUploadUrl("listings/abc/def.jpg", "image/jpeg", 1234, TimeSpan.FromMinutes(5));
+
+        var query = upload.Url[(upload.Url.IndexOf('?') + 1)..]
+            .Split('&')
+            .Select(pair => pair.Split('=', 2))
+            .ToDictionary(pair => pair[0], pair => Uri.UnescapeDataString(pair.Length > 1 ? pair[1] : string.Empty));
+
+        Assert.True(query.ContainsKey("X-Amz-SignedHeaders"), upload.Url);
+        var signed = query["X-Amz-SignedHeaders"].Split(';');
+        Assert.Contains("content-length", signed);
+        Assert.Contains("content-type", signed);
+        Assert.Contains("host", signed);
+        Assert.StartsWith("https://example.r2.cloudflarestorage.com/azbakeya-photos/listings/abc/def.jpg", upload.Url);
+    }
+
+    [Fact]
+    public void A_Presigned_Upload_With_No_Size_Is_Refused()
+    {
+        using var storage = new R2ObjectStorage(Configured());
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            storage.CreateUploadUrl("listings/abc/def.jpg", "image/jpeg", 0, TimeSpan.FromMinutes(5)));
+    }
+
+    private static IConfiguration Configured() =>
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Storage:Endpoint"] = "https://example.r2.cloudflarestorage.com",
+                ["Storage:Bucket"] = "azbakeya-photos",
+                ["Storage:AccessKey"] = "key",
+                ["Storage:SecretKey"] = "secret",
+                ["Storage:Region"] = "auto"
+            })
+            .Build();
 }

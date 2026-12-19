@@ -236,3 +236,116 @@ jobs:
       - name: Container logs
         if: always()
         run: docker logs azbakeya-api || true
+
+  # The deploy artifacts, exercised rather than inspected. compose.prod.yml is what a real server
+  # runs, so a mistake in it should fail here and not on the box at 2am: the stack is built from the
+  # two Dockerfiles, started behind Caddy, and then asked the questions that matter - is the site
+  # answering, does /api/* really reach the API, and does the API see the visitor's address rather
+  # than the proxy's. That last one is the whole reason the proxy is in the picture.
+  production:
+    name: Production stack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Settings for the run
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          # Caddy serves plain HTTP on port 80: no domain resolves to this runner and no certificate
+          # can be issued for it, which is the only difference from the real deployment.
+          sed -i 's/^SITE_ADDRESS=$/SITE_ADDRESS=:80/' .env
+          sed -i 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=ci-only-not-a-real-password/' .env
+          sed -i 's/^EMAIL_SMTP_HOST=$/EMAIL_SMTP_HOST=127.0.0.1/' .env
+          sed -i 's/^EMAIL_FROM_ADDRESS=.*/EMAIL_FROM_ADDRESS=no-reply@azbakeya.test/' .env
+
+      - name: The compose file is valid
+        run: docker compose -f compose.prod.yml --env-file .env config -q
+
+      - name: Build and start the stack
+        run: docker compose -f compose.prod.yml --env-file .env up -d --build
+
+      - name: Wait for the site through Caddy
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1/healthz > /dev/null; then
+              echo "frontend answered on attempt $attempt"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "the frontend never answered through Caddy" >&2
+          docker compose -f compose.prod.yml --env-file .env ps >&2
+          docker compose -f compose.prod.yml --env-file .env logs >&2
+          exit 1
+
+      - name: The API answers through the proxy
+        run: |
+          set -euo pipefail
+          curl -fsS http://127.0.0.1/health
+          curl -fsS http://127.0.0.1/health/ready
+
+      - name: The pages carry their security headers
+        run: |
+          set -euo pipefail
+          headers=$(curl -sSI http://127.0.0.1/)
+          echo "$headers"
+          echo "$headers" | grep -qi 'x-frame-options: DENY'
+          echo "$headers" | grep -qi 'content-security-policy'
+          echo "$headers" | grep -qi 'frame-ancestors'
+
+      - name: The API sees the client, not the proxy
+        run: |
+          set -euo pipefail
+          # Ten attempts are allowed per minute per route per address. Each one carries a different
+          # forged X-Forwarded-For. If the API believed the header, every attempt would open a new
+          # bucket and none would be limited; the chain is right when the eleventh is refused.
+          for i in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1/api/auth/login \
+              -H 'Content-Type: application/json' \
+              -H "X-Forwarded-For: 203.0.113.$i" \
+              -d '{"email":"nobody@example.com","password":"Passw0rd1"}')
+            echo "attempt $i -> $code"
+            if [ "$code" = "429" ]; then
+              echo "the limiter counted one client, as it should"
+              exit 0
+            fi
+          done
+          echo "twelve attempts and no 429: the API is believing a forwarded header, or Caddy is not the trusted proxy" >&2
+          docker compose -f compose.prod.yml --env-file .env logs api caddy >&2
+          exit 1
+
+      - name: A listing cannot be posted before the address is confirmed
+        run: |
+          set -euo pipefail
+          # The gate end to end, through the proxy: register, then try to list. The answer has to be
+          # the 403 the site reads, with the code it branches on.
+          jar=$(mktemp)
+          csrf=$(curl -sS -c "$jar" http://127.0.0.1/api/auth/csrf | jq -r .csrfToken)
+          curl -sS -b "$jar" -c "$jar" -o /dev/null -w 'register -> %{http_code}\n' \
+            -X POST http://127.0.0.1/api/auth/register \
+            -H 'Content-Type: application/json' -H "X-CSRF-Token: $csrf" \
+            -d "{\"fullName\":\"CI Tester\",\"email\":\"ci-$RANDOM@example.com\",\"password\":\"Passw0rd1\",\"accountType\":\"INDIVIDUAL\",\"acceptedTerms\":true}"
+
+          districts=$(curl -sS -b "$jar" http://127.0.0.1/api/locations/districts)
+          governorate=$(echo "$districts" | jq -r '.items[0].governorateId')
+          district=$(echo "$districts" | jq -r '.items[0].id')
+          body=$(jq -nc --argjson g "$governorate" --argjson d "$district" \
+            '{title:"CI book",language:"ar",genreId:1,governorateId:$g,districtId:$d,listingType:"SALE",condition:"GOOD",priceEgp:100,quantity:1,sourceMethod:"PHOTO_MANUAL",status:"ACTIVE"}')
+
+          out=$(curl -sS -b "$jar" -o /tmp/listing.json -w '%{http_code}' \
+            -X POST http://127.0.0.1/api/listings \
+            -H 'Content-Type: application/json' -H "X-CSRF-Token: $csrf" -d "$body")
+          echo "posting a listing before confirming the address -> $out"
+          cat /tmp/listing.json; echo
+          test "$out" = "403"
+          jq -e '.code == "email_unverified"' /tmp/listing.json
+
+      - name: Logs
+        if: always()
+        run: docker compose -f compose.prod.yml --env-file .env logs --tail 200 || true
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f compose.prod.yml --env-file .env down -v || true

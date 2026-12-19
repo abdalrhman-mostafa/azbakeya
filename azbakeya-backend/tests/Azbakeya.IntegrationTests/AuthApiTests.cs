@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Npgsql;
 using Xunit;
 
 namespace Azbakeya.IntegrationTests;
@@ -146,12 +147,32 @@ public class AuthApiTests : IClassFixture<ApiFactory>
 
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
+    /// <summary>The database the suite runs against; also used by <see cref="MarkEmailVerifiedAsync"/>.</summary>
+    public const string ConnectionString = "Host=127.0.0.1;Port=5433;Database=azbakeya;Username=postgres";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
-        builder.UseSetting("ConnectionStrings:Postgres", "Host=127.0.0.1;Port=5433;Database=azbakeya;Username=postgres");
+        builder.UseSetting("ConnectionStrings:Postgres", ConnectionString);
         // The suite registers dozens of users from one IP; the production limit of 10/min would
         // throttle the tests themselves. The limiter itself is still exercised by the auth suite.
         builder.UseSetting("RateLimiting:AuthPermitLimit", "1000");
+    }
+
+    /// <summary>
+    /// Puts an account in the state the verification link leaves behind, without waiting on mail.
+    /// Posting a listing, messaging a seller and proposing an exchange need a confirmed address, so
+    /// every helper that registers a user and then acts as one calls this first. The session handler
+    /// re-reads the account row on each request, so the next call from the same client is verified.
+    /// </summary>
+    public static async Task MarkEmailVerifiedAsync(string email)
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "update auth.users set email_verified_at = coalesce(email_verified_at, now()) where email = @email",
+            connection);
+        command.Parameters.AddWithValue("email", email);
+        await command.ExecuteNonQueryAsync();
     }
 }

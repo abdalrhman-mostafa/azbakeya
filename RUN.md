@@ -7,6 +7,10 @@ app that talks to the API over HTTP. You run three things: the API, the worker, 
 Everything in this file was executed on the machine that built this project before it was written
 down. Where something could not be executed, it says so.
 
+**This file is for running it on your own machine.** Putting it on a real server - a domain, TLS, a
+mail provider, photo storage, the production compose file - is [DEPLOY.md](DEPLOY.md). The two share
+nothing but the settings they mention.
+
 ## What you need
 
 | Tool | Version used and verified here | Notes |
@@ -62,6 +66,7 @@ The API reads standard ASP.NET Core configuration. Environment variables use `__
 | `Auth__SessionDays` | `30` | Session lifetime |
 | `RateLimiting__AuthPermitLimit` | `10` | Register, login, forgot and reset requests per minute, per route and per client address |
 | `RateLimiting__PublicPermitLimit` | `300` | Seller-card and listing-list requests per minute, per route and per client address. Server-rendered pages share the proxy's address, so this budget is shared by everyone the proxy serves |
+| `RateLimiting__UploadPermitLimit` | `60` | Presigned photo uploads per person per `RateLimiting__UploadWindowMinutes` (default 10). The URL is signed for one exact size, so this bounds how many objects one account can ask for |
 | `Proxy__KnownProxies__0` | `127.0.0.1` | One address per entry (`__0`, `__1`, ...) allowed to set `X-Forwarded-For`. Nothing but loopback is trusted by default |
 | `Proxy__KnownNetworks__0` | `172.16.0.0/12` | One CIDR per entry, for a proxy or load balancer that connects from a whole subnet |
 | `Proxy__ForwardLimit` | `1` | How many proxy hops to walk. `1` means the right-most `X-Forwarded-For` entry, which is the one the nearest trusted proxy wrote |
@@ -268,6 +273,9 @@ The limiter has two policies, both one fixed window per minute per route per add
 - `auth` (`RateLimiting__AuthPermitLimit`, default 10): register, login, forgot-password,
   reset-password and the verification resend. Each route has its own budget, so a burst of
   registrations cannot lock people out of logging in.
+- `upload` (`RateLimiting__UploadPermitLimit`, default 60 per 10 minutes): presigned photo
+  uploads, counted per signed-in person rather than per address. Each URL is signed for one
+  exact byte count, so this is the second half of the upload ceiling.
 - `public` (`RateLimiting__PublicPermitLimit`, default 300): the seller card and the listing list,
   the two reads a scraper walks to collect contact details.
 

@@ -87,7 +87,7 @@ public static class ExchangeEndpoints
 
             return Results.Created($"/api/exchange/proposals/{proposal.Id}",
                 new { proposal = await ToResponseAsync(proposal, repo, ct) });
-        }).WithName("CreateProposal");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("CreateProposal");
 
         exchange.MapPost("/proposals/{id:guid}/counter", async (Guid id, CounterProposalRequest request, HttpContext http,
             IExchangeRepository repo, IListingRepository listings, CancellationToken ct) =>
@@ -127,7 +127,7 @@ public static class ExchangeEndpoints
 
             return Results.Created($"/api/exchange/proposals/{counter.Id}",
                 new { proposal = await ToResponseAsync(counter, repo, ct) });
-        }).WithName("CounterProposal");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("CounterProposal");
 
         exchange.MapPost("/proposals/{id:guid}/accept", async (Guid id, HttpContext http,
             IExchangeRepository repo, CancellationToken ct) =>
@@ -149,7 +149,7 @@ public static class ExchangeEndpoints
                     Results.Problem("One of these books is already committed to another exchange.", statusCode: 409),
                 _ => Results.Problem("The proposal could not be accepted.", statusCode: 409)
             };
-        }).WithName("AcceptProposal");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("AcceptProposal");
 
         foreach (var action in new[] { "decline", "cancel", "complete" })
         {
@@ -162,7 +162,7 @@ public static class ExchangeEndpoints
                 var (changed, error, proposal) = await repo.TransitionAsync(id, userId, actionName, DateTimeOffset.UtcNow, ct);
                 if (!changed) return Results.Problem(error, statusCode: 409);
                 return Results.Ok(new { proposal = await ToResponseAsync(proposal!, repo, ct) });
-            }).WithName($"Proposal_{actionName}");
+            }).RequireAuthorization(Policies.VerifiedEmail).WithName($"Proposal_{actionName}");
         }
 
         return app;

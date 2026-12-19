@@ -21,7 +21,7 @@ public static class DevUploadEndpoints
         {
             if (storage is not LocalObjectStorage local) return Results.NotFound();
 
-            if (!local.TryAuthorize(key, request.Query["token"], out var contentType))
+            if (!local.TryAuthorize(key, request.Query["token"], out var contentType, out var declaredBytes))
                 return Results.Problem("This upload link is not valid any more. Add the photo again.",
                     statusCode: StatusCodes.Status403Forbidden);
 
@@ -44,6 +44,16 @@ public static class DevUploadEndpoints
                         await target.DisposeAsync();
                         File.Delete(path);
                         return Results.Problem("That image is too large.", statusCode: StatusCodes.Status413PayloadTooLarge);
+                    }
+                    // The URL was minted for one exact size, the way R2 checks the content-length in
+                    // the signature. A file bigger than the one the presign approved is refused.
+                    if (written > declaredBytes)
+                    {
+                        await target.DisposeAsync();
+                        File.Delete(path);
+                        return Results.Problem(
+                            "That image is larger than the size it was registered with. Add the photo again.",
+                            statusCode: StatusCodes.Status413PayloadTooLarge);
                     }
                     await target.WriteAsync(buffer.AsMemory(0, read), ct);
                 }

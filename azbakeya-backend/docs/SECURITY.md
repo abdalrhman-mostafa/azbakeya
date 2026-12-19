@@ -49,6 +49,11 @@ Azbakeya is secure, compliant or audited. Every section separates four things:
 - Seller-scoped routes check ownership server-side on every call: editing, status changes, photo
   upload, favourite removal, exchange participation and chat participation all return 403 for a
   non-owner rather than 404.
+- Publishing needs a confirmed address. Posting or editing a listing, uploading its photos, the
+  bulk import, the shelf scan, opening a conversation, sending a message and proposing, countering
+  or accepting an exchange all sit behind the `VerifiedEmail` policy. An account whose address is
+  unconfirmed can browse, read listings and manage its own profile; it cannot put anything into the
+  marketplace or into another person's inbox. Tested in `VerifiedEmailApiTests`.
 - Moderation routes sit behind an `Admin` policy that requires the ADMIN account type claim. Tested.
 - A seller cannot report their own listing, cannot propose an exchange against their own book, and
   cannot open a chat about their own listing.
@@ -99,6 +104,11 @@ Azbakeya is secure, compliant or audited. Every section separates four things:
 - Object storage is Cloudflare R2 through presigned PUT URLs valid for 15 minutes by default. The
   browser uploads directly; the API never proxies image bytes. A confirm call checks the object's
   real content type and size before a photo row is written, and deletes the object if it fails.
+- The upload size is a ceiling, not a claim. The presign route refuses a declared size over
+  `Storage:MaxUploadBytes` and signs that exact number into the URL, so R2 refuses an object larger
+  than the one the API approved; the confirm route checks the real size again. Presign requests are
+  also limited per account (`RateLimiting:UploadPermitLimit`, 60 per 10 minutes), so a loop cannot
+  mint URLs without bound. Tested in `R2ObjectStorageTests` and `LocalObjectStorageTests`.
 - Photo keys are generated server-side under `listings/{listingId}/{random}`, so a client cannot
   choose its own key or overwrite someone else's object.
 

@@ -46,19 +46,30 @@ public sealed class R2ObjectStorage : IObjectStorage, IDisposable
 
     public bool IsConfigured { get; }
 
-    public PresignedUpload CreateUploadUrl(string objectKey, string contentType, TimeSpan lifetime)
+    public PresignedUpload CreateUploadUrl(string objectKey, string contentType, long sizeBytes, TimeSpan lifetime)
     {
+        if (sizeBytes <= 0)
+            throw new ArgumentOutOfRangeException(nameof(sizeBytes), "A presigned upload needs the size it is for.");
+
         var client = _client ?? throw new InvalidOperationException("Object storage is not configured.");
         var expires = DateTime.UtcNow.Add(lifetime <= TimeSpan.Zero ? _defaultLifetime : lifetime);
 
-        var url = client.GetPreSignedURL(new GetPreSignedUrlRequest
+        var request = new GetPreSignedUrlRequest
         {
             BucketName = _bucket,
             Key = objectKey,
             Verb = HttpVerb.PUT,
             Expires = expires,
             ContentType = contentType
-        });
+        };
+
+        // The size ceiling. SigV4 lists every signed header in X-Amz-SignedHeaders and the bucket
+        // refuses a request whose value differs, so the object that lands is exactly the size the API
+        // approved. Without this the presigned URL is a blank cheque: the client's claim is checked
+        // at presign and again at confirm, and a client that never confirms never uploads less.
+        request.Headers.ContentLength = sizeBytes;
+
+        var url = client.GetPreSignedURL(request);
 
         return new PresignedUpload(url, objectKey, new DateTimeOffset(expires, TimeSpan.Zero));
     }

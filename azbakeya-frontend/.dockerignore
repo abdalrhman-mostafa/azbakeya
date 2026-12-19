@@ -1,0 +1,10 @@
+# Keep the build context to what the image actually needs. Without this, COPY . . would drop the
+# host's node_modules and .next over the ones the image just installed and built.
+node_modules
+.next
+out
+coverage
+.git
+.gitignore
+npm-debug.log*
+*.log

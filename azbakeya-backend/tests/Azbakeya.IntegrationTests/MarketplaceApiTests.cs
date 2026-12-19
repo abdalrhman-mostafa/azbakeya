@@ -24,6 +24,9 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
             acceptedTerms = true
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        // Posting a listing or opening a conversation needs a confirmed address. This is the
+        // state the verification link leaves behind, set directly so no test waits on mail.
+        await ApiFactory.MarkEmailVerifiedAsync(email);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         return (client, Guid.Parse(body.GetProperty("user").GetProperty("id").GetString()!));
     }

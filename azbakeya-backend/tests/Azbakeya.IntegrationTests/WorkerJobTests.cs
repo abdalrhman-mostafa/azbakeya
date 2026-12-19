@@ -59,15 +59,19 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
     private static async Task<HttpClient> SignedInAsync(ApiFactory factory)
     {
         var client = factory.CreateClient();
+        var email = $"wk-{Guid.NewGuid():N}@example.com";
         var response = await client.PostAsJsonAsync("/api/auth/register", new
         {
             fullName = "Worker Tester",
-            email = $"wk-{Guid.NewGuid():N}@example.com",
+            email,
             password = "Passw0rd1",
             accountType = "INDIVIDUAL",
             acceptedTerms = true
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        // Posting a listing or opening a conversation needs a confirmed address. This is the
+        // state the verification link leaves behind, set directly so no test waits on mail.
+        await ApiFactory.MarkEmailVerifiedAsync(email);
         return client;
     }
 
@@ -242,7 +246,7 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
     private sealed class UnconfiguredStorage : IObjectStorage
     {
         public bool IsConfigured => false;
-        public PresignedUpload CreateUploadUrl(string objectKey, string contentType, TimeSpan lifetime) =>
+        public PresignedUpload CreateUploadUrl(string objectKey, string contentType, long sizeBytes, TimeSpan lifetime) =>
             throw new InvalidOperationException("Object storage is not configured.");
         public Task<StoredObject?> StatAsync(string objectKey, CancellationToken ct) => Task.FromResult<StoredObject?>(null);
         public Task DeleteAsync(string objectKey, CancellationToken ct) => Task.CompletedTask;

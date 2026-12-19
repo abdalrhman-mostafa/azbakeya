@@ -36,7 +36,7 @@ public sealed class LocalObjectStorageTests : IDisposable
     public void A_Presigned_Url_Carries_The_Key_And_A_Token()
     {
         var storage = Storage();
-        var upload = storage.CreateUploadUrl("listings/abc/def.jpg", "image/jpeg", TimeSpan.FromMinutes(5));
+        var upload = storage.CreateUploadUrl("listings/abc/def.jpg", "image/jpeg", 2048, TimeSpan.FromMinutes(5));
 
         Assert.Equal("listings/abc/def.jpg", upload.ObjectKey);
         Assert.StartsWith(LocalObjectStorage.UploadPath + "/listings/abc/def.jpg?token=", upload.Url);
@@ -48,7 +48,7 @@ public sealed class LocalObjectStorageTests : IDisposable
     public void Only_The_Issued_Token_Authorises_The_Key()
     {
         var storage = Storage();
-        var upload = storage.CreateUploadUrl("listings/abc/def.jpg", "image/png", TimeSpan.FromMinutes(5));
+        var upload = storage.CreateUploadUrl("listings/abc/def.jpg", "image/png", 4096, TimeSpan.FromMinutes(5));
         var token = upload.Url.Split("token=", StringSplitOptions.RemoveEmptyEntries)[1];
 
         Assert.True(storage.TryAuthorize("listings/abc/def.jpg", token, out var contentType));
@@ -57,6 +57,26 @@ public sealed class LocalObjectStorageTests : IDisposable
         Assert.False(storage.TryAuthorize("listings/abc/def.jpg", "not-the-token", out _));
         Assert.False(storage.TryAuthorize("listings/abc/def.jpg", null, out _));
         Assert.False(storage.TryAuthorize("listings/other/def.jpg", token, out _));
+    }
+
+    [Fact]
+    public void The_Issued_Url_Carries_The_Size_It_Is_For()
+    {
+        // The local stand-in for R2 has to hold the PUT to the same ceiling the signed URL does,
+        // otherwise the tests that pass here would not mean anything about the real bucket.
+        var storage = Storage();
+        var upload = storage.CreateUploadUrl("listings/abc/def.jpg", "image/jpeg", 1234, TimeSpan.FromMinutes(5));
+        var token = upload.Url.Split("token=", StringSplitOptions.RemoveEmptyEntries)[1];
+
+        Assert.True(storage.TryAuthorize("listings/abc/def.jpg", token, out _, out var sizeBytes));
+        Assert.Equal(1234, sizeBytes);
+    }
+
+    [Fact]
+    public void An_Upload_With_No_Size_Is_Refused()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Storage().CreateUploadUrl("listings/abc/def.jpg", "image/jpeg", 0, TimeSpan.FromMinutes(5)));
     }
 
     [Fact]

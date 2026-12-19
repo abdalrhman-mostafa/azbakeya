@@ -18,6 +18,8 @@ using Azbakeya.Modules.Auth;
 using Azbakeya.Modules.Users;
 using Dapper;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 
@@ -103,7 +105,21 @@ builder.Services
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(
         SessionAuthenticationHandler.SchemeName, _ => { });
 builder.Services.AddAuthorization(options =>
-    options.AddPolicy("Admin", policy => policy.RequireClaim("account_type", "ADMIN")));
+{
+    options.AddPolicy(Policies.Admin, policy => policy.RequireClaim("account_type", "ADMIN"));
+
+    // Browsing and reading stay open to anyone. What needs a confirmed address is the handful of
+    // actions that put something into the marketplace or into another person's inbox: posting a
+    // listing, messaging a seller, proposing an exchange. The claim is written by
+    // SessionAuthenticationHandler from the account row it re-reads on every request, so confirming
+    // an address takes effect on the next call with no new session.
+    options.AddPolicy(Policies.VerifiedEmail, policy => policy
+        .RequireAuthenticatedUser()
+        .RequireClaim("email_verified", "true"));
+});
+
+// Only used to give that one policy failure a body the site can show; see the class.
+builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, EmailVerificationResultHandler>();
 
 var allowedOrigins = config.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 builder.Services.AddCors(options =>
@@ -165,6 +181,19 @@ builder.Services.AddRateLimiter(options =>
     // budget is shared by every visitor the proxy serves.
     options.AddPolicy("public", context => Window(context, "public",
         config.GetValue("RateLimiting:PublicPermitLimit", 300)));
+
+    // Issuing a presigned URL is cheap, but each one can become a stored object, so a signed-in
+    // seller gets a bounded number per window. Per person rather than per address: it is their
+    // budget, and it follows them from phone to laptop. This is the second half of the upload
+    // ceiling - the signature bounds each object, this bounds how many can be minted.
+    options.AddPolicy("upload", context => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: RateLimitKeys.ForUser("upload", context),
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = config.GetValue("RateLimiting:UploadPermitLimit", 60),
+            Window = TimeSpan.FromMinutes(config.GetValue("RateLimiting:UploadWindowMinutes", 10)),
+            QueueLimit = 0
+        }));
 
     // Photo reading costs a paid vision call per image, so the budget is small and per person
     // rather than per address: one seller on a phone and the same seller on a laptop share it,

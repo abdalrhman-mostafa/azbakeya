@@ -19,15 +19,19 @@ public class SevenFixesApiTests : IClassFixture<ApiFactory>
     private static async Task<HttpClient> SignedInAsync(ApiFactory factory)
     {
         var client = factory.CreateClient();
+        var email = $"fixes-{Guid.NewGuid():N}@example.com";
         var response = await client.PostAsJsonAsync("/api/auth/register", new
         {
             fullName = "Fixes Tester",
-            email = $"fixes-{Guid.NewGuid():N}@example.com",
+            email,
             password = "Passw0rd1",
             accountType = "INDIVIDUAL",
             acceptedTerms = true
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        // Posting a listing or opening a conversation needs a confirmed address. This is the
+        // state the verification link leaves behind, set directly so no test waits on mail.
+        await ApiFactory.MarkEmailVerifiedAsync(email);
         return client;
     }
 

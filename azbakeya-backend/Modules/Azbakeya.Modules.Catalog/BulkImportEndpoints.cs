@@ -33,7 +33,8 @@ public static class BulkImportEndpoints
 
     public static IEndpointRouteBuilder MapBulkImportEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/listings/bulk").WithTags("Bulk import").RequireAuthorization();
+        var group = app.MapGroup("/api/listings/bulk").WithTags("Bulk import")
+            .RequireAuthorization(Policies.VerifiedEmail);
 
         group.MapGet("/template", () =>
         {

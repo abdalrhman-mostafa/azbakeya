@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Azbakeya.Application.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -110,6 +111,7 @@ public static class ShelfScanEndpoints
                     statusCode: StatusCodes.Status502BadGateway);
             }
         })
+        .RequireAuthorization(Policies.VerifiedEmail)
         .RequireRateLimiting("shelf-scan")
         .WithName("ShelfPhotoScan");
 

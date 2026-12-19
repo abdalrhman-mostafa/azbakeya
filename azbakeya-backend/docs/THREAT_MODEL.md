@@ -79,10 +79,15 @@ an attacker cannot self-promote through the API. A SQL injection or a compromise
 **Held at the API layer.**
 
 ### Malicious upload
-Type and size are verified after upload by reading the object's metadata, and the object is deleted
-if it fails. There is no malware scan and no re-encode, so a polyglot file or a JPEG with an embedded
-payload reaches the bucket. The bucket serves images only; if it ever serves `text/html`, that
-becomes script execution on the storage domain. **Gap; keep the bucket content-type locked.**
+Size is bounded twice, on the server: the API refuses a declared size over `Storage:MaxUploadBytes`
+and signs that exact number into the presigned URL, so the bucket refuses an object larger than the
+one it was asked for; and presign requests are limited per account (`RateLimiting:UploadPermitLimit`,
+60 per 10 minutes by default), so a loop cannot mint an unlimited number of URLs. What the API cannot
+see is the bytes themselves. Type is verified after upload by reading the object's metadata, and the
+object is deleted if it fails. There is no malware scan and no re-encode, so a polyglot file or a
+JPEG with an embedded payload reaches the bucket. The bucket serves images only; if it ever serves
+`text/html`, that becomes script execution on the storage domain. **Partial; keep the bucket
+content-type locked.**
 
 ### Injection
 All SQL is parameterised Dapper. Sort order is a whitelist, not interpolated. The only dynamic SQL is
@@ -114,8 +119,10 @@ a stack trace outside Development. Connection strings are never logged. **Held, 
 
 ## Top five things to fix before launch
 
-1. Rate-limit the public search and cap listings per account.
-2. Add email verification and phone OTP; do not treat unverified accounts as trustworthy.
+1. Rate-limit the public search and cap listings per account. (Search is limited; the per-account cap
+   is still only there for bookstores.)
+2. Phone OTP. Email verification now gates listing, messaging and exchange proposals; an account
+   with an unconfirmed address can browse and read but cannot publish.
 3. Add a version check or `SELECT ... FOR UPDATE` on listing status transitions.
 4. Re-encode uploaded images and scan them, or at minimum strip metadata.
 5. Add an audit trail for admin grants and a second pair of eyes on them.

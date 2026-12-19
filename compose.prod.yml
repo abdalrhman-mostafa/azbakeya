@@ -1,0 +1,180 @@
+# The production stack: one host, one proxy, five containers.
+#
+# This is not the development compose file. azbakeya-backend/docker-compose.yml stays as it is, so a
+# local run is unchanged; this one is what a real server runs, and it is the one DEPLOY.md walks
+# through. Nothing here publishes a port to the internet except Caddy on 80 and 443.
+#
+# Shape, and why:
+#   caddy     terminates TLS for the domain and is the only reachable container
+#   frontend  the Next server; Caddy sends everything that is not /api/* or /health* here
+#   api       ASP.NET Core; Caddy sends /api/* and /health* here directly, one hop
+#   worker    the background jobs, no ports
+#   postgres  the database, no published port
+#
+# The network has a fixed subnet so Caddy has a fixed address. That address is what the API is told
+# to trust (PROXY_KNOWN_PROXIES): the API reads the real client from X-Forwarded-For only when the
+# request comes from a proxy it knows, and everything else in this file arrives from another address.
+# Without a fixed address the setting would have to trust the whole subnet, which is the same as
+# trusting every container - including a future one that should not be able to name a client.
+
+name: azbakeya
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-azbakeya}
+      POSTGRES_USER: ${POSTGRES_USER:-azbakeya}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Arabic text and Arabic-aware full-text search need a UTF-8 database, and migration 001
+      # refuses to run on the "C" locale rather than failing later at search time.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - edge
+    # For psql over an SSH tunnel, uncomment. Never publish this on a public address.
+    # ports:
+    #   - "127.0.0.1:5432:5432"
+
+  api:
+    build:
+      context: ./azbakeya-backend
+      dockerfile: Dockerfile
+      target: api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-azbakeya};Username=${POSTGRES_USER:-azbakeya};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env};Maximum Pool Size=20;Timeout=15;Command Timeout=30
+      # Applies the migrations on boot and then serves. The migration runner is idempotent and the
+      # image carries the scripts, so a fresh database comes up complete.
+      Database__AutoMigrate: "true"
+      # The one proxy the API believes. See the note at the top of this file.
+      Proxy__KnownProxies__0: ${PROXY_KNOWN_PROXIES:-172.28.0.2}
+      Proxy__ForwardLimit: ${PROXY_FORWARD_LIMIT:-1}
+      # The browser only ever talks to the site's own origin, so this is the one allowed origin.
+      Cors__AllowedOrigins__0: ${SITE_ORIGIN:?set SITE_ORIGIN in .env}
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Google__RedirectUri: ${GOOGLE_REDIRECT_URI:-}
+      Google__FrontendOrigin: ${SITE_ORIGIN:?set SITE_ORIGIN in .env}
+      # "smtp" or the site cannot send verification or reset mail. The console sender withholds the
+      # body outside Development, so a deploy left on it fails quietly in the log instead of leaking.
+      Email__Provider: ${EMAIL_PROVIDER:-smtp}
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:?set EMAIL_FROM_ADDRESS in .env}
+      Email__FromName: ${EMAIL_FROM_NAME:-Azbakeya}
+      Email__AppBaseUrl: ${SITE_ORIGIN:?set SITE_ORIGIN in .env}
+      Email__Smtp__Host: ${EMAIL_SMTP_HOST:?set EMAIL_SMTP_HOST in .env}
+      Email__Smtp__Port: ${EMAIL_SMTP_PORT:-587}
+      Email__Smtp__Username: ${EMAIL_SMTP_USERNAME:-}
+      Email__Smtp__Password: ${EMAIL_SMTP_PASSWORD:-}
+      Email__Smtp__Security: ${EMAIL_SMTP_SECURITY:-starttls}
+      Storage__Endpoint: ${STORAGE_ENDPOINT:-}
+      Storage__Bucket: ${STORAGE_BUCKET:-}
+      Storage__AccessKey: ${STORAGE_ACCESS_KEY:-}
+      Storage__SecretKey: ${STORAGE_SECRET_KEY:-}
+      Storage__PublicBaseUrl: ${STORAGE_PUBLIC_BASE_URL:-}
+      Storage__MaxUploadBytes: ${STORAGE_MAX_UPLOAD_BYTES:-5242880}
+      Vision__ApiKey: ${VISION_API_KEY:-}
+      Vision__Model: ${VISION_MODEL:-gpt-4o}
+      Vision__Endpoint: ${VISION_ENDPOINT:-https://api.openai.com/v1/chat/completions}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    networks:
+      - edge
+
+  worker:
+    build:
+      context: ./azbakeya-backend
+      dockerfile: Dockerfile
+      target: worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-azbakeya};Username=${POSTGRES_USER:-azbakeya};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env};Maximum Pool Size=10;Timeout=15;Command Timeout=60
+      Storage__Endpoint: ${STORAGE_ENDPOINT:-}
+      Storage__Bucket: ${STORAGE_BUCKET:-}
+      Storage__AccessKey: ${STORAGE_ACCESS_KEY:-}
+      Storage__SecretKey: ${STORAGE_SECRET_KEY:-}
+    networks:
+      - edge
+
+  frontend:
+    build:
+      context: ./azbakeya-frontend
+      dockerfile: Dockerfile
+      args:
+        # Baked into the build: next.config.ts compiles the /api rewrite from this value.
+        API_ORIGIN: http://api:8080
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      # Server components call the API directly on the compose network. The browser goes through
+      # Caddy, which sends /api/* to the API without involving Next at all.
+      API_ORIGIN: http://api:8080
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - edge
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+      frontend:
+        condition: service_started
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      # The address Caddy serves. The domain in production; ":80" in CI, which is how the smoke test
+      # in .github/workflows/ci.yml exercises this file without a certificate.
+      SITE_ADDRESS: ${SITE_ADDRESS:-azbakeya.com}
+      SITE_DOMAIN: ${SITE_DOMAIN:-azbakeya.com}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      edge:
+        ipv4_address: ${PROXY_KNOWN_PROXIES:-172.28.0.2}
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

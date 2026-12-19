@@ -19,15 +19,19 @@ public class VisibilityAndTokenApiTests : IClassFixture<ApiFactory>
     private static async Task<(HttpClient Client, Guid UserId)> SignedInAsync(ApiFactory factory)
     {
         var client = factory.CreateClient();
+        var email = $"vis-{Guid.NewGuid():N}@example.com";
         var response = await client.PostAsJsonAsync("/api/auth/register", new
         {
             fullName = "Visibility Tester",
-            email = $"vis-{Guid.NewGuid():N}@example.com",
+            email,
             password = "Passw0rd1",
             accountType = "INDIVIDUAL",
             acceptedTerms = true
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        // Posting a listing or opening a conversation needs a confirmed address. This is the
+        // state the verification link leaves behind, set directly so no test waits on mail.
+        await ApiFactory.MarkEmailVerifiedAsync(email);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         return (client, Guid.Parse(body.GetProperty("user").GetProperty("id").GetString()!));
     }

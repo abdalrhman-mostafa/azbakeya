@@ -196,7 +196,7 @@ public static class CatalogEndpoints
 
             return Results.Created($"/api/listings/{listing.Id}",
                 new { listing = ListingMapper.ToResponse(listing, Array.Empty<ListingPhoto>()) });
-        }).RequireAuthorization().WithName("CreateListing");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("CreateListing");
 
         catalog.MapPatch("/listings/{id:guid}", async (Guid id, UpdateListingRequest request, HttpContext http,
             IListingRepository repo, ICatalogRepository catalogRepo, ILocationRepository locations,
@@ -277,7 +277,7 @@ public static class CatalogEndpoints
             var updated = await repo.GetByIdAsync(id, ct);
             var photos = await repo.GetPhotosAsync(id, ct);
             return Results.Ok(new { listing = ListingMapper.ToResponse(updated!, photos) });
-        }).RequireAuthorization().WithName("UpdateListing");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("UpdateListing");
 
         catalog.MapPost("/listings/{id:guid}/status", async (Guid id, ChangeStatusRequest request, HttpContext http,
             IListingRepository repo, CancellationToken ct) =>
@@ -304,7 +304,7 @@ public static class CatalogEndpoints
 
             var updated = await repo.GetByIdAsync(id, ct);
             return Results.Ok(new { listing = ListingMapper.ToResponse(updated!, await repo.GetPhotosAsync(id, ct)) });
-        }).RequireAuthorization().WithName("ChangeListingStatus");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("ChangeListingStatus");
 
         catalog.MapPost("/listings/{id:guid}/photos/presign", async (Guid id, PresignPhotoRequest request, HttpContext http,
             IListingRepository repo, IObjectStorage storage, IConfiguration config, CancellationToken ct) =>
@@ -331,10 +331,15 @@ public static class CatalogEndpoints
 
             var key = $"listings/{id:N}/{Guid.NewGuid():N}{extension}";
             var lifetime = TimeSpan.FromSeconds(config.GetValue("Storage:UploadUrlTtlSeconds", 900));
-            var upload = storage.CreateUploadUrl(key, request.ContentType!, lifetime);
+
+            // The size goes into the signature, not just into the check above: R2 then refuses an
+            // object larger than the number the API approved. The check here is what keeps an
+            // oversized claim out of the bucket in the first place; the signature is what keeps a
+            // client from ignoring the claim.
+            var upload = storage.CreateUploadUrl(key, request.ContentType!, request.SizeBytes, lifetime);
 
             return Results.Ok(new PresignPhotoResponse(upload.Url, upload.ObjectKey, storage.PublicUrl(upload.ObjectKey), upload.ExpiresAt));
-        }).RequireAuthorization().WithName("PresignListingPhoto");
+        }).RequireAuthorization(Policies.VerifiedEmail).RequireRateLimiting("upload").WithName("PresignListingPhoto");
 
         catalog.MapPost("/listings/{id:guid}/photos", async (Guid id, ConfirmPhotoRequest request, HttpContext http,
             IListingRepository repo, IObjectStorage storage, IConfiguration config, CancellationToken ct) =>
@@ -376,7 +381,7 @@ public static class CatalogEndpoints
 
             return Results.Created($"/api/listings/{id}/photos/{photo.Id}",
                 new PhotoResponse(photo.Id, photo.ImageUrl, photo.SortOrder));
-        }).RequireAuthorization().WithName("ConfirmListingPhoto");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("ConfirmListingPhoto");
 
         catalog.MapPost("/listings/{id:guid}/contact-click", async (Guid id, ContactClickRequest request,
             HttpContext http, IListingRepository repo, CancellationToken ct) =>
@@ -405,7 +410,7 @@ public static class CatalogEndpoints
             if (listing.SellerId != userId) return Results.Problem("This listing belongs to another seller.", statusCode: 403);
 
             return await repo.DeletePhotoAsync(id, photoId, ct) ? Results.NoContent() : Results.NotFound();
-        }).RequireAuthorization().WithName("DeleteListingPhoto");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("DeleteListingPhoto");
 
         return app;
     }

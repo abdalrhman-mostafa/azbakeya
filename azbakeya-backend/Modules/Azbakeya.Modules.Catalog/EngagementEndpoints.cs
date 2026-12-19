@@ -84,7 +84,7 @@ public static class EngagementEndpoints
 
             var conversation = await repo.GetOrCreateConversationAsync(listing.Id, userId, listing.SellerId, ct);
             return Results.Ok(new { conversationId = conversation.Id });
-        }).WithName("StartConversation");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("StartConversation");
 
         chat.MapGet("/conversations/{id:guid}/messages", async (Guid id, HttpContext http, IChatRepository repo,
             DateTimeOffset? before, int? limit, CancellationToken ct) =>
@@ -126,7 +126,7 @@ public static class EngagementEndpoints
             return Results.Created($"/api/chat/conversations/{id}/messages",
                 new MessageResponse(message.Id, message.ConversationId, message.SenderId, message.MessageType,
                     message.Body, message.ReadAt, message.CreatedAt));
-        }).WithName("SendMessage");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("SendMessage");
 
         chat.MapPost("/conversations/{id:guid}/read", async (Guid id, HttpContext http, IChatRepository repo, CancellationToken ct) =>
         {

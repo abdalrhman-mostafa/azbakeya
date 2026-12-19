@@ -56,14 +56,19 @@ public sealed class LocalObjectStorage : IObjectStorage
 
     public bool IsConfigured => true;
 
-    public PresignedUpload CreateUploadUrl(string objectKey, string contentType, TimeSpan lifetime)
+    public PresignedUpload CreateUploadUrl(string objectKey, string contentType, long sizeBytes, TimeSpan lifetime)
     {
+        if (sizeBytes <= 0)
+            throw new ArgumentOutOfRangeException(nameof(sizeBytes), "A presigned upload needs the size it is for.");
+
         var expires = DateTimeOffset.UtcNow.Add(lifetime <= TimeSpan.Zero ? _defaultLifetime : lifetime);
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
         // One live upload per key is enough: the browser asks for a URL, uses it, and the confirm
         // step reads the file. A second request for the same key simply replaces the first token.
-        _issued[objectKey] = new IssuedUpload(token, expires, contentType);
+        // The declared size travels with the token so the PUT can be held to it, which is the local
+        // stand-in for the content-length that R2 checks against the signature.
+        _issued[objectKey] = new IssuedUpload(token, expires, contentType, sizeBytes);
 
         var url = $"{UploadPath}/{objectKey}?token={token}";
         return new PresignedUpload(url, objectKey, expires);
@@ -73,9 +78,17 @@ public sealed class LocalObjectStorage : IObjectStorage
     /// True when the key may be written with this token. The content type comes from the presign
     /// request rather than from the PUT, so a client cannot upload an HTML page under an image key.
     /// </summary>
-    public bool TryAuthorize(string objectKey, string? token, out string contentType)
+    public bool TryAuthorize(string objectKey, string? token, out string contentType) =>
+        TryAuthorize(objectKey, token, out contentType, out _);
+
+    /// <summary>
+    /// The same check, plus the byte count the URL was issued for. The PUT is refused once it writes
+    /// more than that, so the declared size is a ceiling here exactly as it is at R2.
+    /// </summary>
+    public bool TryAuthorize(string objectKey, string? token, out string contentType, out long sizeBytes)
     {
         contentType = string.Empty;
+        sizeBytes = 0;
         if (string.IsNullOrWhiteSpace(token)) return false;
         if (!_issued.TryGetValue(objectKey, out var issued)) return false;
         if (issued.ExpiresAt <= DateTimeOffset.UtcNow)
@@ -89,6 +102,7 @@ public sealed class LocalObjectStorage : IObjectStorage
             return false;
 
         contentType = issued.ContentType;
+        sizeBytes = issued.SizeBytes;
         return true;
     }
 
@@ -154,5 +168,5 @@ public sealed class LocalObjectStorage : IObjectStorage
     /// </summary>
     public string PublicUrl(string objectKey) => $"{UploadPath}/{objectKey}";
 
-    private sealed record IssuedUpload(string Token, DateTimeOffset ExpiresAt, string ContentType);
+    private sealed record IssuedUpload(string Token, DateTimeOffset ExpiresAt, string ContentType, long SizeBytes);
 }

@@ -1,0 +1,36 @@
+# Caddy in front of the whole site: the only thing on this host the internet talks to.
+#
+# /api/* and /health* go straight to the API container, everything else to Next. Going straight to
+# the API rather than through the Next rewrite keeps the chain to one hop, which is what the API's
+# rate limiter depends on: it reads X-Forwarded-For only from the proxy named in
+# Proxy:KnownProxies, and Caddy is that proxy (see compose.prod.yml).
+#
+# Caddy replaces any X-Forwarded-For a client sends with the address that actually connected, and
+# issues the certificate for SITE_ADDRESS itself. Nothing here needs a manual certificate.
+#
+# Two variables, both from .env:
+#   SITE_DOMAIN   the domain to serve, for example azbakeya.com
+#   ACME_EMAIL    where Let's Encrypt sends expiry warnings
+#
+# To serve www as well, add this block below and point the www DNS record at the same server:
+#
+#   www.{$SITE_DOMAIN:azbakeya.com} {
+#       redir https://{$SITE_DOMAIN:azbakeya.com}{uri} permanent
+#   }
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$SITE_ADDRESS:azbakeya.com} {
+	encode zstd gzip
+
+	@api path /api/* /health /health/*
+	handle @api {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
