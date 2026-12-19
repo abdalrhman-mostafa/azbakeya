@@ -19,7 +19,10 @@
 #   }
 
 {
-	email {$ACME_EMAIL}
+	# The address Let's Encrypt writes to when a certificate is close to expiry. It has a default
+	# because an empty value is a parse error, not a warning: with no address Caddy refuses to start,
+	# and a proxy that will not start is worse than one whose expiry notices go to a placeholder.
+	email {$ACME_EMAIL:admin@azbakeya.com}
 }
 
 {$SITE_ADDRESS:azbakeya.com} {
