@@ -167,7 +167,9 @@ services:
       # in .github/workflows/ci.yml exercises this file without a certificate.
       SITE_ADDRESS: ${SITE_ADDRESS:-azbakeya.com}
       SITE_DOMAIN: ${SITE_DOMAIN:-azbakeya.com}
-      ACME_EMAIL: ${ACME_EMAIL:-}
+      # Never empty: Caddy treats an empty value as a missing argument and refuses to start, so a
+      # deployment that has not set an address still gets a running proxy.
+      ACME_EMAIL: ${ACME_EMAIL:-admin@azbakeya.com}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
