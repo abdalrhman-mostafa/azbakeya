@@ -207,6 +207,39 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0
         }));
 
+    // The contact endpoint is the one place a session can walk: every seller id answers with a
+    // number, so one account could collect the whole catalogue. A buyer opens a handful of sellers
+    // in an evening, so the budget is per person and small, and every refusal is logged with the
+    // account and the route so a harvest is visible afterwards.
+    options.AddPolicy("seller-contact", context => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: RateLimitKeys.ForUser("seller-contact", context),
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = config.GetValue("RateLimiting:SellerContactPermitLimit", 20),
+            Window = TimeSpan.FromMinutes(config.GetValue("RateLimiting:SellerContactWindowMinutes", 60)),
+            QueueLimit = 0
+        }));
+
+    // One line per refusal, whoever was refused and whatever they asked for. A refusal is the
+    // interesting event: it is what a harvest looks like from here.
+    options.OnRejected = (context, _) =>
+    {
+        var http = context.HttpContext;
+        var account = http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                      ?? "anonymous";
+        var route = (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? http.Request.Path.Value;
+        var seller = http.Request.RouteValues.TryGetValue("id", out var id) ? id?.ToString() : null;
+        http.RequestServices.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("Azbakeya.RateLimit")
+            .LogWarning("Rate limit refused account {Account} on {Route} for seller {Seller} from {Address}.",
+                account, route, seller ?? "-", http.Connection.RemoteIpAddress?.ToString() ?? "-");
+        http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+            http.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+
+        return ValueTask.CompletedTask;
+    };
+
     static RateLimitPartition<string> Window(HttpContext context, string policy, int permitLimit) =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: RateLimitKeys.For(policy, context),
@@ -250,10 +283,12 @@ app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseSecurityHeaders(isDevelopment);
 app.UseCors();
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseCsrfProtection(isDevelopment);
 app.UseAuthorization();
+
+// After authentication, so a per-person budget can see whose budget it is.
+app.UseRateLimiter();
 
 app.MapOpenApi();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).WithTags("Health");
