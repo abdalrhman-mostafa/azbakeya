@@ -86,6 +86,34 @@ async function signIn(page, email = 'nour.hassan@azbakeya.test') {
   await page.waitForTimeout(1200);
 }
 
+// A throwaway listing for a journey that has to press a destructive button: it belongs to the
+// signed-in account, it is titled as verification data, and the journey is the only thing that
+// ever looks at it.
+async function createDisposableListing(page, title, listingType = 'SALE') {
+  const csrf = (await (await page.request.get(BASE + '/api/auth/csrf')).json()).csrfToken;
+  const districts = (await (await page.request.get(BASE + '/api/locations/districts')).json()).items;
+  const place = districts[0];
+  const response = await page.request.post(BASE + '/api/listings', {
+    headers: { 'X-CSRF-Token': csrf },
+    data: {
+      title,
+      author: 'Verification Author',
+      language: 'ar',
+      genreId: 1,
+      governorateId: place.governorateId,
+      districtId: place.id,
+      listingType,
+      condition: 'GOOD',
+      priceEgp: listingType === 'SALE' ? 60 : undefined,
+      quantity: 1,
+      sourceMethod: 'PHOTO_MANUAL',
+      status: 'ACTIVE',
+    },
+  });
+  if (response.status() !== 201) fail('could not create the disposable listing ' + title + ': ' + response.status());
+  return (await response.json()).listing.id;
+}
+
 // Signing out the way a browser does it: drop the session cookie. The menu's own Sign out button
 // is driven by the login-logout journey, so this is only for switching between two seeded accounts.
 async function switchTo(page, email) {
@@ -723,6 +751,107 @@ await flow('exchange-cancel-and-complete', async (page, rec, bag) => {
     if (!/Completed/i.test(await text(page))) rec.issues.push('completing a swap does not say it was completed');
   }
   rec.notes.push('cancelled a sent proposal, then accepted and completed one as the shop');
+});
+
+
+await flow('dashboard-sold-hide-delete', async (page, rec, bag) => {
+  // The destructive half of the dashboard, on listings this journey creates and nobody else reads.
+  await signIn(page);
+  const stamp = Date.now();
+  const soldTitle = 'Verify sold ' + stamp;
+  const hiddenTitle = 'Verify hidden ' + stamp;
+  const deleteTitle = 'Verify delete ' + stamp;
+  await createDisposableListing(page, soldTitle);
+  await createDisposableListing(page, hiddenTitle);
+  await createDisposableListing(page, deleteTitle);
+
+  await page.goto(BASE + '/dashboard', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2200);
+
+  const cardFor = (title) => page.locator('li').filter({ hasText: title }).first();
+
+  // Mark sold
+  const soldCard = cardFor(soldTitle);
+  if (!(await soldCard.count())) fail('the disposable listing is not on the dashboard');
+  const soldButton = soldCard.getByRole('button', { name: /^Mark sold$/i }).first();
+  if (!(await soldButton.count())) fail('an active listing has no Mark sold button');
+  await soldButton.click();
+  await page.waitForTimeout(2400);
+  if (!/SOLD/i.test(await cardFor(soldTitle).innerText().catch(() => ''))) rec.issues.push('pressing Mark sold does not show the listing as sold');
+
+  // A sold listing offers no way back: the API has no transition out of SOLD, so the dashboard must
+  // not offer one either (it used to, and pressing it answered 409).
+  if (await cardFor(soldTitle).getByRole('button', { name: /^Publish$/i }).count()) {
+    rec.issues.push('a sold listing offers Publish, which the API refuses');
+  }
+
+  // Hide is not a seller action at all: the only hidden state is moderation's. The dashboard must
+  // not offer a button for it (it used to send ACTIVE to an ACTIVE listing and get a 409).
+  const hiddenCard = cardFor(hiddenTitle);
+  if (await hiddenCard.getByRole('button', { name: /^Hide$/i }).count()) {
+    rec.issues.push('an active listing offers Hide, which no seller-assignable status exists for');
+  }
+
+  // Delete, cancelled first so the confirmation is proven to do nothing on Keep.
+  const deleteCard = cardFor(deleteTitle);
+  const deleteButton = deleteCard.getByRole('button', { name: /^Delete$/i }).first();
+  if (!(await deleteButton.count())) fail('a listing has no Delete button');
+  await deleteButton.click();
+  await page.waitForTimeout(900);
+  const dialog = page.locator('[role=dialog]').first();
+  if (!(await dialog.count())) fail('Delete does not ask for confirmation');
+  await page.getByRole('button', { name: /^Keep listing$/i }).first().click();
+  await page.waitForTimeout(1600);
+  if (!(await cardFor(deleteTitle).count())) rec.issues.push('Keep listing removed the listing anyway');
+
+  await cardFor(deleteTitle).getByRole('button', { name: /^Delete$/i }).first().click();
+  await page.waitForTimeout(900);
+  await page.getByRole('button', { name: /^Delete listing$/i }).first().click();
+  await page.waitForTimeout(2600);
+  // Deleting takes the listing off the site (EXPIRED); it stays in the seller's own list with a way
+  // back, so the proof is the expired state and the Publish button, not the row disappearing.
+  const afterDelete = await cardFor(deleteTitle).innerText().catch(() => '');
+  if (!/EXPIRED/i.test(afterDelete)) rec.issues.push('deleting a listing does not take it off the site');
+  if (!(await cardFor(deleteTitle).getByRole('button', { name: /^Publish$/i }).count())) {
+    rec.issues.push('a listing taken down has no way back from the dashboard');
+  }
+
+  rec.notes.push('marked one listing sold, took one down after Keep left it in place, and checked that Hide and sold-Publish are not offered');
+});
+
+
+await flow('admin-console-for-an-admin', async (page, rec, bag) => {
+  // The console needs an ADMIN account and the seed has none, so CI promotes one fixture account
+  // (admin.verify@azbakeya.test) after seeding. The console's reports and its Hide/Restore actions
+  // are local to the browser today - they are not backed by the API - so this proves the screen and
+  // the buttons, not moderation that reaches the database. That gap is reported, not hidden.
+  await signIn(page, 'admin.verify@azbakeya.test');
+  await page.goto(BASE + '/admin', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  const body = await text(page);
+  if (/Moderation is for admins/i.test(body)) fail('an admin account is still shown the gate');
+  if (!/Moderation/i.test(body)) fail('the console does not render for an admin');
+
+  // The console opens on the Open filter, where a hidden report disappears; switch to All so the
+  // new state is visible on the page.
+  const allFilter = page.getByRole('button', { name: /^All$/i }).first();
+  if (await allFilter.count()) { await allFilter.click(); await page.waitForTimeout(900); }
+
+  const hide = page.getByRole('button', { name: /^Hide listing$/i }).first();
+  if (!(await hide.count())) {
+    rec.issues.push('the console offers no Hide listing action for an admin');
+  } else {
+    await hide.click();
+    await page.waitForTimeout(1200);
+    if (!/Hidden|Restore listing/i.test(await text(page))) rec.issues.push('Hide listing does not change the report');
+    const restore = page.getByRole('button', { name: /^Restore listing$/i }).first();
+    if (await restore.count()) {
+      await restore.click();
+      await page.waitForTimeout(1200);
+      if (!/Restored/i.test(await text(page))) rec.issues.push('Restore listing does not change the report back');
+    }
+  }
+  rec.notes.push('admin console opened and its hide/restore actions pressed');
 });
 
 await browser.close();

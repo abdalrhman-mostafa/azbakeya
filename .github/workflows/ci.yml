@@ -342,6 +342,20 @@ jobs:
           tail -200 "$RUNNER_TEMP/frontend.log" >&2
           exit 1
 
+      - name: An admin fixture for the moderation console
+        run: |
+          set -euo pipefail
+          # The seed has no admin, and nothing a seller can do makes one, so the console would never
+          # be reachable in CI. Register a throwaway account through the real API and promote it in
+          # the database: an isolated fixture, not a product change.
+          jar=$(mktemp)
+          csrf=$(curl -sS -c "$jar" http://localhost:3000/api/auth/csrf | jq -r .csrfToken)
+          curl -sS -b "$jar" -c "$jar" -o /dev/null -X POST http://localhost:3000/api/auth/register \
+            -H 'Content-Type: application/json' -H "X-CSRF-Token: $csrf" \
+            -d '{"fullName":"Verify Admin","email":"admin.verify@azbakeya.test","password":"Azbakeya2026","accountType":"INDIVIDUAL","acceptedTerms":true}'
+          psql -h 127.0.0.1 -p 5433 -U postgres -d azbakeya -c \
+            "update auth.users set account_type='ADMIN', email_verified_at=coalesce(email_verified_at, now()) where email='admin.verify@azbakeya.test'"
+
       - name: Journeys at desktop width
         working-directory: verify
         run: node verify.mjs

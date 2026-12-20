@@ -20,13 +20,22 @@ import type { BookListing, ListingStatus } from "@/data/types";
 import { formatCount, formatDate } from "@/lib/format";
 import { cx, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 
+// The moves the seller may actually make, matching ListingTransitions in the API. The dashboard used
+// to offer Hide, which no seller-assignable status exists for (pressing it sent ACTIVE while the row
+// was ACTIVE and the API answered 409), and to offer Publish on a sold listing, which the API
+// refuses outright. A button the server will reject is worse than no button.
 const NEXT_STATUS: Partial<Record<ListingStatus, ListingStatus[]>> = {
   Draft: ["Active"],
-  Active: ["Reserved", "Sold", "Hidden"],
+  Active: ["Reserved", "Sold"],
   Reserved: ["Active", "Sold"],
-  Sold: ["Active"],
   Expired: ["Active"],
-  Hidden: ["Active"],
+};
+
+const API_STATUS: Record<string, string> = {
+  Active: "ACTIVE",
+  Reserved: "RESERVED",
+  Sold: "SOLD",
+  Expired: "EXPIRED",
 };
 
 export function DashboardClient({ seed }: { seed: BookListing[] }) {
@@ -138,11 +147,7 @@ export function DashboardClient({ seed }: { seed: BookListing[] }) {
                       key={status}
                       type="button"
                       onClick={() =>
-                        void changeStatus(
-                          listing.id,
-                          status,
-                          status === "Sold" ? "SOLD" : status === "Reserved" ? "RESERVED" : "ACTIVE",
-                        )
+                        void changeStatus(listing.id, status, API_STATUS[status] ?? "ACTIVE")
                       }
                       className={cx(
                         pillBase,
@@ -199,7 +204,7 @@ export function DashboardClient({ seed }: { seed: BookListing[] }) {
         open={pendingDelete !== null}
         onClose={() => setPendingDelete(null)}
         title="Delete this listing?"
-        description="Buyers lose the listing and its photos. This cannot be undone from your dashboard."
+        description="Buyers stop seeing it on the site. You can publish it again from your dashboard whenever you want."
         size="sm"
         footer={
           <div className="flex gap-2">
