@@ -8,7 +8,8 @@ public sealed class ModerationRepository : IModerationRepository
 {
     private const string ReportColumns = """
         r.id AS Id, r.listing_id AS ListingId, l.title AS ListingTitle, r.reporter_id AS ReporterId,
-        r.reason AS Reason, r.details AS Details, r.status AS Status, r.created_at AS CreatedAt
+        r.reason AS Reason, r.details AS Details, r.status AS Status, r.created_at AS CreatedAt,
+        l.status AS ListingStatus
         """;
 
     private readonly IDbConnectionFactory _factory;

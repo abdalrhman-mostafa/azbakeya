@@ -2,7 +2,7 @@ namespace Azbakeya.Application.Abstractions;
 
 public sealed record ListingReport(
     Guid Id, Guid ListingId, string ListingTitle, Guid ReporterId, string Reason, string? Details,
-    string Status, DateTimeOffset CreatedAt);
+    string Status, DateTimeOffset CreatedAt, string ListingStatus);
 
 public interface IModerationRepository
 {

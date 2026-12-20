@@ -17,6 +17,7 @@ export type AdminReport = {
   details: string | null;
   status: string;
   createdAt: string;
+  listingStatus: string;
 };
 
 const reasonLabel: Record<string, string> = {
@@ -157,7 +158,9 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
         </p>
       ) : (
         <ul className="mt-4 space-y-2.5">
-          {visible.map((report) => (
+          {visible.map((report) => {
+            const hidden = report.listingStatus === "HIDDEN_UNDER_REVIEW";
+            return (
             <li
               key={report.id}
               className="rounded-none bg-white p-4 border border-rule"
@@ -186,6 +189,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
                 >
                   Open listing
                 </Link>
+                {!hidden && (
                 <button
                   type="button"
                   disabled={busy === report.id}
@@ -194,6 +198,8 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
                 >
                   Hide listing
                 </button>
+                )}
+                {hidden && (
                 <button
                   type="button"
                   disabled={busy === report.id}
@@ -208,6 +214,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
                 >
                   Restore listing
                 </button>
+                )}
                 {report.status === "OPEN" && (
                   <>
                     <button
@@ -243,7 +250,8 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
                 </span>
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>
