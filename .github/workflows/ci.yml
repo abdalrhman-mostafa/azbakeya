@@ -402,6 +402,10 @@ jobs:
           # Caddy serves plain HTTP on port 80: no domain resolves to this runner and no certificate
           # can be issued for it, which is the only difference from the real deployment.
           sed -i 's/^SITE_ADDRESS=$/SITE_ADDRESS=:80/' .env
+          # This runner can already have something on 443, which makes caddy fail to start and the
+          # job fail for a reason that has nothing to do with the change. Nothing here needs TLS:
+          # Caddy serves plain HTTP on 80 in CI, so the published TLS port moves out of the way.
+          printf 'SITE_HTTPS_PORT=8443\n' >> .env
           sed -i 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=ci-only-not-a-real-password/' .env
           sed -i 's/^EMAIL_SMTP_HOST=$/EMAIL_SMTP_HOST=127.0.0.1/' .env
           sed -i 's/^EMAIL_FROM_ADDRESS=.*/EMAIL_FROM_ADDRESS=no-reply@azbakeya.test/' .env

@@ -179,10 +179,13 @@ services:
         condition: service_started
       frontend:
         condition: service_started
+    # The host ports are variables only so a machine that cannot take 443 - a CI runner that already
+    # has something on it - can move the published port instead of failing to start. In production
+    # both are empty and this is 80 and 443.
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      - "${SITE_HTTP_PORT:-80}:80"
+      - "${SITE_HTTPS_PORT:-443}:443"
+      - "${SITE_HTTPS_PORT:-443}:443/udp"
     environment:
       # The address Caddy serves. The domain in production; ":80" in CI, which is how the smoke test
       # in .github/workflows/ci.yml exercises this file without a certificate.
