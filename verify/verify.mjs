@@ -612,6 +612,74 @@ await flow('home-shelf-moves-and-comes-back', async (page, rec, bag) => {
   rec.notes.push('dragged to "' + movedCaption.slice(0, 24) + '" and came back to "' + backCaption.slice(0, 24) + '"');
 });
 
+
+await flow('dashboard-actions-change-status', async (page, rec, bag) => {
+  // The dashboard's own buttons, pressed rather than merely found: mark one listing reserved and
+  // put it back, checking the status the page shows after each press.
+  await signIn(page);
+  await page.goto(BASE + '/dashboard', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+
+  const card = page.locator('li').filter({ has: page.getByRole('button', { name: /^Mark reserved$/i }) }).first();
+  if (!(await card.count())) fail('no active listing with a Mark reserved button on the dashboard');
+  const before = flat(await card.innerText());
+
+  await card.getByRole('button', { name: /^Mark reserved$/i }).first().click();
+  await page.waitForTimeout(2200);
+  const afterReserve = await text(page);
+  if (!/RESERVED/i.test(afterReserve)) rec.issues.push('pressing Mark reserved does not show the listing as reserved');
+
+  const back = page.getByRole('button', { name: /^Publish$/i }).first();
+  if (!(await back.count())) {
+    rec.issues.push('a reserved listing has no way back to active');
+  } else {
+    await back.click();
+    await page.waitForTimeout(2200);
+    if (!/ACTIVE/i.test(await text(page))) rec.issues.push('pressing Publish does not return the listing to active');
+  }
+  rec.notes.push('reserved and published back; card started as ' + (before.match(/ACTIVE|RESERVED|SOLD|HIDDEN/) || ['?'])[0]);
+});
+
+await flow('exchange-cancel-and-complete', async (page, rec, bag) => {
+  // The other two answers a person can give: the sender withdraws, the receiver closes a swap.
+  await signIn(page, 'karim.mostafa@azbakeya.test');
+  const mine = await myId(page);
+  const listings = await (await page.request.get(BASE + '/api/listings?pageSize=60')).json();
+  const target = (listings.items || []).find(i => i.sellerId !== mine && (i.listingType === 'EXCHANGE' || i.listingType === 'BOTH'));
+  if (!target) fail('no exchangeable listing owned by someone else in the seed');
+
+  await page.goto(BASE + '/books/' + target.id, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1600);
+  await page.getByRole('button', { name: /Propose an Exchange/i }).first().click();
+  await page.waitForTimeout(900);
+  await page.getByRole('button', { name: /Send Exchange Proposal/i }).first().click();
+  await page.waitForTimeout(2500);
+
+  await page.goto(BASE + '/exchanges', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  const outgoing = page.getByRole('button', { name: /^Outgoing$/i }).first();
+  if (await outgoing.count()) { await outgoing.click(); await page.waitForTimeout(1200); }
+  const cancel = page.getByRole('button', { name: /^Cancel proposal$/i }).first();
+  if (!(await cancel.count())) fail('a pending proposal this account sent has no Cancel button');
+  await cancel.click();
+  await page.waitForTimeout(2500);
+  if (!/Cancelled/i.test(await text(page))) rec.issues.push('cancelling a sent proposal does not say it was cancelled');
+
+  // The receiver closes an accepted swap.
+  await switchTo(page, 'hello@azbakeya.test');
+  await page.goto(BASE + '/exchanges', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  const complete = page.getByRole('button', { name: /Mark as completed/i }).first();
+  if (!(await complete.count())) {
+    rec.issues.push('an accepted proposal offers no Mark as completed button');
+  } else {
+    await complete.click();
+    await page.waitForTimeout(2500);
+    if (!/Completed/i.test(await text(page))) rec.issues.push('completing a swap does not say it was completed');
+  }
+  rec.notes.push('cancelled a sent proposal and completed an accepted one');
+});
+
 await browser.close();
 const bad = results.filter(r => !r.ok || r.issues.length || r.console.length || r.pageerrors.length || r.failed.length || r.http.length);
 console.log(`\n${results.length} journeys, ${results.filter(r => r.ok).length} passed, ${bad.length} with something recorded`);
