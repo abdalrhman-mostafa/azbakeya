@@ -665,19 +665,64 @@ await flow('exchange-cancel-and-complete', async (page, rec, bag) => {
   await page.waitForTimeout(2500);
   if (!/Cancelled/i.test(await text(page))) rec.issues.push('cancelling a sent proposal does not say it was cancelled');
 
-  // The receiver closes an accepted swap.
+  // The receiver closes a swap. The state is built here rather than taken from the seed: the
+  // desktop run and the phone run share one database in CI, so a journey that consumes the seed's
+  // accepted proposal passes once and fails the second time.
+  // The shop needs a book to swap, and it must be a new one on every run: the desktop pass and the
+  // phone pass share a database in CI, and a listing that has been swapped is no longer available.
+  // The listing is created through the API so this journey tests the exchange buttons, not the sell
+  // form (sell-publish-and-edit covers that), and it is titled so it is obviously verification data.
+  await switchTo(page, 'hello@azbakeya.test');
+  const csrf = (await (await page.request.get(BASE + '/api/auth/csrf')).json()).csrfToken;
+  const districts = (await (await page.request.get(BASE + '/api/locations/districts')).json()).items;
+  const place = districts[0];
+  const title = 'Verify swap ' + Date.now();
+  const created = await page.request.post(BASE + '/api/listings', {
+    headers: { 'X-CSRF-Token': csrf },
+    data: {
+      title,
+      author: 'Verification Author',
+      language: 'ar',
+      genreId: 1,
+      governorateId: place.governorateId,
+      districtId: place.id,
+      listingType: 'EXCHANGE',
+      condition: 'GOOD',
+      quantity: 1,
+      sourceMethod: 'PHOTO_MANUAL',
+      status: 'ACTIVE',
+    },
+  });
+  if (created.status() !== 201) fail('could not create the shop listing to swap: ' + created.status());
+  const shopBook = { id: (await created.json()).listing.id };
+
+  await switchTo(page, 'karim.mostafa@azbakeya.test');
+  await page.goto(BASE + '/books/' + shopBook.id, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: /Propose an Exchange/i }).first().click();
+  await page.waitForTimeout(900);
+  await page.getByRole('button', { name: /Send Exchange Proposal/i }).first().click();
+  await page.waitForTimeout(2500);
+
   await switchTo(page, 'hello@azbakeya.test');
   await page.goto(BASE + '/exchanges', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
+  const shopIncoming = page.getByRole('button', { name: /^Incoming$/i }).first();
+  if (await shopIncoming.count()) { await shopIncoming.click(); await page.waitForTimeout(1200); }
+  const shopAccept = page.getByRole('button', { name: /^Accept$/i }).first();
+  if (!(await shopAccept.count())) fail('the bookstore has no incoming proposal to accept');
+  await shopAccept.click();
+  await page.waitForTimeout(2600);
+
   const complete = page.getByRole('button', { name: /Mark as completed/i }).first();
   if (!(await complete.count())) {
     rec.issues.push('an accepted proposal offers no Mark as completed button');
   } else {
     await complete.click();
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2600);
     if (!/Completed/i.test(await text(page))) rec.issues.push('completing a swap does not say it was completed');
   }
-  rec.notes.push('cancelled a sent proposal and completed an accepted one');
+  rec.notes.push('cancelled a sent proposal, then accepted and completed one as the shop');
 });
 
 await browser.close();
