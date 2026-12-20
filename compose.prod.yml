@@ -20,6 +20,12 @@
 # The address is at the top of the range on purpose. Docker hands out addresses from the bottom of
 # the subnet upwards, so the first container on this network takes 172.28.0.2; a proxy pinned there
 # would collide with whichever service started first.
+#
+# Where the images come from: the api, worker and frontend services take a tag from the environment
+# (API_IMAGE, WORKER_IMAGE, FRONTEND_IMAGE) and fall back to a local name. A deploy sets those three
+# to the commit-tagged images CI pushed to GHCR and runs `up --no-build`, so the server pulls images
+# instead of compiling anything; a laptop or a first hand-run boot leaves them empty and builds from
+# the two Dockerfiles as before. Nothing else in this file differs between the two paths.
 
 name: azbakeya
 
@@ -49,6 +55,8 @@ services:
     #   - "127.0.0.1:5432:5432"
 
   api:
+    # See the note at the top: set by the deploy, empty for a local build.
+    image: ${API_IMAGE:-azbakeya-api:local}
     build:
       context: ./azbakeya-backend
       dockerfile: Dockerfile
@@ -106,6 +114,7 @@ services:
       - edge
 
   worker:
+    image: ${WORKER_IMAGE:-azbakeya-worker:local}
     build:
       context: ./azbakeya-backend
       dockerfile: Dockerfile
@@ -132,6 +141,7 @@ services:
       - edge
 
   frontend:
+    image: ${FRONTEND_IMAGE:-azbakeya-frontend:local}
     build:
       context: ./azbakeya-frontend
       dockerfile: Dockerfile

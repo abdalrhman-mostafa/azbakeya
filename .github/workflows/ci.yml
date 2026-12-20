@@ -11,6 +11,11 @@
 #
 # The project folders are found rather than assumed, so this works whether azbakeya-backend and
 # azbakeya-frontend sit at the repository root or inside one more folder.
+#
+# On main, and only on main, two more jobs follow: publish builds the three images and pushes them to
+# GHCR under the commit's SHA, and deploy pulls them on the server and waits for the site to answer.
+# A tag in the registry is therefore a tag whose every job above passed. Neither job writes to the
+# repository; deploy/README.md is the operator's side of it.
 
 name: CI
 
@@ -20,9 +25,17 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Nothing here writes to the repository. The publish job asks for one more permission (packages:
+# write) because it pushes an image; nothing anywhere asks for contents: write.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A push to main ends in a deploy. Cancelling the run in flight when the next push arrives - which
+  # is what a plain cancel-in-progress does - can stop a deploy between the pull and the restart, so
+  # only pull requests cancel a superseded run. Pushes to main queue behind each other instead.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOTNET_NOLOGO: "true"
@@ -483,3 +496,210 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose -f compose.prod.yml --env-file .env down -v || true
+
+  # The images a deploy runs. Built here, on a runner with room for the .NET publish and the Next
+  # build, and pushed to the GitHub Container Registry under the commit's SHA: the 2 GB host pulls
+  # them and never compiles anything. Only main, and only once every job above is green, so a tag
+  # that exists is a tag that was tested.
+  publish:
+    name: Publish images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [frontend, backend, docker, browser, production]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      api: ${{ steps.names.outputs.api }}
+      worker: ${{ steps.names.outputs.worker }}
+      frontend: ${{ steps.names.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image names
+        id: names
+        run: |
+          set -euo pipefail
+          # GHCR wants a lowercase path and the repository name may not be one.
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          # Job outputs for the deploy job, and the same three names in the environment for the
+          # build steps below.
+          {
+            echo "api=$prefix-api:$GITHUB_SHA"
+            echo "worker=$prefix-worker:$GITHUB_SHA"
+            echo "frontend=$prefix-frontend:$GITHUB_SHA"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "API_IMAGE=$prefix-api:$GITHUB_SHA"
+            echo "WORKER_IMAGE=$prefix-worker:$GITHUB_SHA"
+            echo "FRONTEND_IMAGE=$prefix-frontend:$GITHUB_SHA"
+          } >> "$GITHUB_ENV"
+
+      - name: Log in to the registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push the API image
+        run: |
+          set -euo pipefail
+          # The label is what links the package to this repository in GHCR; without it the package
+          # exists but the repository's own runs cannot manage it.
+          docker build --target api \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$API_IMAGE" -f azbakeya-backend/Dockerfile azbakeya-backend
+          docker push "$API_IMAGE"
+
+      - name: Build and push the worker image
+        run: |
+          set -euo pipefail
+          docker build --target worker \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$WORKER_IMAGE" -f azbakeya-backend/Dockerfile azbakeya-backend
+          docker push "$WORKER_IMAGE"
+
+      - name: Build and push the frontend image
+        run: |
+          set -euo pipefail
+          # API_ORIGIN is a build argument, not a run-time setting: next.config.ts compiles the /api
+          # rewrite from it, so it has to be the compose service name at build time. The same value
+          # the compose file passes when it builds this image itself.
+          docker build \
+            --build-arg API_ORIGIN=http://api:8080 \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$FRONTEND_IMAGE" -f azbakeya-frontend/Dockerfile azbakeya-frontend
+          docker push "$FRONTEND_IMAGE"
+
+      - name: What was published
+        run: |
+          set -euo pipefail
+          {
+            echo "### Images published for \`$GITHUB_SHA\`"
+            echo
+            for ref in "$API_IMAGE" "$WORKER_IMAGE" "$FRONTEND_IMAGE"; do
+              echo "- \`$ref\`"
+              docker image inspect --format '  - digest \`{{index .RepoDigests 0}}\`' "$ref"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # What used to be done by hand on the box: pull the new tags, restart only what changed, and wait
+  # for the site to answer. Runs only on main, only after publish, one at a time, and never
+  # cancelled halfway.
+  deploy:
+    name: Deploy to production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: publish
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      API_IMAGE: ${{ needs.publish.outputs.api }}
+      WORKER_IMAGE: ${{ needs.publish.outputs.worker }}
+      FRONTEND_IMAGE: ${{ needs.publish.outputs.frontend }}
+      DEPLOY_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The deploy settings are all there
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_PATH DEPLOY_SSH_KEY; do
+            if [ -z "${!name:-}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "Missing repository secret(s):$missing" >&2
+            echo "deploy/README.md says what each one holds. Nothing was deployed and the site was not touched." >&2
+            exit 1
+          fi
+
+      - name: Set up the SSH key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          if [ -n "${DEPLOY_KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          else
+            # A first-use key is better than no check at all, but it is not a pin: anyone who can
+            # answer on that address before the first deploy is trusted by it. deploy/README.md has
+            # the one command that fills DEPLOY_KNOWN_HOSTS instead.
+            echo "DEPLOY_KNOWN_HOSTS is not set; trusting the host key on first use" >&2
+            ssh-keyscan -H "$DEPLOY_HOST" >> "$HOME/.ssh/known_hosts" 2>/dev/null
+          fi
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Send the stack files to the server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          opts=(-i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+                -o "UserKnownHostsFile=$HOME/.ssh/known_hosts" -o ConnectTimeout=20)
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          # The compose file, the proxy config and the manual rollback script travel with the
+          # release, so the host's copy always matches the commit being deployed and can never
+          # disagree with it about which images to run. .env stays on the host and is never sent,
+          # read or overwritten.
+          # %q quotes the path for the shell on the other side; the expansion here is deliberate,
+          # which is what shellcheck's SC2029 is warning about.
+          # shellcheck disable=SC2029
+          ssh "${opts[@]}" "$target" "mkdir -p $(printf %q "$DEPLOY_PATH")"
+          scp -q -i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$HOME/.ssh/known_hosts" \
+            compose.prod.yml Caddyfile deploy/rollback.sh "$target:$DEPLOY_PATH/"
+
+      - name: Pull, recreate what changed, wait for /health
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          opts=(-i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+                -o "UserKnownHostsFile=$HOME/.ssh/known_hosts" -o ConnectTimeout=20)
+          remote="env DEPLOY_PATH=$(printf %q "$DEPLOY_PATH") API_IMAGE=$(printf %q "$API_IMAGE") \
+            WORKER_IMAGE=$(printf %q "$WORKER_IMAGE") FRONTEND_IMAGE=$(printf %q "$FRONTEND_IMAGE") \
+            DEPLOY_SHA=$(printf %q "$DEPLOY_SHA") bash -s"
+          # The script on the other end is deploy/deploy-remote.sh, unmodified, piped in on stdin. It
+          # pulls, recreates only the services whose image or settings changed, waits for /health and
+          # /health/ready through Caddy, and puts the previous images back itself if that fails.
+          # shellcheck disable=SC2029
+          ssh "${opts[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "$remote" < deploy/deploy-remote.sh
+
+      - name: If this failed
+        if: failure()
+        run: |
+          cat <<'EOF'
+          The deploy job failed. What to look at, in order:
+
+          1. Read the job log above: deploy-remote.sh prints one line per service saying whether it
+             was recreated, and whether it rolled back.
+          2. If it says "rolled back", the site is on the previous release and nothing more is needed
+             tonight. Push a fix.
+          3. If it says the rollback also failed, or the pull failed, the site may be down. On the
+             host:  cd /srv/azbakeya && ./rollback.sh   (and if that is missing: DEPLOY.md step 7).
+          4. A deploy that started the API may have applied migrations. They are forward-only, so the
+             rolled-back code runs against the newer schema. If the schema is the problem, restore a
+             dump rather than deploying again.
+          EOF

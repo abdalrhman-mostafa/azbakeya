@@ -240,14 +240,23 @@ docker compose -f /srv/azbakeya/compose.prod.yml exec -T postgres \
 Put that in root's crontab for 03:00, and copy the files somewhere else (another machine, object
 storage). A backup that lives only on the server is not a backup.
 
-**Deploys.** CI runs on every push to main and has to be green before you pull:
+**Deploys.** A push to main deploys itself once every test job is green: CI builds the three images
+and pushes them to the registry under the commit's SHA, then a deploy job pulls them here, restarts
+only the services whose image or settings changed, and waits for `/health`. Nothing is built on this
+host any more. What the deploy needs on the server, and how to set it up once, is `deploy/README.md`;
+the short version is five repository secrets and one `docker login ghcr.io` on this host.
+
+**Rollback.** The deploy records the image set it is replacing before it changes anything, so going
+back one release is one command:
 
 ```bash
-cd /srv/azbakeya && git pull && docker compose -f compose.prod.yml up -d --build
+cd /srv/azbakeya && ./rollback.sh
 ```
 
-**Rollback.** `git checkout <previous-sha>` and the same `up -d --build`. Migrations are forward-only,
-so a rollback that crosses a migration needs a database restore; check what changed first.
+It recreates the three application containers from the previous images and waits for `/health`.
+Migrations are forward-only, so a rollback that crosses a migration runs the older code against the
+newer schema: fine for the additive migrations this project writes, not a substitute for a database
+restore when the schema itself is what broke. Check what changed first.
 
 **Logs.** `docker compose -f compose.prod.yml logs -f api` (and `frontend`, `caddy`). The API writes
 no request bodies outside Development, so a reset link never reaches the log.
