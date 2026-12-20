@@ -242,6 +242,126 @@ jobs:
   # two Dockerfiles, started behind Caddy, and then asked the questions that matter - is the site
   # answering, does /api/* really reach the API, and does the API see the visitor's address rather
   # than the proxy's. That last one is the whole reason the proxy is in the picture.
+  # The site driven like a person drives it: the real API, a real PostgreSQL 16, and a real Chrome
+  # at desktop and phone width. verify/ is the harness the project already keeps, and a green run
+  # here means every journey on both sizes worked against a clean seeded database - the one thing
+  # unit tests, integration tests and a production build cannot tell you. It runs on its own
+  # database state (fresh migrations, then the seeder) so test rows from the suites above can never
+  # make a browser journey pass or fail.
+  browser:
+    name: Browser journeys (desktop and phone)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: azbakeya
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d azbakeya"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Locate the backend
+        id: locate
+        run: |
+          set -euo pipefail
+          file=$(find . -maxdepth 3 -name Azbakeya.slnx -print -quit)
+          if [ -z "$file" ]; then echo "No Azbakeya.slnx found" >&2; exit 1; fi
+          echo "dir=$(dirname "$file")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: azbakeya-frontend/package-lock.json
+
+      - name: Chrome is where the harness expects it
+        run: |
+          set -euo pipefail
+          test -x /usr/bin/google-chrome || { echo "google-chrome is missing on this runner" >&2; exit 1; }
+
+      - name: Build the backend
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: |
+          set -euo pipefail
+          dotnet restore Azbakeya.slnx
+          dotnet build Azbakeya.slnx -c Release --no-restore
+
+      - name: Migrate and seed a clean database
+        working-directory: ${{ steps.locate.outputs.dir }}
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+        run: |
+          set -euo pipefail
+          dotnet run --project src/Azbakeya.Api -c Release --no-build -- --migrate
+          dotnet run --project src/Azbakeya.Api -c Release --no-build -- --seed
+
+      - name: Start the API
+        working-directory: ${{ steps.locate.outputs.dir }}
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://127.0.0.1:5080
+        run: |
+          set -euo pipefail
+          nohup dotnet run --project src/Azbakeya.Api -c Release --no-build --urls http://127.0.0.1:5080 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5080/health/ready > /dev/null; then echo "API ready on attempt $attempt"; exit 0; fi
+            sleep 2
+          done
+          echo "the API never became ready" >&2
+          tail -200 "$RUNNER_TEMP/api.log" >&2
+          exit 1
+
+      - name: Build and start the site
+        working-directory: azbakeya-frontend
+        env:
+          API_ORIGIN: http://127.0.0.1:5080
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          PORT=3000 nohup npm start > "$RUNNER_TEMP/frontend.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://localhost:3000/; then echo "site ready on attempt $attempt"; exit 0; fi
+            sleep 2
+          done
+          echo "the site never answered" >&2
+          tail -200 "$RUNNER_TEMP/frontend.log" >&2
+          exit 1
+
+      - name: Journeys at desktop width
+        working-directory: verify
+        run: node verify.mjs
+
+      - name: Journeys at phone width
+        working-directory: verify
+        env:
+          RUN: mobile
+        run: node verify.mjs
+
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-journeys
+          path: |
+            verify/results-*.json
+            verify/shots/**
+          if-no-files-found: ignore
+
   production:
     name: Production stack
     runs-on: ubuntu-latest
