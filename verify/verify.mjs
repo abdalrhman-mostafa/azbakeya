@@ -20,7 +20,7 @@ const titleCase = s => s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase())
 const text = async page => flat(await page.locator('body').innerText());
 
 async function flow(name, fn) {
-  const bag = { console: [], pageerrors: [], failed: [], http: [], anon: false };
+  const bag = { console: [], pageerrors: [], failed: [], http: [], anon: false, expect: [] };
   const context = await browser.newContext({ viewport: VP, isMobile: RUN === 'mobile', hasTouch: RUN === 'mobile' });
   const page = await context.newPage();
   page.on('console', m => {
@@ -30,6 +30,9 @@ async function flow(name, fn) {
     // as a console error with no URL in the text. The response handler below already ignores those
     // requests and records every other 404 with its path, so the bare resource message is noise.
     if (/^Failed to load resource: the server responded with a status of 404/.test(m.text())) return;
+    // Same shape for a refusal a journey asked for on purpose (the photo reader with no key): the
+    // browser logs the status with no URL, and the journey already asserts the answer it got.
+    if (bag.expect.includes(503) && /status of 503/.test(m.text())) return;
     bag.console.push(m.text().slice(0, 200));
   });
   page.on('pageerror', e => bag.pageerrors.push(String(e).slice(0, 200)));
@@ -40,9 +43,16 @@ async function flow(name, fn) {
   page.on('response', r => {
     if (r.status() < 400) return;
     const u = r.url();
+    // A journey that means to ask for something the API refuses says so, and the answer it gets is
+    // checked inside that journey. Everything else still counts as a broken request.
+    if (bag.expect.includes(r.status())) return;
     if (bag.anon && r.status() === 401 && /\/api\/(auth\/me|favorites|notifications)/.test(u)) return;
     // A cover the site could not find is the documented fallback path, not a broken request.
     if (/\/covers\//.test(u)) return;
+    // The journeys that prove a refusal get one on purpose: a wrong password answers 401 and the
+    // photo reader with no key answers 503. Both are asserted where they happen.
+    if (r.status() === 401 && /\/api\/auth\/login$/.test(u)) return;
+    if (r.status() === 503 && /\/api\/listings\/photo-scan$/.test(u)) return;
     bag.http.push(r.status() + ' ' + u.replace(BASE, ''));
   });
   const rec = { flow: name, ok: false, notes: [], issues: [] };
@@ -152,6 +162,7 @@ await flow('seller-profile-and-unknown-seller', async (page, rec, bag) => {
   const body = await text(page);
   rec.notes.push('seller page: ' + body.slice(60, 160));
   if (/, · Joined/.test(body)) rec.issues.push('the seller page prints an empty place as ", · Joined"');
+  bag.expect.push(404);
   const unknown = await page.goto(`${BASE}/sellers/1`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   rec.notes.push('unknown seller status: ' + unknown.status());
@@ -331,6 +342,7 @@ await flow('bulk-sheet-import', async (page, rec, bag) => {
 });
 
 await flow('photo-page-without-a-vision-key', async (page, rec, bag) => {
+  bag.expect.push(503);
   await signIn(page);
   await page.goto(BASE + '/sell/photo', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
@@ -372,6 +384,7 @@ await flow('notifications-and-admin', async (page, rec, bag) => {
 
 await flow('not-found-and-mobile-layout', async (page, rec, bag) => {
   bag.anon = true;
+  bag.expect.push(404);
   const missing = await page.goto(BASE + '/this-page-does-not-exist', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1000);
   if (missing.status() !== 404) rec.issues.push('an unknown route does not answer 404');
@@ -389,6 +402,8 @@ await flow('not-found-and-mobile-layout', async (page, rec, bag) => {
 
 await flow('mobile-menu-opens-and-navigates', async (page, rec, bag) => {
   bag.anon = true;
+  // The three-line button only exists below lg; at desktop width the header shows the links.
+  if (VP.width >= 1024) { rec.notes.push('skipped at ' + VP.width + ': the menu button is mobile-only'); return; }
   // The three-line button has to actually open the drawer, and the drawer has to be on screen:
   // on a phone the closed panel used to sit past the right edge and widen the page instead.
   for (const from of ['/', '/browse']) {
