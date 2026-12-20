@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { SellForm } from "@/components/SellForm";
 import { VerifyEmailNotice } from "@/components/VerifyEmailNotice";
 import { apiGetServer } from "@/lib/api-server";
@@ -25,6 +26,10 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
       user: { id: string; whatsappNumber: string | null; facebookUrl: string | null };
     }>("/api/auth/me"),
   ]);
+
+  // Selling needs an account: without one the form can be filled and then refuses at publish, which
+  // is a dead end. Send the visitor to sign in first, as the dashboard and the profile already do.
+  if (!me) redirect("/login");
 
   // ?id= is the edit page. The listing is loaded here, on the server, and only the seller may edit
   // it: a form that posted a new listing instead would leave the seller with two copies of the

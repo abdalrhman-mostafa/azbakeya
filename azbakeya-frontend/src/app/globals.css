@@ -431,6 +431,10 @@
 
 .shelf-track[data-drag="on"] {
   overflow: hidden;
+  /* The drag engine owns horizontal movement; the page keeps vertical. Without this the browser
+     claims a finger's horizontal gesture as a scroll and cancels the drag halfway, which left the
+     rail stuck where the finger let go. */
+  touch-action: pan-y;
 }
 
 /* every cover stands on the one hairline rule that runs under the shelf */

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { MessagesClient } from "@/components/MessagesClient";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { liveConversationsFor } from "@/lib/live-chat";
 import { liveMe, liveListingsByIds } from "@/lib/live";
 import { readParam } from "@/lib/browse";
@@ -15,7 +16,10 @@ export const metadata: Metadata = {
 export default async function MessagesPage({ searchParams }: PageProps<"/messages">) {
   const sp = await searchParams;
   const me = await liveMe();
-  const threads = me ? await liveConversationsFor((await cookies()).toString(), me.id) : [];
+  // An empty inbox is not what a signed-out visitor has: they have no account yet. Same answer
+  // as the dashboard and the profile, so every signed-in page asks the same way.
+  if (!me) redirect("/login");
+  const threads = await liveConversationsFor((await cookies()).toString(), me.id);
   const books = await liveListingsByIds(threads.map((thread) => thread.listingId));
   const conversationId = readParam(sp.c);
   const selected = threads.find((thread) => thread.id === conversationId);

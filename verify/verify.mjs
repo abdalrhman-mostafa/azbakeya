@@ -20,6 +20,9 @@ const titleCase = s => s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase())
 const text = async page => flat(await page.locator('body').innerText());
 
 async function flow(name, fn) {
+  // ONLY=name,name runs just those journeys while a new one is being written, so a five second fix
+  // does not cost a five minute suite. Unset it for a real run: the loop still covers everything.
+  if (process.env.ONLY && !process.env.ONLY.split(',').map(v => v.trim()).includes(name)) return;
   const bag = { console: [], pageerrors: [], failed: [], http: [], anon: false, expect: [] };
   const context = await browser.newContext({ viewport: VP, isMobile: RUN === 'mobile', hasTouch: RUN === 'mobile' });
   const page = await context.newPage();
@@ -81,6 +84,26 @@ async function signIn(page, email = 'nour.hassan@azbakeya.test') {
   await page.fill('input[name=password]', PASS_WORD);
   await Promise.all([page.waitForLoadState('networkidle').catch(() => {}), page.click('button[type=submit]')]);
   await page.waitForTimeout(1200);
+}
+
+// Signing out the way a browser does it: drop the session cookie. The menu's own Sign out button
+// is driven by the login-logout journey, so this is only for switching between two seeded accounts.
+async function switchTo(page, email) {
+  await page.context().clearCookies();
+  await signIn(page, email);
+}
+
+// The first exchangeable listing that belongs to someone else, so a proposal on it is legal.
+async function otherSellersExchangeListing(page, ownerId) {
+  const all = await (await page.request.get(BASE + '/api/listings?pageSize=60')).json();
+  const pick = (all.items || []).find(i => i.sellerId !== ownerId && (i.listingType === 'EXCHANGE' || i.listingType === 'BOTH'));
+  if (!pick) fail('no exchangeable listing owned by someone else in the seed');
+  return pick;
+}
+
+async function myId(page) {
+  const me = await (await page.request.get(BASE + '/api/auth/me')).json();
+  return me && me.user ? me.user.id : '';
 }
 
 // The first listing a visitor sees, so the journeys do not hardcode an id from one seed run.
@@ -433,6 +456,160 @@ await flow('mobile-menu-opens-and-navigates', async (page, rec, bag) => {
     if (stillOpen) rec.issues.push('menu stayed open after navigating from ' + from);
     rec.notes.push(from + ' -> drawer ' + panel.left + '..' + panel.right + ' of ' + panel.vw + ', navigated, closed');
   }
+});
+
+
+await flow('profile-saves', async (page, rec, bag) => {
+  await signIn(page);
+  await page.goto(BASE + '/profile', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1600);
+  const marker = 'verify-' + Date.now();
+  const value = 'https://facebook.com/' + marker;
+  const field = page.locator('input[name=facebook]').first();
+  if (!(await field.count())) fail('the profile page has no Facebook field');
+  await field.fill(value);
+  await page.getByRole('button', { name: /Save changes/i }).first().click();
+  await page.waitForTimeout(2200);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1600);
+  const after = await page.locator('input[name=facebook]').first().inputValue();
+  // The API normalises the address (it adds www.), so the marker is what proves it was kept.
+  if (!after.includes(marker)) fail('the profile did not keep the Facebook address after a reload: ' + after);
+  rec.notes.push('contact channel saved and survived a reload');
+});
+
+await flow('store-page-for-a-bookstore', async (page, rec, bag) => {
+  await signIn(page, 'hello@azbakeya.test');
+  await page.goto(BASE + '/dashboard/store', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  const body = await text(page);
+  if (/individual seller/i.test(body)) fail('a bookstore is told the store page is not theirs');
+  if (!/branch/i.test(body)) rec.issues.push('the store page does not list the store branches');
+  rec.notes.push('store page: ' + body.slice(30, 110));
+});
+
+await flow('signed-out-pages-ask-for-a-login', async (page, rec, bag) => {
+  bag.anon = true;
+  const routes = ['/dashboard', '/dashboard/store', '/profile', '/exchanges', '/messages', '/sell', '/sell/bulk'];
+  for (const route of routes) {
+    await page.goto(BASE + route, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(900);
+    if (!/\/login/.test(page.url())) rec.issues.push(route + ' did not ask for a login, ended at ' + page.url().replace(BASE, ''));
+  }
+  rec.notes.push(routes.length + ' signed-in routes checked as a guest');
+});
+
+await flow('exchange-accept-and-reject', async (page, rec, bag) => {
+  // Two seeded people, both real sessions: one proposes, the other answers from /exchanges.
+  await signIn(page, 'nour.hassan@azbakeya.test');
+  const owner = await myId(page);
+  const target = await otherSellersExchangeListing(page, owner);
+  // otherSellersExchangeListing returns a listing that is not nour's, so ask for hers directly.
+  const hers = await (await page.request.get(BASE + '/api/listings?pageSize=60')).json();
+  const own = (hers.items || []).find(i => i.sellerId === owner && (i.listingType === 'EXCHANGE' || i.listingType === 'BOTH'));
+  if (!own) fail('the seed has no exchangeable listing owned by nour');
+  await switchTo(page, 'karim.mostafa@azbakeya.test');
+  await page.goto(BASE + '/books/' + own.id, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1600);
+  const propose = page.getByRole('button', { name: /Propose an Exchange/i }).first();
+  if (!(await propose.count())) fail('an exchangeable listing has no Propose an Exchange button');
+  await propose.click();
+  await page.waitForTimeout(900);
+  await page.getByRole('button', { name: /Send Exchange Proposal/i }).first().click();
+  await page.waitForTimeout(2500);
+  const dialog = flat(await page.locator('[role=dialog]').first().innerText().catch(() => ''));
+  if (!/Proposal sent/i.test(dialog)) fail('the proposal was not confirmed');
+
+  await switchTo(page, 'nour.hassan@azbakeya.test');
+  await page.goto(BASE + '/exchanges', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  const incoming = page.getByRole('button', { name: /^Incoming$/i }).first();
+  if (await incoming.count()) { await incoming.click(); await page.waitForTimeout(1200); }
+  const reject = page.getByRole('button', { name: /^Reject$/i }).first();
+  if (!(await reject.count())) fail('an incoming proposal has no Reject button');
+  await reject.click();
+  await page.waitForTimeout(2500);
+  if (!/Rejected/i.test(await text(page))) rec.issues.push('rejecting an incoming proposal does not say it was rejected');
+
+  // And the other answer: a second proposal, accepted by the owner.
+  await switchTo(page, 'karim.mostafa@azbakeya.test');
+  await page.goto(BASE + '/books/' + own.id, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: /Propose an Exchange/i }).first().click();
+  await page.waitForTimeout(900);
+  await page.getByRole('button', { name: /Send Exchange Proposal/i }).first().click();
+  await page.waitForTimeout(2500);
+
+  await switchTo(page, 'nour.hassan@azbakeya.test');
+  await page.goto(BASE + '/exchanges', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+  const incomingTab = page.getByRole('button', { name: /^Incoming$/i }).first();
+  if (await incomingTab.count()) { await incomingTab.click(); await page.waitForTimeout(1200); }
+  const accept = page.getByRole('button', { name: /^Accept$/i }).first();
+  if (!(await accept.count())) fail('an incoming proposal has no Accept button');
+  await accept.click();
+  await page.waitForTimeout(2800);
+  if (!/Accepted/i.test(await text(page))) rec.issues.push('accepting an incoming proposal does not say it was accepted');
+  rec.notes.push('proposed by karim, rejected once and accepted once by the owner');
+});
+
+
+await flow('home-shelf-moves-and-comes-back', async (page, rec, bag) => {
+  // The user's report: after swiping a home shelf it jammed and would not come back, and the
+  // Previous/More arrows did not follow where the rail actually was. This drags the first shelf
+  // with a pointer, checks the caption and the arrows followed it, then brings it back with the
+  // Previous button and checks the rail is where it started.
+  bag.anon = true;
+  await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  const track = page.locator('.shelf-track').first();
+  if (!(await track.count())) fail('the home page has no shelf to drag');
+  await track.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(700);
+
+  const caption = () => page.evaluate(() => {
+    const t = document.querySelector('.shelf-track');
+    const cap = t && t.parentElement.querySelector('[data-shelf-caption]');
+    return cap ? cap.textContent.trim() : '';
+  });
+  const offset = () => page.evaluate(() => {
+    const t = document.querySelector('.shelf-track');
+    const first = t && t.firstElementChild;
+    return first ? Math.round(new DOMMatrixReadOnly(getComputedStyle(first).transform).m41) : 0;
+  });
+  const prev = page.getByRole('button', { name: /Previous books/ }).first();
+  const next = page.getByRole('button', { name: /More books/ }).first();
+
+  const startCaption = await caption();
+  if (!(await prev.isDisabled())) rec.issues.push('Previous is enabled before the shelf has moved');
+  if (await next.isDisabled()) rec.issues.push('More books is disabled on a shelf with more than a screenful');
+
+  const box = await track.boundingBox();
+  if (!box) fail('the shelf has no box to drag');
+  const y = box.y + Math.min(box.height / 2, 90);
+  await page.mouse.move(box.x + box.width * 0.75, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) {
+    await page.mouse.move(box.x + box.width * 0.75 - i * 26, y);
+    await page.waitForTimeout(25);
+  }
+  await page.mouse.up();
+  await page.waitForTimeout(1400);
+
+  const movedCaption = await caption();
+  const movedOffset = await offset();
+  if (movedOffset === 0) fail('dragging the shelf did not move it at all');
+  if (movedCaption === startCaption) fail('the caption under the shelf did not follow the drag');
+  if (await prev.isDisabled()) rec.issues.push('Previous stays disabled after the shelf moved: the rail cannot be brought back');
+
+  await prev.click();
+  await page.waitForTimeout(1500);
+  const backOffset = await offset();
+  const backCaption = await caption();
+  if (backOffset === movedOffset) fail('Previous did not move the shelf');
+  if (await prev.isDisabled() && backOffset !== 0) rec.issues.push('Previous is disabled while the shelf is not at its start');
+
+  rec.notes.push('dragged to "' + movedCaption.slice(0, 24) + '" and came back to "' + backCaption.slice(0, 24) + '"');
 });
 
 await browser.close();

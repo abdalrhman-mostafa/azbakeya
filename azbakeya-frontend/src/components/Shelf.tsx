@@ -57,7 +57,8 @@ export function Shelf({
         dragSensitivity: 1 / slideWidth,
         snapStrength: 0.14,
         speedDecay: 0.88,
-        // the page keeps its own scroll; only a drag on the shelf moves the shelf
+        // The page keeps its own vertical scroll. A horizontal trackpad gesture is handled below,
+        // by us: the engine's own wheel mode swallowed vertical scrolling over a shelf.
         scrollInput: false,
         // the slide settled: swap the caption under the rule
         onSlideChange: (current) => setSettled(Math.max(0, Math.min(current, books.length - 1))),
@@ -68,6 +69,21 @@ export function Shelf({
 
     sliderRef.current = slider;
     track.dataset.drag = "on";
+
+    // A trackpad's horizontal gesture over a shelf belongs to the shelf; a vertical one belongs to
+    // the page. Smooothy's own scrollInput mode took both, which trapped the page, so the shelf only
+    // claims the clearly horizontal gesture and steps one slide per gesture.
+    let wheelAt = 0;
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+      event.preventDefault();
+      const now = performance.now();
+      if (now - wheelAt < 320) return;
+      wheelAt = now;
+      if (event.deltaX > 0) slider.goToNext();
+      else slider.goToPrev();
+    };
+    track.addEventListener("wheel", onWheel, { passive: false });
 
     let frame = 0;
     let visible = true;
@@ -100,6 +116,7 @@ export function Shelf({
     edges();
 
     return () => {
+      track.removeEventListener("wheel", onWheel);
       observer.disconnect();
       cancelAnimationFrame(frame);
       slider.destroy();

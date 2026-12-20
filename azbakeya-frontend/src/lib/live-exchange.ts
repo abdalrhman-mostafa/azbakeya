@@ -36,7 +36,9 @@ export async function toExchangeProposals(
       const offered = proposal.offeredListingIds[0]
         ? await listing(proposal.offeredListingIds[0])
         : null;
-      const outgoing = currentUserId ? proposal.proposerId === currentUserId : true;
+      // Every caller passes the signed-in id. The fallback is only for a page with no session,
+      // and it must not claim the proposal was sent by this account.
+      const outgoing = currentUserId ? proposal.proposerId === currentUserId : false;
 
       return {
         id: proposal.id,
