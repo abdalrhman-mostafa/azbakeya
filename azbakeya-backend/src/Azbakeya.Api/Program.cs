@@ -2,6 +2,7 @@ using System.Net;
 using System.Threading.RateLimiting;
 using Azbakeya.Api.Auth;
 using Azbakeya.Api.Development;
+using Azbakeya.Api.Endpoints;
 using Azbakeya.Api.Middleware;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Infrastructure.Database;
@@ -312,6 +313,11 @@ app.MapBulkImportEndpoints();
 // The local stand-in for R2 exists only where it is registered, and only in Development.
 if (app.Services.GetRequiredService<IObjectStorage>() is LocalObjectStorage)
     app.MapDevUploadEndpoints();
+
+// With a bucket configured, the browser uploads and reads photos through this API instead of the
+// bucket: the site's CSP is connect-src 'self', so a presigned cross-origin PUT never leaves the page.
+if (app.Services.GetRequiredService<IObjectStorage>() is R2ObjectStorage)
+    app.MapUploadEndpoints();
 app.MapShelfScanEndpoints();
 app.MapEngagementEndpoints();
 app.MapExchangeEndpoints();

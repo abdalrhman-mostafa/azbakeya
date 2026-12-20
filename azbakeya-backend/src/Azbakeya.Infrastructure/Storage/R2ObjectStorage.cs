@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -7,15 +9,25 @@ using Microsoft.Extensions.Configuration;
 namespace Azbakeya.Infrastructure.Storage;
 
 /// <summary>
-/// Cloudflare R2 through its S3-compatible API. Uploads are presigned PUTs so the browser talks to
-/// R2 directly; the API only issues the URL and verifies the object afterwards.
+/// Cloudflare R2 (or AWS S3) through the S3 API.
+///
+/// The browser used to PUT straight to the bucket with a presigned URL. That does not work on the
+/// site: its Content-Security-Policy is <c>connect-src 'self'</c>, so the browser refuses the
+/// cross-origin upload before a byte leaves the page, and the seller sees "One photo was not added"
+/// with no photo and no reason. The upload now goes to a route on this API instead, which streams the
+/// bytes to the bucket. The URL the browser is given is a same-origin path with a one-time token, so
+/// the policy stays as strict as it is and the bucket needs no CORS rule either.
 /// </summary>
 public sealed class R2ObjectStorage : IObjectStorage, IDisposable
 {
+    /// <summary>Where the browser uploads and reads photos. Same origin, so the CSP allows it.</summary>
+    public const string UploadPath = "/api/uploads";
+
     private readonly IAmazonS3? _client;
     private readonly string _bucket = string.Empty;
     private readonly string _publicBaseUrl = string.Empty;
     private readonly TimeSpan _defaultLifetime;
+    private readonly ConcurrentDictionary<string, IssuedUpload> _issued = new(StringComparer.Ordinal);
 
     public R2ObjectStorage(IConfiguration configuration)
     {
@@ -51,27 +63,86 @@ public sealed class R2ObjectStorage : IObjectStorage, IDisposable
         if (sizeBytes <= 0)
             throw new ArgumentOutOfRangeException(nameof(sizeBytes), "A presigned upload needs the size it is for.");
 
-        var client = _client ?? throw new InvalidOperationException("Object storage is not configured.");
-        var expires = DateTime.UtcNow.Add(lifetime <= TimeSpan.Zero ? _defaultLifetime : lifetime);
+        _ = _client ?? throw new InvalidOperationException("Object storage is not configured.");
+        var expires = DateTimeOffset.UtcNow.Add(lifetime <= TimeSpan.Zero ? _defaultLifetime : lifetime);
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
-        var request = new GetPreSignedUrlRequest
+        // One live upload per key is enough: the browser asks for a URL, uses it, and the confirm
+        // step reads the object. The declared size travels with the token so the upload route can
+        // hold the body to it, which is what the content-length in a presigned signature used to do.
+        _issued[objectKey] = new IssuedUpload(token, expires, contentType, sizeBytes);
+
+        return new PresignedUpload($"{UploadPath}/{objectKey}?token={token}", objectKey, expires);
+    }
+
+    /// <summary>
+    /// True when this key may be written with this token, and the content type and size it was
+    /// issued for. The type comes from the presign request rather than from the upload, so a client
+    /// cannot put an HTML page under an image key.
+    /// </summary>
+    public bool TryAuthorizeUpload(string objectKey, string? token, out string contentType, out long sizeBytes)
+    {
+        contentType = string.Empty;
+        sizeBytes = 0;
+        if (string.IsNullOrWhiteSpace(token)) return false;
+        if (!_issued.TryGetValue(objectKey, out var issued)) return false;
+        if (issued.ExpiresAt <= DateTimeOffset.UtcNow)
+        {
+            _issued.TryRemove(objectKey, out _);
+            return false;
+        }
+        if (!CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.UTF8.GetBytes(issued.Token),
+                System.Text.Encoding.UTF8.GetBytes(token)))
+            return false;
+
+        contentType = issued.ContentType;
+        sizeBytes = issued.SizeBytes;
+        return true;
+    }
+
+    /// <summary>Writes one object, at the content type and size the presign approved.</summary>
+    public async Task WriteAsync(string objectKey, string contentType, long sizeBytes, Stream body, CancellationToken ct)
+    {
+        var client = _client ?? throw new InvalidOperationException("Object storage is not configured.");
+
+        await client.PutObjectAsync(new PutObjectRequest
         {
             BucketName = _bucket,
             Key = objectKey,
-            Verb = HttpVerb.PUT,
-            Expires = expires,
-            ContentType = contentType
-        };
+            InputStream = body,
+            ContentType = contentType,
+            AutoCloseStream = false,
+            // The SDK's default is a chunked body with a trailing checksum ("aws-chunked"), which
+            // not every S3-compatible store accepts and which changes the bytes that land. The length
+            // is known here, so a plain signed body is both the safe shape and the exact one.
+            UseChunkEncoding = false,
+            DisableDefaultChecksumValidation = true,
+            Headers = { ContentLength = sizeBytes }
+        }, ct);
 
-        // The size ceiling. SigV4 lists every signed header in X-Amz-SignedHeaders and the bucket
-        // refuses a request whose value differs, so the object that lands is exactly the size the API
-        // approved. Without this the presigned URL is a blank cheque: the client's claim is checked
-        // at presign and again at confirm, and a client that never confirms never uploads less.
-        request.Headers.ContentLength = sizeBytes;
+        // One upload per URL.
+        _issued.TryRemove(objectKey, out _);
+    }
 
-        var url = client.GetPreSignedURL(request);
+    /// <summary>The stored object, or null when there is nothing at that key.</summary>
+    public async Task<(Stream Stream, string ContentType)?> OpenReadAsync(string objectKey, CancellationToken ct)
+    {
+        var client = _client ?? throw new InvalidOperationException("Object storage is not configured.");
+        try
+        {
+            var response = await client.GetObjectAsync(new GetObjectRequest
+            {
+                BucketName = _bucket,
+                Key = objectKey
+            }, ct);
 
-        return new PresignedUpload(url, objectKey, new DateTimeOffset(expires, TimeSpan.Zero));
+            return (response.ResponseStream, response.Headers.ContentType ?? "application/octet-stream");
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
     }
 
     public async Task<StoredObject?> StatAsync(string objectKey, CancellationToken ct)
@@ -127,8 +198,15 @@ public sealed class R2ObjectStorage : IObjectStorage, IDisposable
         return results;
     }
 
+    /// <summary>
+    /// Where the browser reads the photo from. A deployment with a public bucket base URL gets that
+    /// URL; one without gets this site's own read route, never a bare object key, which no browser
+    /// can resolve and which is how a stored photo turns into a broken image.
+    /// </summary>
     public string PublicUrl(string objectKey) =>
-        string.IsNullOrEmpty(_publicBaseUrl) ? objectKey : $"{_publicBaseUrl}/{objectKey}";
+        string.IsNullOrEmpty(_publicBaseUrl) ? $"{UploadPath}/{objectKey}" : $"{_publicBaseUrl}/{objectKey}";
 
     public void Dispose() => _client?.Dispose();
+
+    private sealed record IssuedUpload(string Token, DateTimeOffset ExpiresAt, string ContentType, long SizeBytes);
 }

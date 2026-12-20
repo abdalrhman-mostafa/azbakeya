@@ -55,6 +55,16 @@ public static class SecurityMiddleware
                 return;
             }
 
+            // The same route in a deployment with a bucket behind it. It replaces a presigned S3 URL
+            // the browser refused to send under this site's connect-src 'self', and it is authorised
+            // the same way: by a one-time token, not by the session cookie, so CSRF has nothing to
+            // check here and the token is the whole of the authority.
+            if (path.StartsWith(Azbakeya.Infrastructure.Storage.R2ObjectStorage.UploadPath, StringComparison.OrdinalIgnoreCase))
+            {
+                await next();
+                return;
+            }
+
             var cookie = context.Request.Cookies[AuthEndpoints.CsrfCookie];
             var header = context.Request.Headers[AuthEndpoints.CsrfHeader].ToString();
 

@@ -1,0 +1,70 @@
+using Azbakeya.Application.Abstractions;
+using Azbakeya.Infrastructure.Storage;
+
+namespace Azbakeya.Api.Endpoints;
+
+/// <summary>
+/// The two routes that carry a photo between the browser and the bucket when object storage is
+/// configured: a PUT the browser makes with the token from the presign route, and a GET that serves
+/// the stored bytes back.
+///
+/// The PUT is on this API rather than on the bucket because the site's Content-Security-Policy is
+/// <c>connect-src 'self'</c>. A presigned S3 URL is a different origin, so the browser blocked every
+/// upload before it left the page and the sell form published listings with no photos. The route is
+/// authorised by the one-time token in the URL, the same way a presigned URL is, so it carries no
+/// session and is exempt from the CSRF check that the rest of the API needs.
+///
+/// Both routes exist only when the API is using <see cref="R2ObjectStorage"/> (see Program.cs);
+/// Development keeps its own disk-backed pair in <c>DevUploadEndpoints</c>.
+/// </summary>
+public static class UploadEndpoints
+{
+    public static IEndpointRouteBuilder MapUploadEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapPut($"{R2ObjectStorage.UploadPath}/{{**key}}", async (
+            string key, HttpRequest request, IObjectStorage storage, CancellationToken ct) =>
+        {
+            if (storage is not R2ObjectStorage remote) return Results.NotFound();
+
+            if (!remote.TryAuthorizeUpload(key, request.Query["token"], out var contentType, out var declaredBytes))
+                return Results.Problem("This upload link is not valid any more. Add the photo again.",
+                    statusCode: StatusCodes.Status403Forbidden);
+
+            // The body is held to the size the presign approved, exactly as the content-length in a
+            // presigned signature held it, so a client cannot store more than it declared.
+            var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            int read;
+            while ((read = await request.Body.ReadAsync(chunk, ct)) > 0)
+            {
+                if (buffer.Length + read > declaredBytes)
+                    return Results.Problem(
+                        "That image is larger than the size it was registered with. Add the photo again.",
+                        statusCode: StatusCodes.Status413PayloadTooLarge);
+
+                await buffer.WriteAsync(chunk.AsMemory(0, read), ct);
+            }
+
+            if (buffer.Length == 0)
+                return Results.BadRequest(new { title = "The upload was empty." });
+
+            buffer.Position = 0;
+            await remote.WriteAsync(key, contentType, buffer.Length, buffer, ct);
+
+            return Results.NoContent();
+        }).AllowAnonymous().WithName("UploadPhoto");
+
+        app.MapGet($"{R2ObjectStorage.UploadPath}/{{**key}}", async (
+            string key, HttpResponse response, IObjectStorage storage, CancellationToken ct) =>
+        {
+            if (storage is not R2ObjectStorage remote) return Results.NotFound();
+            if (await remote.OpenReadAsync(key, ct) is not { } found) return Results.NotFound();
+
+            // A key's bytes never change (a new upload gets a new key), so the browser may keep them.
+            response.Headers.CacheControl = "public, max-age=300";
+            return Results.Stream(found.Stream, found.ContentType);
+        }).AllowAnonymous().WithName("ReadUploadedPhoto");
+
+        return app;
+    }
+}
