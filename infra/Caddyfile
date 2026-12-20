@@ -1,0 +1,32 @@
+# The host's Caddyfile: azbakeya.com and www, HTTPS issued automatically.
+#
+# Rendered by Terraform from var.site_domain, so the domain here and the domain in the DNS outputs
+# are the same string and cannot drift apart.
+#
+# The upstream is the Next app on 127.0.0.1:3000, which means this file is for the host-proxy path:
+# the application published on port 3000 on the host, Caddy in front of it. The repository's default
+# deployment runs Caddy as a container instead (compose.prod.yml, upstreams api:8080 and
+# frontend:3000 on the compose network), and that container is what holds 80 and 443. See the README
+# before enabling this service.
+#
+# This host Caddyfile does not know about /api/*: with the app on 3000, Next's own rewrite sends API
+# calls to the API container. In the compose path the container Caddyfile at the repository root
+# handles that split, and this file is unused.
+{
+	# Where Let's Encrypt sends expiry warnings. Replace with a mailbox you read.
+	email admin@${domain}
+}
+
+${domain} {
+	encode zstd gzip
+
+	# The visitor's address is the one that connected, not one they claimed: Caddy replaces
+	# X-Forwarded-For with the real peer before proxying.
+	reverse_proxy 127.0.0.1:3000
+}
+
+www.${domain} {
+	# www is a redirect, not a second site: one canonical host keeps the certificate and the cookies
+	# pointing at the same name.
+	redir https://${domain}{uri} permanent
+}

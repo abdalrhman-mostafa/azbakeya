@@ -41,6 +41,8 @@ reset a password, and without R2 nobody can add a photo.
 
 ## 1. The server
 
+You can also stand this host up with Terraform instead of doing this step by hand: see `infra/README.md`.
+
 Ubuntu 24.04, 2 vCPU and 4 GB of RAM is comfortable (the Next build is the memory-hungry step; 2 GB
 works with swap). Docker and the compose plugin:
 

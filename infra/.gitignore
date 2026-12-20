@@ -1,0 +1,23 @@
+# Terraform working directory and the provider downloads in it.
+.terraform/
+
+# State. It holds the generated private key, so it is a secret, not just a cache.
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+
+# Saved plans.
+*.tfplan
+
+# Real values. The example file is the only one that belongs in git.
+terraform.tfvars
+*.auto.tfvars
+*.tfvars.json
+!terraform.tfvars.example
+
+# The SSH private key this project generates.
+*.pem
+
+# Terraform's own crash logs.
+crash.log
+crash.*.log

@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars and fill in. terraform.tfvars is gitignored; this example is not.
+#
+# The one value with no default and no safe guess is ssh_allowed_cidr. Find your address with:
+#   curl -s https://ifconfig.me
+# and append /32.
+
+ssh_allowed_cidr = "203.0.113.10/32" # replace with your own address
+
+# The defaults, shown so they are easy to change:
+# aws_region     = "me-south-1" # Bahrain, closest to Cairo
+# instance_type  = "t3.micro"   # 1 GB. t3.small (2 GB) is the realistic choice; see the README.
+# site_domain    = "azbakeya.com"
+# root_volume_gb = 30
+# swap_size_mb   = 2048
+# key_name       = "azbakeya"
