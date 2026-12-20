@@ -6,8 +6,13 @@ namespace Azbakeya.Infrastructure.Database;
 public sealed class ChatRepository : IChatRepository
 {
     private readonly IDbConnectionFactory _factory;
+    private readonly INotificationWriter _notifications;
 
-    public ChatRepository(IDbConnectionFactory factory) => _factory = factory;
+    public ChatRepository(IDbConnectionFactory factory, INotificationWriter notifications)
+    {
+        _factory = factory;
+        _notifications = notifications;
+    }
 
     public async Task<ConversationRecord?> GetConversationAsync(Guid id, CancellationToken ct)
     {
@@ -84,8 +89,32 @@ public sealed class ChatRepository : IChatRepository
              where id = @conversationId
             """, new { conversationId, recipientId }, tx);
 
+        // The bell has to ring, not only the thread counter move. Written after the conversation
+        // update above, which holds that row: two messages arriving at once are serialised here, so
+        // the unread notification is refreshed rather than duplicated. One unread row per
+        // conversation, carrying the latest line.
+        var preview = body.Length <= 140 ? body : string.Concat(body.AsSpan(0, 140), "…");
+        await _notifications.WriteOrRefreshAsync(db, tx, new NotificationMessage(
+            recipientId, "MESSAGE", "New message", "رسالة جديدة",
+            preview, preview, "conversation", conversationId), ct);
+
         tx.Commit();
         return message;
+    }
+
+    public async Task<ChatUnread> GetUnreadAsync(Guid userId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        // One indexed read over the caller's own conversations: this is the number behind the badge
+        // in the nav, and it is asked for on a timer, so it must stay cheap.
+        var row = await db.QuerySingleAsync<ChatUnread>("""
+            select count(*)::int as Conversations,
+                   coalesce(sum(case when buyer_id = @userId then buyer_unread else seller_unread end), 0)::int as Messages
+              from chat.conversations
+             where (buyer_id = @userId and buyer_unread > 0)
+                or (seller_id = @userId and seller_unread > 0)
+            """, new { userId });
+        return row;
     }
 
     public async Task MarkReadAsync(Guid conversationId, Guid readerId, CancellationToken ct)
@@ -103,6 +132,16 @@ public sealed class ChatRepository : IChatRepository
                set buyer_unread  = case when buyer_id  = @readerId then 0 else buyer_unread end,
                    seller_unread = case when seller_id = @readerId then 0 else seller_unread end
              where id = @conversationId
+            """, new { conversationId, readerId }, tx);
+
+        // Reading the thread clears its bell entry in the same breath, so the badge and the thread
+        // can never disagree about whether something is waiting.
+        await db.ExecuteAsync("""
+            update notifications.notifications set read_at = now()
+             where recipient_id = @readerId
+               and type = 'MESSAGE'
+               and entity_id = @conversationId
+               and read_at is null
             """, new { conversationId, readerId }, tx);
 
         tx.Commit();

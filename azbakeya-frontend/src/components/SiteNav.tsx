@@ -16,6 +16,7 @@ import {
   XIcon,
 } from "@/components/icons";
 import { NotificationMenu } from "@/components/NotificationMenu";
+import { useNotifications } from "@/components/notifications-store";
 import { Wordmark } from "@/components/Wordmark";
 import { usePresence } from "@/lib/motion";
 import { useSession } from "@/components/session";import { cx } from "@/lib/ui";
@@ -30,6 +31,9 @@ const LINKS = [
 export function SiteNav() {
   const pathname = usePathname();
   const { user, signOut } = useSession();
+  // The count comes from the same poll that feeds the bell, so the two never disagree.
+  const { messageUnread } = useNotifications();
+  const unreadMessages = messageUnread.messages;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   // the menu keeps its own open/close state so it can play its exit
@@ -132,10 +136,19 @@ export function SiteNav() {
                 </Link>
                 <Link
                   href="/messages"
-                  aria-label="Messages"
-                  className="hidden size-11 items-center justify-center text-brown-2 transition-colors duration-[140ms] ease-out hover:text-brown sm:flex"
+                  aria-label={
+                    unreadMessages > 0 ? `Messages, ${unreadMessages} unread` : "Messages"
+                  }
+                  className="relative hidden size-11 items-center justify-center text-brown-2 transition-colors duration-[140ms] ease-out hover:text-brown sm:flex"
                 >
                   <MessageIcon size={17} />
+                  {unreadMessages > 0 && (
+                    <span className="badge" data-open="true" aria-hidden="true">
+                      <span className="badge-dot flex size-4 items-center justify-center rounded-none bg-coral text-[9.5px] font-bold text-white tabular-nums">
+                        {unreadMessages > 99 ? "99+" : unreadMessages}
+                      </span>
+                    </span>
+                  )}
                 </Link>
                 <NotificationMenu />
 
@@ -177,7 +190,7 @@ export function SiteNav() {
                         Favorites
                       </MenuLink>
                       <MenuLink href="/messages" icon={<MessageIcon size={15} />}>
-                        Messages
+                        Messages{unreadMessages > 0 ? ` (${unreadMessages})` : ""}
                       </MenuLink>
                       <MenuLink href="/exchanges" icon={<SwapIcon size={15} />}>
                         Book exchanges
@@ -259,7 +272,10 @@ export function SiteNav() {
           <nav aria-label="Mobile" className="mt-4 flex flex-col">
             {[...LINKS, ...(user ? [
               { href: "/favorites", label: "Favorites" },
-              { href: "/messages", label: "Messages" },
+              {
+                href: "/messages",
+                label: unreadMessages > 0 ? `Messages (${unreadMessages})` : "Messages",
+              },
               { href: "/exchanges", label: "Book exchanges" },
               { href: "/notifications", label: "Notifications" },
               { href: "/profile", label: "My Profile" },

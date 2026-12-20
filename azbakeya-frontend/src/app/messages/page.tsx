@@ -38,6 +38,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/message
           key={JSON.stringify([conversationId, readParam(sp.compose)])}
           openConversationId={conversationId}
           initialDraft={initialDraft}
+          meId={me?.id ?? ""}
         />
       </div>
     </div>

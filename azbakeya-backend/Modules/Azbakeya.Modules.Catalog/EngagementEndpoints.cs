@@ -72,6 +72,15 @@ public static class EngagementEndpoints
             });
         }).WithName("ListConversations");
 
+        // What the nav badge asks for, on a timer. Two numbers rather than the whole list: the badge
+        // only needs the count, and this is the one chat route a page polls.
+        chat.MapGet("/unread", async (HttpContext http, IChatRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            var unread = await repo.GetUnreadAsync(userId, ct);
+            return Results.Ok(new { conversations = unread.Conversations, messages = unread.Messages });
+        }).WithName("UnreadMessages");
+
         chat.MapPost("/conversations", async (StartConversationRequest request, HttpContext http,
             IChatRepository repo, IListingRepository listings, CancellationToken ct) =>
         {

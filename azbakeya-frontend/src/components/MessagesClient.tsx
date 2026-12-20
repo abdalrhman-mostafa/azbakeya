@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeftIcon, MessageIcon } from "@/components/icons";
-import { apiMutate } from "@/lib/api";
+import { useNotifications } from "@/components/notifications-store";
+import { apiGet, apiMutate } from "@/lib/api";
 import type { BookListing } from "@/data/types";
 import type { Conversation, Message } from "@/data/types";
 import { formatTime, initials, relativeDays } from "@/lib/format";
@@ -14,12 +15,15 @@ export function MessagesClient({
   books = [],
   openConversationId,
   initialDraft = "",
+  meId = "",
 }: {
   seed: Conversation[];
   books?: BookListing[];
   /** The `?c=` thread from a contact link: the conversation to show first. */
   openConversationId?: string;
   initialDraft?: string;
+  /** Whose messages these are, so a polled message knows which side of the thread it is on. */
+  meId?: string;
 }) {
   const [threads, setThreads] = useState(() =>
     // A thread opened from a contact link is being read right now, so it starts with no unread.
@@ -33,6 +37,16 @@ export function MessagesClient({
       : seed[0]?.id ?? "",
   );
   const markedOpen = useRef(false);
+  // The badge in the nav lives in the notifications store, so reading a thread refreshes it too.
+  const { refresh: refreshCounters } = useNotifications();
+  const threadsRef = useRef(threads);
+  const meIdRef = useRef(meId);
+  useEffect(() => {
+    threadsRef.current = threads;
+  }, [threads]);
+  useEffect(() => {
+    meIdRef.current = meId;
+  }, [meId]);
 
   const [draft, setDraft] = useState(initialDraft);
   const [error, setError] = useState<string | null>(null);
@@ -45,9 +59,9 @@ export function MessagesClient({
     if (markedOpen.current || !openConversationId) return;
     if (!seed.some((thread) => thread.id === openConversationId)) return;
     markedOpen.current = true;
-    void apiMutate(`/api/chat/conversations/${openConversationId}/read`, "POST").catch(
-      () => undefined,
-    );
+    void apiMutate(`/api/chat/conversations/${openConversationId}/read`, "POST")
+      .then(refreshCounters)
+      .catch(() => undefined);
   }, [openConversationId, seed]);
 
   function open(id: string) {
@@ -57,13 +71,65 @@ export function MessagesClient({
     }
     setActiveId(id);
     // Reading a thread clears its unread counter on the server too.
-    void apiMutate(`/api/chat/conversations/${id}/read`, "POST").catch(() => undefined);
+    void apiMutate(`/api/chat/conversations/${id}/read`, "POST")
+      .then(refreshCounters)
+      .catch(() => undefined);
     setThreads((current) =>
       current.map((thread) =>
         thread.id === id ? { ...thread, unread: 0 } : thread,
       ),
     );
   }
+
+  // A reply only lands on screen when the page is rendered again, and the page is server-rendered.
+  // While a thread is open and the tab is visible, ask for it: ten seconds is quick enough that a
+  // reply feels noticed, and it is one small read against a thread the reader is looking at.
+  useEffect(() => {
+    if (!activeId) return;
+    let cancelled = false;
+
+    async function poll() {
+      if (document.visibilityState === "hidden") return;
+
+      const body = await apiGet<{
+        items: { id: string; senderId: string; body: string | null; createdAt: string }[];
+      }>(`/api/chat/conversations/${activeId}/messages?limit=50`);
+      if (cancelled || !body) return;
+
+      const thread = threadsRef.current.find((item) => item.id === activeId);
+      const known = new Set((thread?.messages ?? []).map((message) => message.id));
+      const fresh = (body.items ?? []).filter((item) => !known.has(item.id));
+      if (fresh.length === 0) return;
+
+      const mapped: Message[] = fresh.map((item) => ({
+        id: item.id,
+        from: item.senderId === meIdRef.current ? "me" : "them",
+        body: item.body ?? "",
+        at: item.createdAt,
+      }));
+
+      setThreads((current) =>
+        current.map((item) =>
+          item.id === activeId
+            ? { ...item, messages: [...item.messages, ...mapped], unread: 0 }
+            : item,
+        ),
+      );
+
+      // The thread is on screen, so anything that arrived in it has been read.
+      if (fresh.some((item) => item.senderId !== meIdRef.current)) {
+        void apiMutate(`/api/chat/conversations/${activeId}/read`, "POST")
+          .then(refreshCounters)
+          .catch(() => undefined);
+      }
+    }
+
+    const timer = window.setInterval(() => void poll(), 10_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeId, refreshCounters]);
 
   async function send() {
     const body = draft.trim();

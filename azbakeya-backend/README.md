@@ -150,7 +150,8 @@ The integration tests need a reachable PostgreSQL with the migrations applied; t
 | GET/PUT/DELETE | `/api/favorites` | list, add, remove |
 | GET/POST | `/api/chat/conversations` | list, or open one about a listing |
 | GET/POST | `/api/chat/conversations/{id}/messages` | read (paginated by `before`), send |
-| POST | `/api/chat/conversations/{id}/read` | clear unread |
+| POST | `/api/chat/conversations/{id}/read` | clear unread, and the bell entry for that thread |
+| GET | `/api/chat/unread` | what the nav badge asks for: threads and messages waiting |
 | GET/POST | `/api/exchange/proposals` | list mine, create a swap proposal |
 | GET | `/api/exchange/proposals/{id}` | one proposal, participants only |
 | POST | `/api/exchange/proposals/{id}/counter` | receiver counters; the parent becomes COUNTERED |
@@ -166,7 +167,7 @@ The integration tests need a reachable PostgreSQL with the migrations applied; t
 | POST | `/api/moderation/admin/reports/{id}/review` | admin decision, hides on a valid report |
 | POST | `/api/moderation/admin/listings/{id}/hide`, `/restore` | admin listing actions |
 | POST | `/api/moderation/admin/users/{id}/suspend`, `/ban` | admin account actions |
-| GET | `/api/notifications` | inbox with unread count |
+| GET | `/api/notifications` | inbox with unread count; a message writes one `MESSAGE` row per conversation, refreshed rather than stacked |
 | POST | `/api/notifications/{id}/read`, `/read-all` | read state |
 | GET/PUT | `/api/notifications/preferences` | channel preferences |
 | POST/DELETE | `/api/notifications/push-tokens` | device tokens |

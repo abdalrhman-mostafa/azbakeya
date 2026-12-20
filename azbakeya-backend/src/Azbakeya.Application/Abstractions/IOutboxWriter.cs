@@ -19,4 +19,11 @@ public sealed record NotificationMessage(
 public interface INotificationWriter
 {
     Task WriteAsync(IDbConnection db, IDbTransaction? tx, IEnumerable<NotificationMessage> messages, CancellationToken ct);
+
+    /// <summary>
+    /// One unread row per thing, refreshed instead of appended: a conversation that produces ten
+    /// messages leaves one unread notification, not ten. Falls back to an insert when there is
+    /// nothing unread to refresh, and honours the recipient's in-app preference either way.
+    /// </summary>
+    Task WriteOrRefreshAsync(IDbConnection db, IDbTransaction? tx, NotificationMessage message, CancellationToken ct);
 }

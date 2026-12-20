@@ -11,6 +11,15 @@ public sealed record ChatMessage(
 
 public sealed record ConversationRecord(Guid Id, Guid ListingId, Guid BuyerId, Guid SellerId);
 
+/// <summary>
+/// How much is waiting for one person: threads with something unread, and the messages in them.
+/// The nav badge counts messages; the thread list already knows which thread is which.
+/// </summary>
+public sealed record ChatUnread(int Conversations, int Messages)
+{
+    public static readonly ChatUnread None = new(0, 0);
+}
+
 public interface IChatRepository
 {
     Task<ConversationRecord?> GetConversationAsync(Guid id, CancellationToken ct);
@@ -19,4 +28,5 @@ public interface IChatRepository
     Task<IReadOnlyList<ChatMessage>> GetMessagesAsync(Guid conversationId, DateTimeOffset? before, int limit, CancellationToken ct);
     Task<ChatMessage> AddMessageAsync(Guid conversationId, Guid senderId, Guid recipientId, string body, CancellationToken ct);
     Task MarkReadAsync(Guid conversationId, Guid readerId, CancellationToken ct);
+    Task<ChatUnread> GetUnreadAsync(Guid userId, CancellationToken ct);
 }

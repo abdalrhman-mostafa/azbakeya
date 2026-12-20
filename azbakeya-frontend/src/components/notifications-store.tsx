@@ -13,17 +13,28 @@ import { apiGet, apiMutate } from "@/lib/api";
 import { useSession } from "@/components/session";
 import type { AppNotification, NotificationKind } from "@/data/types";
 
+export interface UnreadMessages {
+  /** Threads with something unread. */
+  conversations: number;
+  /** Messages waiting, which is the number on the badge. */
+  messages: number;
+}
+
 interface NotificationsValue {
   items: AppNotification[];
   unreadCount: number;
+  messageUnread: UnreadMessages;
   markRead: (id: string) => void;
   markAllRead: () => void;
+  /** Re-reads both counters now, for after the reader has done something that changes them. */
+  refresh: () => void;
   error: string | null;
 }
 
 const NotificationsContext = createContext<NotificationsValue | null>(null);
 
 const KINDS: Record<string, NotificationKind> = {
+  MESSAGE: "message",
   EXCHANGE_PROPOSAL: "exchange-received",
   EXCHANGE_ACCEPTED: "exchange-accepted",
   EXCHANGE_COMPLETED: "exchange-accepted",
@@ -41,38 +52,88 @@ interface ApiNotification {
   type: string;
   titleEn: string;
   bodyEn: string;
+  entityId: string | null;
   readAt: string | null;
   createdAt: string;
 }
 
+/**
+ * Where a notification should take the reader. A message notification opens the conversation it is
+ * about; everything else has a fixed page.
+ */
+function hrefFor(item: ApiNotification): string {
+  if (item.type === "MESSAGE" && item.entityId) return `/messages?c=${item.entityId}`;
+  return HREFS[item.type] ?? "/notifications";
+}
+
+/**
+ * How often the two counters are re-read. The site is a set of server-rendered pages, so nothing
+ * pushes; this is the whole of the "live" story. Thirty seconds is short enough that a reply feels
+ * noticed and long enough that a tab left open costs almost nothing: two small reads.
+ */
+const POLL_MS = 30_000;
+
+const NO_UNREAD: UnreadMessages = { conversations: 0, messages: 0 };
+
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<AppNotification[]>([]);
+  const [messageUnread, setMessageUnread] = useState<UnreadMessages>(NO_UNREAD);
   const [error, setError] = useState<string | null>(null);
   const { user, hydrated } = useSession();
 
-  // Notifications belong to an account, so a visitor with no session is not asked for them: the
-  // answer would only be a 401 in the console.
-  useEffect(() => {
-    if (!hydrated || !user) return;
-    let cancelled = false;
-    apiGet<{ items: ApiNotification[] }>("/api/notifications?pageSize=50").then((body) => {
-      if (cancelled) return;
+  // Both counters come from one place and one timer, so the bell and the messages badge can never
+  // disagree about how much is waiting.
+  const load = useCallback(async () => {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+
+    const [notifications, unread] = await Promise.all([
+      apiGet<{ items: ApiNotification[] }>("/api/notifications?pageSize=50"),
+      apiGet<{ conversations: number; messages: number }>("/api/chat/unread"),
+    ]);
+
+    if (notifications) {
       setItems(
-        (body?.items ?? []).map((item) => ({
+        (notifications.items ?? []).map((item) => ({
           id: item.id,
           kind: KINDS[item.type] ?? "listing-status",
           title: item.titleEn,
           body: item.bodyEn,
           at: item.createdAt,
           unread: item.readAt === null,
-          href: HREFS[item.type] ?? "/notifications",
+          href: hrefFor(item),
         })),
       );
-    });
+    }
+    if (unread) setMessageUnread({ conversations: unread.conversations, messages: unread.messages });
+  }, []);
+
+  // Notifications belong to an account, so a visitor with no session is not asked for them: the
+  // answer would only be a 401 in the console.
+  useEffect(() => {
+    // Signed out is not an error state: the values are hidden at render (see the memo below), and
+    // there is nothing to ask the API for.
+    if (!hydrated || !user) return;
+
+    let cancelled = false;
+    const tick = () => {
+      if (cancelled) return;
+      void load();
+    };
+
+    tick();
+    const timer = window.setInterval(tick, POLL_MS);
+    // Coming back to the tab is the moment the reader most wants the truth, so do not wait out the
+    // rest of the interval.
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", tick);
+
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", tick);
     };
-  }, [user, hydrated]);
+  }, [user, hydrated, load]);
 
   const markRead = useCallback((id: string) => {
     setItems((current) => current.map((item) => (item.id === id ? { ...item, unread: false } : item)));
@@ -95,11 +156,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     () => ({
       items: shown,
       unreadCount: shown.filter((item) => item.unread).length,
+      messageUnread: signedIn ? messageUnread : NO_UNREAD,
       markRead,
       markAllRead,
+      refresh: () => void load(),
       error,
     }),
-    [shown, markRead, markAllRead, error],
+    [shown, signedIn, messageUnread, markRead, markAllRead, load, error],
   );
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>;
