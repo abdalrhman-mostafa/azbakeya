@@ -180,11 +180,22 @@ public sealed class UserRepository : IUserRepository
             userId = found;
             status = GoogleLinkStatus.Linked;
             // Google has now proved the address this account already claimed, so it is verified.
+            // The password that account was registered with is not the owner's: whoever typed the
+            // address first chose it. It stops working here, and so does every session that account
+            // already had, in this same transaction. The owner signs in with Google, or asks for a
+            // reset, and the account is theirs alone from this point.
             await db.ExecuteAsync("""
                 update auth.users
                    set email_verified_at = coalesce(email_verified_at, @now),
+                       password_hash = null,
                        updated_at = now()
                  where id = @userId
+                """, new { userId, now }, tx);
+
+            await db.ExecuteAsync("""
+                update auth.user_sessions
+                   set revoked_at = @now
+                 where user_id = @userId and revoked_at is null
                 """, new { userId, now }, tx);
         }
         else

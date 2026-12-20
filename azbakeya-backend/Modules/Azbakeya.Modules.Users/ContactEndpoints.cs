@@ -50,7 +50,9 @@ public static class ContactEndpoints
                     .Select(b => new { id = b.Id, phone = b.Phone })
                     .ToList()
             });
-        }).RequireAuthorization().RequireRateLimiting("seller-contact").WithName("SellerContact");
+        }).RequireAuthorization(Policies.VerifiedEmail)
+          .RequireRateLimiting("seller-contact")
+          .WithName("SellerContact");
 
         return app;
     }
