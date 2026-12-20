@@ -250,6 +250,13 @@ so a rollback that crosses a migration needs a database restore; check what chan
 **Logs.** `docker compose -f compose.prod.yml logs -f api` (and `frontend`, `caddy`). The API writes
 no request bodies outside Development, so a reset link never reaches the log.
 
+**Book covers.** The frontend keeps every resolved cover on disk, under the `covers` volume at
+`/var/cache/azbakeya-covers` (set by `COVER_CACHE_DIR` in `compose.prod.yml`). It is a cache, not
+state: it can be deleted at any time and the next page view rebuilds the part of it that page needs.
+Keeping it is what stops a redeploy from sending the whole catalogue back to Open Library, so do not
+put it on a `tmpfs`, and do not point two hosts at separate volumes unless you accept each host
+resolving the catalogue once.
+
 ## 11. Troubleshooting
 
 **Twelve 401s instead of a 429 in the check above.** The API is not reading `X-Forwarded-For`, so it

@@ -141,6 +141,11 @@ services:
       # Server components call the API directly on the compose network. The browser goes through
       # Caddy, which sends /api/* to the API without involving Next at all.
       API_ORIGIN: http://api:8080
+      # Resolved book covers, on a volume so a redeploy does not send the whole catalogue back to
+      # Open Library. Without this the cache lives in the container's /tmp and dies with it.
+      COVER_CACHE_DIR: /var/cache/azbakeya-covers
+    volumes:
+      - covers:/var/cache/azbakeya-covers
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
       interval: 30s
@@ -182,6 +187,8 @@ volumes:
   pgdata:
   caddy_data:
   caddy_config:
+  # Book covers: small files, written once, read on every catalogue page.
+  covers:
 
 networks:
   edge:

@@ -48,7 +48,7 @@ export async function GET(
 
   // Before any upstream call: an ISBN this instance has never seen costs two requests to Google
   // Books and Open Library, and their quota is not ours to spend on a loop.
-  if (!isKnown(key) && !allow("covers", request, COVER_MISS_BUDGET)) return tooManyRequests();
+  if (!(await isKnown(key)) && !allow("covers", request, COVER_MISS_BUDGET)) return tooManyRequests();
 
   return coverResponse(await resolveIsbnCover(clean), size, key);
 }

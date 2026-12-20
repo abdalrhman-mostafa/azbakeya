@@ -4,6 +4,9 @@ import { useState } from "react";
 import type { PlateTone } from "@/data/types";
 import { cx } from "@/lib/ui";
 
+/** The three render sizes the cover route serves. Kept local so a client component never imports the route module. */
+type SizeKey = "S" | "M" | "L";
+
 /** The plate tone per condition. The tone is a database field, not a guess in the browser. */
 export const PLATE_TONE: Record<PlateTone, string> = {
   new: "bg-plate-new",
@@ -38,9 +41,14 @@ const FRAME = {
 } as const;
 
 /**
- * The images the card tries, in order: the stored cover, the cover by ISBN, then the cover by title
- * and author for the listings that have no ISBN (or whose ISBN no source knows). The last one is
- * what makes a stall of old Arabic paperbacks show covers instead of plates.
+ * The images the card tries, in order: the seller's stored cover, then the cover for the ISBN.
+ *
+ * The title search is used only when the listing has no ISBN. It is a guess at the edition, and a
+ * guess is only better than the plate when there is nothing exact to ask for: for a listing with an
+ * ISBN, falling back to it put a different printing's cover on the same book whenever the ISBN
+ * lookup was slow, and on a blank author it could put a different book's cover there. A listing
+ * with an ISBN whose cover cannot be fetched now shows the plate, which prints the title the seller
+ * gave.
  */
 export function coverSources({
   coverUrl,
@@ -58,23 +66,34 @@ export function coverSources({
   const sources: string[] = [];
   if (coverUrl) sources.push(coverUrl);
 
-  // s=L is the 1200px render; s=S is the small one the ruled rows use.
-  const scale = size === "sm" ? "S" : "L";
+  // S is the 160px row thumbnail, M the 200px card, L the detail page's larger render.
+  const scale = size === "sm" ? "S" : size === "lg" ? "L" : "M";
 
   const clean = isbn?.replace(/[^0-9Xx]/g, "");
-  if (clean && (clean.length === 10 || clean.length === 13)) {
+  const hasIsbn = Boolean(clean && (clean.length === 10 || clean.length === 13));
+  if (hasIsbn) {
     sources.push(`/covers/${clean}?s=${scale}`);
-  }
-
-  const named = title?.trim();
-  if (named) {
-    const query = new URLSearchParams({ title: named, s: scale });
-    if (author?.trim()) query.set("author", author.trim());
-    sources.push(`/covers/search?${query.toString()}`);
+  } else {
+    const named = title?.trim();
+    if (named) {
+      const query = new URLSearchParams({ title: named, s: scale });
+      if (author?.trim()) query.set("author", author.trim());
+      sources.push(`/covers/search?${query.toString()}`);
+    }
   }
 
   return sources;
 }
+
+/**
+ * The pixels each size is asked for. The browser reserves the 2:3 box from these before the image
+ * arrives, and the plate's own aspect-ratio keeps the page from moving if it does not.
+ */
+const PIXELS: Record<SizeKey, { width: number; height: number }> = {
+  S: { width: 160, height: 240 },
+  M: { width: 200, height: 300 },
+  L: { width: 640, height: 960 },
+};
 
 /**
  * Every cover is 2:3, the shape of a book, contained with a 24px inset on a warm plate whose
@@ -106,6 +125,7 @@ export function BookCover({
   action?: boolean;
 }) {
   const sources = coverSources({ coverUrl, isbn, title, author, size });
+  const scaleKey: SizeKey = size === "sm" ? "S" : size === "lg" ? "L" : "M";
   const [attempt, setAttempt] = useState(0);
   const src = sources[attempt] ?? null;
   const showImage = src !== null;
@@ -122,6 +142,8 @@ export function BookCover({
             <img
               src={src}
               alt={`Cover of ${title}`}
+              width={PIXELS[scaleKey].width}
+              height={PIXELS[scaleKey].height}
               loading="lazy"
               decoding="async"
               draggable={false}

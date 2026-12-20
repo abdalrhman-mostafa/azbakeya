@@ -1,4 +1,13 @@
+import { createHash } from "node:crypto";
 import sharp from "sharp";
+import {
+  hasCover,
+  readCover,
+  readRender,
+  writeCover,
+  writeRender,
+  type CoverSource,
+} from "./cover-cache.ts";
 
 /**
  * The cover chain, in one place so both cover routes resolve the same way.
@@ -8,22 +17,26 @@ import sharp from "sharp";
  *   1. the seller's own cover, which is a stored URL on the listing and never reaches these routes;
  *   2. Open Library by ISBN;
  *   3. Google Books by ISBN, which is much better than Open Library for Arabic titles;
- *   4. for a listing with no ISBN, or one no upstream knows, Open Library by title and author;
+ *   4. for a listing with no ISBN, Open Library by title and author;
  *   5. Google Books by title and author;
  *   6. nothing, and the card draws the condition-derived plate it already has.
  *
- * Three rules keep this honest and cheap:
+ * Four rules keep this honest:
  *
- *   - A title search may only return a cover for the book that was asked for. A loose match is a
- *     wrong cover on someone's listing, which is worse than the plate that prints the right title,
- *     so `titleMatches` requires the candidate to be the same title rather than a neighbouring one,
- *     and the study-guide junk that pads these results is rejected outright.
- *   - Every resolved answer is cached per key and an in-flight lookup is shared, so a page that
- *     shows the same book twice, or a hundred visitors asking for the same ISBN, costs one upstream
- *     request.
- *   - A miss is cached only when an upstream actually said "no such cover". A timeout, a reset
- *     connection or a 429 is not an answer, and remembering it as one is how a book that has a
- *     cover stays coverless for an hour after one slow second: it is retried a minute later.
+ *   - One book, one cover. The chain stops at the first source that has the book, and it does not
+ *     move on when a source fails to answer. A timeout is not "Open Library does not have this";
+ *     treating it as one is how the same ISBN showed Open Library's cover on one page view and
+ *     Google Books' cover (a different picture of the same book) on the next. A failure now ends
+ *     the chain with no answer, and nothing is remembered, so the next request asks the same first
+ *     source again and lands on the same cover.
+ *   - A miss is remembered only when an upstream actually said so: 404/410 from Open Library, or a
+ *     Google Books answer whose volumes are all for other ISBNs. A timeout, a reset connection or a
+ *     429 is not an answer and is never written to the cache.
+ *   - Answers live on disk, not in process memory (see `@/lib/cover-cache`): a restart, a dev
+ *     reload or a second instance finds the same cover instead of re-resolving the catalogue.
+ *   - A title search may only return a cover for the book that was asked for, and only for a
+ *     listing that has no ISBN at all. A loose match is a wrong cover on someone's listing, which
+ *     is worse than the plate that prints the right title.
  *
  * Google Books is asked anonymously, which means a per-IP daily quota. When that quota is spent it
  * answers 429 to everything, so it is skipped for an hour rather than spending a page's worth of
@@ -34,28 +47,44 @@ import sharp from "sharp";
 export const CACHE_SECONDS = 60 * 60 * 24 * 30;
 /** An hour: a cover that appears upstream should not wait a month, and a miss is cheap to redo. */
 export const MISS_SECONDS = 60 * 60;
-/** A failed upstream call is retried soon: the next page view, not the next hour. */
-const TRANSIENT_MISS_SECONDS = 60;
+/**
+ * How long a failed lookup is remembered in memory only. A page that asks for the same book twice
+ * should not pay two timeouts, but the failure must not outlive the page that saw it.
+ */
+const FAILURE_HOLD_MS = 15_000;
 
-const MAX_ENTRIES = 400;
-/** Per upstream. A slow or broken source is a miss, never a held-up page. */
-const UPSTREAM_TIMEOUT_MS = 2500;
+const MAX_FAILURES = 500;
+/**
+ * Per upstream. A slow or broken source is a miss, never a held-up page. Five seconds, because the
+ * measured tail on Open Library's cover service is over four: at two and a half, roughly one lookup
+ * in twelve was being cut off and answered with a different source's picture.
+ */
+const UPSTREAM_TIMEOUT_MS = 5000;
 /** Anything smaller than this is a placeholder or a 1x1 pixel, not a cover. */
 const MIN_SIDE = 60;
 /** How long Google Books is left alone after it says the anonymous quota is spent. */
 const QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
 
+/**
+ * The three sizes the site asks for. Each one is the width it is drawn at, times two for a retina
+ * screen: a 96px row thumbnail is 160, a card is 200, and the detail page's cover is drawn at 264
+ * and gets the largest rendering the upstream has. Serving a 1200px image into a 300px card was
+ * most of a browse page's weight.
+ */
 export const SIZES = {
-  S: { width: 320, quality: 78 },
-  L: { width: 1200, quality: 80 },
+  S: { width: 160, quality: 60 },
+  M: { width: 200, quality: 60 },
+  L: { width: 640, quality: 72 },
 } as const;
 
 export type SizeKey = keyof typeof SIZES;
 
-export type CoverSource = "open-library" | "google-books";
+export type { CoverSource };
+
 export type Cover = { bytes: Buffer; source: CoverSource };
-/** `null` means the chain was asked and did not produce a cover. */
-export type ResolvedCover = Cover | null;
+
+/** What the chain decided, and whether that decision is a fact or a failure to find out. */
+export type CoverAnswer = { cover: Cover | null; definite: boolean };
 
 /**
  * What one upstream said. The difference between the last two is the whole point: a book with no
@@ -63,23 +92,13 @@ export type ResolvedCover = Cover | null;
  */
 type Attempt = { kind: "cover"; bytes: Buffer } | { kind: "none" } | { kind: "unknown" };
 
-type Entry = { value: ResolvedCover; expiresAt: number };
-
-const covers = new Map<string, Entry>();
-const pending = new Map<string, Promise<ResolvedCover>>();
-const rendered = new Map<string, { body: Buffer; type: string }>();
+const pending = new Map<string, Promise<CoverAnswer>>();
+/** Failed lookups, in memory only, so one page view does not pay for the same timeout twice. */
+const failedUntil = new Map<string, number>();
 let googleQuotaSpentUntil = 0;
 
 export function sizeOf(value: string | null | undefined): SizeKey {
-  return value === "S" ? "S" : "L";
-}
-
-function remember<T>(map: Map<string, T>, key: string, value: T) {
-  if (map.size >= MAX_ENTRIES) {
-    const oldest = map.keys().next().value;
-    if (oldest !== undefined) map.delete(oldest);
-  }
-  map.set(key, value);
+  return value === "S" ? "S" : value === "M" ? "M" : "L";
 }
 
 /** A real image, not the 1x1 placeholder Open Library answers with for some ISBNs. */
@@ -132,46 +151,59 @@ function noteGoogleStatus(status: number) {
   if (status === 429 || status === 403) googleQuotaSpentUntil = Date.now() + QUOTA_COOLDOWN_MS;
 }
 
-/** Runs one lookup per key, sharing an in-flight request and caching the answer by its kind. */
-async function once(
-  key: string,
-  lookup: () => Promise<{ cover: Cover | null; definite: boolean }>,
-): Promise<ResolvedCover> {
-  const cached = covers.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.value;
-
-  const inFlight = pending.get(key);
-  if (inFlight) return inFlight;
-
-  const work = lookup()
-    .catch(() => ({ cover: null, definite: false }))
-    .then(({ cover, definite }) => {
-      const seconds = cover ? CACHE_SECONDS : definite ? MISS_SECONDS : TRANSIENT_MISS_SECONDS;
-      remember(covers, key, { value: cover, expiresAt: Date.now() + seconds * 1000 });
-      pending.delete(key);
-      return cover;
-    });
-
-  pending.set(key, work);
-  return work;
-}
-
 interface Source {
   source: CoverSource;
   run: () => Promise<Attempt>;
 }
 
-/** The first source with a cover wins; a miss counts only when no source failed to answer. */
-async function firstCover(sources: Source[]): Promise<{ cover: Cover | null; definite: boolean }> {
-  let failed = false;
+/**
+ * The first source with a cover wins, and the chain stops there. A source that failed to answer
+ * ends the chain with no answer rather than handing the book to the next source: that substitution
+ * is what put two different pictures on one ISBN.
+ */
+async function firstCover(sources: Source[]): Promise<CoverAnswer> {
   for (const source of sources) {
     const attempt = await source.run();
     if (attempt.kind === "cover") {
       return { cover: { bytes: attempt.bytes, source: source.source }, definite: true };
     }
-    if (attempt.kind === "unknown") failed = true;
+    if (attempt.kind === "unknown") return { cover: null, definite: false };
   }
-  return { cover: null, definite: !failed };
+  return { cover: null, definite: true };
+}
+
+/** Runs one lookup per key, sharing an in-flight request and remembering the answer on disk. */
+async function resolve(key: string, sources: () => Source[]): Promise<CoverAnswer> {
+  const stored = await readCover(key);
+  if (stored) return { cover: stored.bytes ? { bytes: stored.bytes, source: stored.source ?? "open-library" } : null, definite: true };
+
+  const held = failedUntil.get(key);
+  if (held !== undefined && held > Date.now()) return { cover: null, definite: false };
+
+  const inFlight = pending.get(key);
+  if (inFlight) return inFlight;
+
+  const work = firstCover(sources())
+    .catch((): CoverAnswer => ({ cover: null, definite: false }))
+    .then(async (answer) => {
+      if (answer.definite) {
+        await writeCover({
+          key,
+          source: answer.cover?.source ?? null,
+          expiresAt: Date.now() + (answer.cover ? CACHE_SECONDS : MISS_SECONDS) * 1000,
+          bytes: answer.cover?.bytes ?? null,
+        });
+        failedUntil.delete(key);
+      } else {
+        if (failedUntil.size >= MAX_FAILURES) failedUntil.clear();
+        failedUntil.set(key, Date.now() + FAILURE_HOLD_MS);
+      }
+      pending.delete(key);
+      return answer;
+    });
+
+  pending.set(key, work);
+  return work;
 }
 
 async function fromOpenLibraryIsbn(isbn: string): Promise<Attempt> {
@@ -224,11 +256,12 @@ async function fromGoogleBooksIsbn(isbn: string): Promise<Attempt> {
     const info = item.volumeInfo;
     if (!info) continue;
 
-    // Google sometimes answers with another edition; only take the ISBN that was asked for.
+    // Google sometimes answers with another edition, and a volume that names no ISBN at all cannot
+    // be shown to be the book that was asked for. Both are somebody else's cover.
     const identifiers = (info.industryIdentifiers ?? []).map((id) =>
       id.identifier.replace(/[^0-9Xx]/g, "").toUpperCase(),
     );
-    if (identifiers.length > 0 && !identifiers.includes(isbn)) continue;
+    if (!identifiers.includes(isbn)) continue;
 
     const thumbnail = info.imageLinks?.thumbnail ?? info.imageLinks?.smallThumbnail;
     if (!thumbnail) continue;
@@ -319,13 +352,20 @@ export function titleMatches(wanted: string, candidate: string): boolean {
     .every((word) => scriptOf(word) !== scriptOf(small[0]));
 }
 
-/** An author match is any shared name word long enough to be a name, which tolerates initials. */
+/**
+ * An author match is any shared name word long enough to be a name, which tolerates initials.
+ *
+ * A listing with no author is not a match for anything. Without an author there is nothing to hold
+ * a title against, and a title alone is how "The Alchemist" resolves to an omnibus of three novels:
+ * a cover of the wrong book is worse than the plate, which at least prints the title the seller
+ * gave.
+ */
 export function authorMatches(
   wanted: string | null | undefined,
   candidate: string | null | undefined,
 ): boolean {
   const want = titleWords(wanted ?? "");
-  if (want.length === 0) return true;
+  if (want.length === 0) return false;
   const got = titleWords(candidate ?? "");
   if (got.length === 0) return false;
   return want.some((word) => word.length > 2 && got.includes(word));
@@ -388,36 +428,34 @@ async function fromGoogleBooksSearch(title: string, author: string | null): Prom
 }
 
 /** Open Library by ISBN, Google Books by ISBN. */
-export function resolveIsbnCover(isbn: string): Promise<ResolvedCover> {
-  return once(isbnKey(isbn), () =>
-    firstCover([
-      { source: "open-library", run: () => fromOpenLibraryIsbn(isbn) },
-      { source: "google-books", run: () => fromGoogleBooksIsbn(isbn) },
-    ]),
-  );
+export function resolveIsbnCover(isbn: string): Promise<CoverAnswer> {
+  return resolve(isbnKey(isbn), () => [
+    { source: "open-library", run: () => fromOpenLibraryIsbn(isbn) },
+    { source: "google-books", run: () => fromGoogleBooksIsbn(isbn) },
+  ]);
 }
 
 /** Open Library by title and author, Google Books by title and author. */
-export function resolveTitleCover(title: string, author: string | null): Promise<ResolvedCover> {
-  return once(titleKey(title, author), () =>
-    firstCover([
-      { source: "open-library", run: () => fromOpenLibrarySearch(title, author) },
-      { source: "google-books", run: () => fromGoogleBooksSearch(title, author) },
-    ]),
-  );
+export function resolveTitleCover(title: string, author: string | null): Promise<CoverAnswer> {
+  return resolve(titleKey(title, author), () => [
+    { source: "open-library", run: () => fromOpenLibrarySearch(title, author) },
+    { source: "google-books", run: () => fromGoogleBooksSearch(title, author) },
+  ]);
 }
 
 async function render(cover: Cover, size: SizeKey, key: string): Promise<Buffer | null> {
-  const renderKey = `${key}-${size}`;
-  const hit = rendered.get(renderKey);
-  if (hit) return hit.body;
+  // The render is stamped with the image it came from, so a cover that changes upstream after the
+  // month is up cannot be served from the previous image's rendering.
+  const stamp = createHash("sha256").update(cover.bytes).digest("hex").slice(0, 8);
+  const cached = await readRender(key, stamp, size);
+  if (cached) return cached;
 
   try {
     const body = await sharp(cover.bytes)
       .resize({ width: SIZES[size].width, withoutEnlargement: true })
       .webp({ quality: SIZES[size].quality })
       .toBuffer();
-    remember(rendered, renderKey, { body, type: "image/webp" });
+    await writeRender(key, stamp, size, body);
     return body;
   } catch {
     return null;
@@ -426,21 +464,30 @@ async function render(cover: Cover, size: SizeKey, key: string): Promise<Buffer 
 
 /** The one response both cover routes send: the rendered image, or a short-cached miss. */
 export async function coverResponse(
-  cover: ResolvedCover,
+  answer: CoverAnswer,
   size: SizeKey,
   key: string,
 ): Promise<Response> {
-  if (!cover) {
+  if (!answer.cover) {
+    // A miss that an upstream confirmed is worth remembering in the browser; one that comes from a
+    // timeout is not, or the browser would keep the plate after a single slow second.
     return new Response("No cover", {
       status: 404,
-      headers: { "cache-control": `public, max-age=${MISS_SECONDS}` },
+      headers: {
+        "cache-control": answer.definite ? `public, max-age=${MISS_SECONDS}` : "no-store",
+      },
     });
   }
 
-  const body = await render(cover, size, key);
+  const body = await render(answer.cover, size, key);
   if (!body) {
     // A source that is not a decodable image is a miss, not an error the page has to handle.
-    remember(covers, key, { value: null, expiresAt: Date.now() + MISS_SECONDS * 1000 });
+    await writeCover({
+      key,
+      source: null,
+      expiresAt: Date.now() + MISS_SECONDS * 1000,
+      bytes: null,
+    });
     return new Response("No cover", {
       status: 404,
       headers: { "cache-control": `public, max-age=${MISS_SECONDS}` },
@@ -465,7 +512,6 @@ export function titleKey(title: string, author: string | null): string {
 }
 
 /** Whether this key already has an unexpired answer, so a cache hit never spends a rate-limit token. */
-export function isKnown(key: string): boolean {
-  const entry = covers.get(key);
-  return entry !== undefined && entry.expiresAt > Date.now();
+export function isKnown(key: string): Promise<boolean> {
+  return hasCover(key);
 }

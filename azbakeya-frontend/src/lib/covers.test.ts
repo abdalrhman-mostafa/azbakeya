@@ -36,10 +36,22 @@ test("Arabic titles match through their Latin co-title and ignore diacritics", (
   assert.deepEqual(titleWords("The Lord of the Rings"), ["lord", "rings"]);
 });
 
-test("an author matches on any shared name word, and a missing author never blocks", () => {
+test("an author matches on any shared name word, and a missing author never matches", () => {
   assert.equal(authorMatches("J. D. Salinger", "J. D. Salinger"), true);
   assert.equal(authorMatches("Salinger", "J.D. Salinger"), true);
   assert.equal(authorMatches("أحلام مستغانمي", "Ahlam Mosteghanemi"), false);
-  assert.equal(authorMatches(null, "Anyone"), true);
+  // A listing with no author is not a match for anything: a title alone resolves to the wrong book.
+  assert.equal(authorMatches(null, "Anyone"), false);
+  assert.equal(authorMatches("  ", "Anyone"), false);
   assert.equal(authorMatches("Salinger", null), false);
+});
+
+test("a title alone cannot carry a listing to someone else's edition", () => {
+  // Measured against Open Library: "The Alchemist" with no author resolves to an omnibus of three
+  // Coelho novels. The title matches and there is no author to hold it, so the chain must refuse it.
+  assert.equal(titleMatches("The Alchemist", "The Alchemist - The Pilgrimage - By the River Piedra I Sat Down and Wept"), true);
+  assert.equal(authorMatches(null, "Paulo Coelho"), false);
+  // With the author given, the same title still has to be the same author.
+  assert.equal(authorMatches("Paulo Coelho", "Paulo Coelho"), true);
+  assert.equal(authorMatches("Paulo Coelho", "Ben Jonson"), false);
 });

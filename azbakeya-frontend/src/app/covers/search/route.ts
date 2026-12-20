@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
   const key = titleKey(title, author);
 
   // Same rule as the ISBN route: only a lookup that will reach an upstream spends the budget.
-  if (!isKnown(key) && !allow("covers", request, COVER_MISS_BUDGET)) return tooManyRequests();
+  if (!(await isKnown(key)) && !allow("covers", request, COVER_MISS_BUDGET)) return tooManyRequests();
 
   return coverResponse(await resolveTitleCover(title, author), size, key);
 }
