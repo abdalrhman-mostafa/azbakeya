@@ -928,13 +928,17 @@ a:focus-visible > .link-draw::after {
   transition: none;
 }
 
-/* 8. The notification badge, on the header bell. The dot slides in diagonally and pops on the
-   spring; it shrinks away in 160ms when the last notification is read. It only plays when a count
-   arrives, never on a cold page load. */
+/* 8. The unread counter, on the header bell and the messages icon. The dot slides in diagonally
+   and pops on the spring; it shrinks away in 160ms when the last notification is read. It only
+   plays when a count arrives, never on a cold page load.
+
+   It sits on the icon's top-right corner rather than over its middle: at 16px with square corners
+   it read as a red block sitting on the icon instead of a number beside it, so it is a small
+   circle with a ring in the page's own cream, which is what separates it from the glyph under it. */
 .badge {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 4px;
+  right: 2px;
   pointer-events: none;
   will-change: transform;
 }
@@ -944,7 +948,11 @@ a:focus-visible > .link-draw::after {
 }
 
 .badge-dot {
-  display: block;
+  /* Flex here, not on the element: the counter has to centre its digit, and a utility class would
+     lose to this rule. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transform-origin: center;
   transform: scale(1);
   opacity: 1;

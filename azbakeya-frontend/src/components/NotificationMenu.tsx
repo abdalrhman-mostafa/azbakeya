@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BellIcon } from "@/components/icons";
 import { useNotifications } from "@/components/notifications-store";
+import { UnreadBadge } from "@/components/UnreadBadge";
 import { formatTime, relativeDays } from "@/lib/format";
 import { usePresence } from "@/lib/motion";
 import { cx } from "@/lib/ui";
@@ -38,88 +39,99 @@ export function NotificationMenu() {
   }, [open]);
 
   return (
-    <div ref={wrapRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label={
-          unreadCount > 0
-            ? `Notifications, ${unreadCount} unread`
-            : "Notifications"
-        }
-        className="relative flex size-11 items-center justify-center rounded-none text-charcoal/75 transition-colors duration-[140ms] ease-out hover:bg-oatmeal hover:text-charcoal"
+    <>
+      {/* A phone has no room for a 22rem panel anchored to a 44px button: at 390px it hung 97px off
+          the left edge of the screen, so tapping the bell looked like nothing happened. The list it
+          would have shown is a page of its own, so on a phone the bell goes there instead. */}
+      <Link
+        href="/notifications"
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+        className="relative flex size-11 items-center justify-center text-charcoal/75 transition-colors duration-[140ms] ease-out hover:bg-oatmeal hover:text-charcoal sm:hidden"
       >
         <BellIcon size={19} />
-        <span
-          className="badge"
-          data-open={armed && unreadCount > 0 ? "true" : "false"}
-          aria-hidden="true"
-        >
-          <span className="badge-dot flex size-4 items-center justify-center rounded-none bg-coral text-[9.5px] font-bold text-white tabular-nums">
-            {unreadCount > 0 ? unreadCount : ""}
-          </span>
-        </span>
-      </button>
+        {armed && unreadCount > 0 && <UnreadBadge count={unreadCount} />}
+      </Link>
 
-      {menu.mounted && (
-        <div
-          role="menu"
-          aria-label="Notifications"
-          data-origin="top-right"
-          data-state={menu.state}
-          className="menu-pop absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-none bg-white border border-rule-2"
+      <div ref={wrapRef} className="relative hidden sm:block">
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          aria-label={
+            unreadCount > 0
+              ? `Notifications, ${unreadCount} unread`
+              : "Notifications"
+          }
+          className="relative flex size-11 items-center justify-center rounded-none text-charcoal/75 transition-colors duration-[140ms] ease-out hover:bg-oatmeal hover:text-charcoal"
         >
-          <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
-            <p className="text-[13px] font-semibold text-charcoal">Notifications</p>
-            <button
-              type="button"
-              onClick={markAllRead}
-              className="rounded-none px-2 py-1 text-[12px] font-semibold text-lavender transition-colors duration-[140ms] hover:bg-lavender/10"
-            >
-              Mark all read
-            </button>
-          </div>
-          <ul className="max-h-80 overflow-y-auto overscroll-contain">
-            {items.slice(0, 5).map((item) => (
-              <li key={item.id}>
-                <Link
-                  href={item.href}
-                  onClick={() => setOpen(false)}
-                  className="flex gap-2.5 px-4 py-2.5 transition-colors duration-[140ms] ease-out hover:bg-ivory"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cx(
-                      "mt-1.5 size-1.5 shrink-0 rounded-none",
-                      item.unread ? "bg-lavender" : "bg-transparent",
-                    )}
-                  />
-                  <span className="min-w-0">
-                    <span className="block truncate text-[13px] font-semibold text-charcoal">
-                      {item.title}
-                    </span>
-                    <span className="mt-0.5 block line-clamp-2 text-[12px] text-taupe">
-                      {item.body}
-                    </span>
-                    <span className="mt-1 block text-[11px] text-taupe tabular-nums">
-                      {relativeDays(item.at)} · {formatTime(item.at)}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <Link
-            href="/notifications"
-            onClick={() => setOpen(false)}
-            className="block border-t border-sand/60 px-4 py-3 text-center text-[12.5px] font-semibold text-charcoal transition-colors duration-[140ms] hover:bg-ivory"
+          <BellIcon size={19} />
+          {armed && unreadCount > 0 && <UnreadBadge count={unreadCount} />}
+        </button>
+
+        {menu.mounted && (
+          <div
+            role="menu"
+            aria-label="Notifications"
+            data-origin="top-right"
+            data-state={menu.state}
+            className="menu-pop absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-none bg-white border border-rule-2"
           >
-            See all notifications
-          </Link>
-        </div>
-      )}
-    </div>
+            <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
+              <p className="text-[13px] font-semibold text-charcoal">Notifications</p>
+              <button
+                type="button"
+                onClick={markAllRead}
+                className="rounded-none px-2 py-1 text-[12px] font-semibold text-lavender transition-colors duration-[140ms] hover:bg-lavender/10"
+              >
+                Mark all read
+              </button>
+            </div>
+            <ul className="max-h-80 overflow-y-auto overscroll-contain">
+              {items.length === 0 && (
+                <li className="px-4 py-5 text-[12.5px] leading-relaxed text-taupe">
+                  Nothing yet. A message about one of your listings, or an exchange, lands here.
+                </li>
+              )}
+              {items.slice(0, 5).map((item) => (
+                <li key={item.id}>
+                  <Link
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    className="flex gap-2.5 px-4 py-2.5 transition-colors duration-[140ms] ease-out hover:bg-ivory"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cx(
+                        "mt-1.5 size-1.5 shrink-0 rounded-none",
+                        item.unread ? "bg-lavender" : "bg-transparent",
+                      )}
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13px] font-semibold text-charcoal">
+                        {item.title}
+                      </span>
+                      <span className="mt-0.5 block line-clamp-2 text-[12px] text-taupe">
+                        {item.body}
+                      </span>
+                      <span className="mt-1 block text-[11px] text-taupe tabular-nums">
+                        {relativeDays(item.at)} · {formatTime(item.at)}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <Link
+              href="/notifications"
+              onClick={() => setOpen(false)}
+              className="block border-t border-sand/60 px-4 py-3 text-center text-[12.5px] font-semibold text-charcoal transition-colors duration-[140ms] hover:bg-ivory"
+            >
+              See all notifications
+            </Link>
+          </div>
+        )}
+      </div>
+    </>
   );
 }

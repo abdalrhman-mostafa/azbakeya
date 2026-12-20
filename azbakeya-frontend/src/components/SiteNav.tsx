@@ -16,6 +16,7 @@ import {
   XIcon,
 } from "@/components/icons";
 import { NotificationMenu } from "@/components/NotificationMenu";
+import { UnreadBadge } from "@/components/UnreadBadge";
 import { useNotifications } from "@/components/notifications-store";
 import { Wordmark } from "@/components/Wordmark";
 import { usePresence } from "@/lib/motion";
@@ -142,13 +143,7 @@ export function SiteNav() {
                   className="relative hidden size-11 items-center justify-center text-brown-2 transition-colors duration-[140ms] ease-out hover:text-brown sm:flex"
                 >
                   <MessageIcon size={17} />
-                  {unreadMessages > 0 && (
-                    <span className="badge" data-open="true" aria-hidden="true">
-                      <span className="badge-dot flex size-4 items-center justify-center rounded-none bg-coral text-[9.5px] font-bold text-white tabular-nums">
-                        {unreadMessages > 99 ? "99+" : unreadMessages}
-                      </span>
-                    </span>
-                  )}
+                  {unreadMessages > 0 && <UnreadBadge count={unreadMessages} />}
                 </Link>
                 <NotificationMenu />
 
@@ -163,7 +158,10 @@ export function SiteNav() {
                     <span className="flex size-6 items-center justify-center bg-brown text-[9px] tracking-normal text-cream-2">
                       {initials}
                     </span>
-                    <span className="hidden max-w-20 truncate sm:block">
+                    <span
+                      className="hidden max-w-[13rem] truncate sm:block"
+                      title={user.name}
+                    >
                       {user.name.split(" ")[0]}
                     </span>
                     <ChevronDownIcon size={13} />
