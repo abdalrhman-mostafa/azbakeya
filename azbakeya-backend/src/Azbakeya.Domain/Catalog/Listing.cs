@@ -5,6 +5,16 @@ public sealed record Listing
     public required Guid Id { get; init; }
     public required Guid SellerId { get; init; }
     public required SellerType SellerType { get; init; }
+
+    /// <summary>
+    /// How many people have this listing in their favourites, and how many times its page has been
+    /// opened. Both are read from the rows that record them - catalog.favorites and
+    /// catalog.listing_daily_views - and neither is a column on the listing: the counts are derived,
+    /// so there is nothing to keep in step. Zero on a listing that has just been created.
+    /// </summary>
+    public int FavoriteCount { get; init; }
+
+    public int ViewCount { get; init; }
     public Guid? BookEditionId { get; init; }
     public required string Title { get; init; }
     public string? AuthorText { get; init; }

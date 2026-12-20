@@ -37,6 +37,9 @@ export interface ApiListing {
   status: string;
   createdAt: string;
   photos: { id: string; imageUrl: string; sortOrder: number }[];
+  /** Counted by the API from the favourite and view rows, not stored on the listing. */
+  favoriteCount: number;
+  viewCount: number;
 }
 
 interface PagedResponse<T> {
@@ -179,8 +182,10 @@ export function toBookListing(listing: ApiListing, names: ReferenceData): BookLi
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((photo) => ({ id: photo.id, url: photo.imageUrl })),
     plateTone: plateToneOf(listing),
-    favoriteCount: 0,
-    views: 0,
+    // The API counts these from the rows that record them. They used to be hardcoded to zero here,
+    // which is why a listing could be loved and opened and still read 0 - 0 on every page.
+    favoriteCount: listing.favoriteCount ?? 0,
+    views: listing.viewCount ?? 0,
     status: STATUSES[listing.status] ?? "Active",
     photoCount: listing.photos?.length ?? (listing.coverUrl ? 1 : 0),
   };

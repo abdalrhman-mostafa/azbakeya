@@ -16,7 +16,13 @@ public sealed class ListingRepository : IListingRepository
         l.price_egp AS PriceEgp, l.quantity AS Quantity, l.cover_url AS CoverUrl,
         l.branch_id AS BranchId,
         l.source_method AS SourceMethod, l.status AS Status, l.created_at AS CreatedAt,
-        l.updated_at AS UpdatedAt, l.expires_at AS ExpiresAt, l.sold_at AS SoldAt
+        l.updated_at AS UpdatedAt, l.expires_at AS ExpiresAt, l.sold_at AS SoldAt,
+        -- The two numbers the page shows beside a listing, counted from the rows that record them
+        -- rather than kept as columns that something has to remember to update. Both indexes are on
+        -- the listing id, so this is two index lookups per row.
+        (select count(*) from catalog.favorites f where f.listing_id = l.id) AS FavoriteCount,
+        (select coalesce(sum(v.views), 0) from catalog.listing_daily_views v where v.listing_id = l.id)
+            AS ViewCount
         """;
 
     private readonly IDbConnectionFactory _factory;
@@ -390,6 +396,8 @@ public sealed class ListingRepository : IListingRepository
         public DateTimeOffset UpdatedAt { get; init; }
         public DateTimeOffset? ExpiresAt { get; init; }
         public DateTimeOffset? SoldAt { get; init; }
+        public int FavoriteCount { get; init; }
+        public int ViewCount { get; init; }
 
         public Listing ToDomain() => new()
         {
@@ -421,7 +429,9 @@ public sealed class ListingRepository : IListingRepository
             CreatedAt = CreatedAt,
             UpdatedAt = UpdatedAt,
             ExpiresAt = ExpiresAt,
-            SoldAt = SoldAt
+            SoldAt = SoldAt,
+            FavoriteCount = FavoriteCount,
+            ViewCount = ViewCount
         };
     }
 }
