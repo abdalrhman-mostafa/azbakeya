@@ -73,7 +73,7 @@ export function SiteFooter() {
           <p className="normal-case tracking-[0.04em]">
             Set in Fraunces and Aref Ruqaa, Cairo.
           </p>
-          <ul className="flex items-center gap-5">
+          <ul className="flex flex-wrap items-center gap-5">
             {[
               { label: "Facebook", href: "https://facebook.com/example.azbakeya" },
               { label: "Instagram", href: "https://instagram.com/example.azbakeya" },
