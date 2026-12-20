@@ -66,7 +66,7 @@ export function Filters({
 
   return (
     <>
-      <div className="lg:hidden">
+      <div className="min-w-0 lg:hidden">
         <button
           type="button"
           onClick={() => setOpen(true)}

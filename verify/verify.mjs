@@ -372,9 +372,45 @@ await flow('not-found-and-mobile-layout', async (page, rec, bag) => {
   for (const route of ['/', '/browse', '/login']) {
     await page.goto(BASE + route, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1200);
-    const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
+    const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, vw: window.visualViewport ? window.visualViewport.width : window.innerWidth }));
     rec.notes.push(`${route} ${m.sw}/${m.iw}`);
-    if (m.sw > m.iw + 1) rec.issues.push(`horizontal overflow on ${route}: ${m.sw} > ${m.iw}`);
+    // Compare against the width this run asked for, not window.innerWidth: on a phone layout
+    // viewport that grows with the content, innerWidth grows too and the check can never fire.
+    const want = page.viewportSize() ? page.viewportSize().width : m.iw;
+    if (m.sw > want + 1) rec.issues.push(`horizontal overflow on ${route}: ${m.sw} > ${want} (innerWidth ${m.iw})`);
+  }
+});
+
+await flow('mobile-menu-opens-and-navigates', async (page, rec, bag) => {
+  bag.anon = true;
+  // The three-line button has to actually open the drawer, and the drawer has to be on screen:
+  // on a phone the closed panel used to sit past the right edge and widen the page instead.
+  for (const from of ['/', '/browse']) {
+    await page.goto(BASE + from, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1000);
+    const menu = page.getByRole('button', { name: /Open menu/i }).first();
+    if (!(await menu.isVisible().catch(() => false))) { rec.issues.push('no menu button on ' + from); continue; }
+    await menu.click({ timeout: 8000 });
+    await page.waitForTimeout(500);
+    const panel = await page.evaluate(() => {
+      const p = document.querySelector('div.fixed.inset-0.z-60 div.absolute.inset-y-0.right-0');
+      const r = p ? p.getBoundingClientRect() : null;
+      return r ? { left: Math.round(r.left), right: Math.round(r.right), vw: window.innerWidth } : null;
+    });
+    if (!panel) { rec.issues.push('menu drawer missing on ' + from); continue; }
+    if (panel.right > panel.vw + 1) rec.issues.push('menu drawer opens off screen on ' + from + ': right ' + panel.right + ' vs viewport ' + panel.vw);
+    const link = page.getByRole('link', { name: /Browse Books/i }).first();
+    if (!(await link.isVisible().catch(() => false))) { rec.issues.push('menu links not visible after opening on ' + from); continue; }
+    await link.click({ timeout: 8000 });
+    await page.waitForTimeout(1200);
+    if (!/\/browse/.test(page.url())) rec.issues.push('menu link did not navigate from ' + from + ', ended at ' + page.url().replace(BASE, ''));
+    const stillOpen = await page.evaluate(() => {
+      const p = document.querySelector('div.fixed.inset-0.z-60 div.absolute.inset-y-0.right-0');
+      const r = p ? p.getBoundingClientRect() : null;
+      return r ? Math.round(r.left) < window.innerWidth - 1 : false;
+    });
+    if (stillOpen) rec.issues.push('menu stayed open after navigating from ' + from);
+    rec.notes.push(from + ' -> drawer ' + panel.left + '..' + panel.right + ' of ' + panel.vw + ', navigated, closed');
   }
 });
 

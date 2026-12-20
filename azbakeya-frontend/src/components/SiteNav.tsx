@@ -239,7 +239,7 @@ export function SiteNav() {
 
       <div
         className={cx(
-          "fixed inset-0 z-60 lg:hidden",
+          "fixed inset-0 z-60 overflow-x-clip lg:hidden",
           mobileOpen ? "pointer-events-auto" : "pointer-events-none",
         )}
         aria-hidden={!mobileOpen}

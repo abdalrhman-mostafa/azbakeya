@@ -538,6 +538,10 @@
 .link-draw {
   position: relative;
   display: inline-block;
+  /* A long unbroken title (an ISBN, a pasted id) must not widen the card: without this the
+     card's min-content width pushes the whole grid past the viewport on a phone. */
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .link-draw::after {

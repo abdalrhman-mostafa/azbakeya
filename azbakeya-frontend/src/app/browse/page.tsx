@@ -127,7 +127,7 @@ export default async function BrowsePage({
           genreCounts={genreCounts}
         />
 
-        <div>
+        <div className="min-w-0">
           <div className="flex items-baseline justify-between gap-3">
             <p className="t-label whitespace-nowrap text-muted">
               <span className="text-brown">{live.total}</span>{" "}
