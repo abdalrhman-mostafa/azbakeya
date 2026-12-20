@@ -822,36 +822,55 @@ await flow('dashboard-sold-hide-delete', async (page, rec, bag) => {
 
 await flow('admin-console-for-an-admin', async (page, rec, bag) => {
   // The console needs an ADMIN account and the seed has none, so CI promotes one fixture account
-  // (admin.verify@azbakeya.test) after seeding. The console's reports and its Hide/Restore actions
-  // are local to the browser today - they are not backed by the API - so this proves the screen and
-  // the buttons, not moderation that reaches the database. That gap is reported, not hidden.
+  // (admin.verify@azbakeya.test) after seeding. Reports and the hide and restore actions come from
+  // the moderation API, so this files a real report first, then proves the database effect of Hide
+  // and Restore through the listing's own page.
+  await signIn(page, 'nour.hassan@azbakeya.test');
+  const csrf = (await (await page.request.get(BASE + '/api/auth/csrf')).json()).csrfToken;
+  const me = (await (await page.request.get(BASE + '/api/auth/me')).json()).user;
+  const catalogue = (await (await page.request.get(BASE + '/api/listings?limit=20')).json()).items;
+  let first = null;
+  for (const candidate of catalogue.filter((item) => item.sellerId !== me.id).slice(0, 8)) {
+    const filed = await page.request.post(BASE + '/api/moderation/reports', {
+      headers: { 'X-CSRF-Token': csrf },
+      data: { listingId: candidate.id, reason: 'SPAM', details: 'Verification report for the moderation console.' },
+    });
+    if (filed.ok()) { first = candidate; break; }
+  }
+  if (!first) fail('could not file a report for the console journey');
+  await page.request.post(BASE + '/api/auth/logout', { headers: { 'X-CSRF-Token': csrf } });
+
   await signIn(page, 'admin.verify@azbakeya.test');
   await page.goto(BASE + '/admin', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
   const body = await text(page);
   if (/Moderation is for admins/i.test(body)) fail('an admin account is still shown the gate');
   if (!/Moderation/i.test(body)) fail('the console does not render for an admin');
-
-  // The console opens on the Open filter, where a hidden report disappears; switch to All so the
-  // new state is visible on the page.
-  const allFilter = page.getByRole('button', { name: /^All$/i }).first();
-  if (await allFilter.count()) { await allFilter.click(); await page.waitForTimeout(900); }
+  if (!body.includes(first.title)) rec.issues.push('the console does not list the report that was just filed');
 
   const hide = page.getByRole('button', { name: /^Hide listing$/i }).first();
   if (!(await hide.count())) {
     rec.issues.push('the console offers no Hide listing action for an admin');
   } else {
     await hide.click();
-    await page.waitForTimeout(1200);
-    if (!/Hidden|Restore listing/i.test(await text(page))) rec.issues.push('Hide listing does not change the report');
+    await page.waitForTimeout(1800);
+    if ((await text(page)).includes(first.title)) rec.issues.push('Hide leaves the report in the Open queue');
+    const hiddenPage = await page.request.get(`${BASE}/books/${first.id}`);
+    if (hiddenPage.status() !== 404) rec.issues.push(`the hidden listing still opens (${hiddenPage.status()})`);
+
+    const allFilter = page.getByRole('button', { name: /^All$/i }).first();
+    if (await allFilter.count()) { await allFilter.click(); await page.waitForTimeout(900); }
     const restore = page.getByRole('button', { name: /^Restore listing$/i }).first();
-    if (await restore.count()) {
+    if (!(await restore.count())) {
+      rec.issues.push('the console offers no Restore listing action after a hide');
+    } else {
       await restore.click();
-      await page.waitForTimeout(1200);
-      if (!/Restored/i.test(await text(page))) rec.issues.push('Restore listing does not change the report back');
+      await page.waitForTimeout(1800);
+      const back = await page.request.get(`${BASE}/books/${first.id}`);
+      if (back.status() !== 200) rec.issues.push(`restore does not put the listing back (${back.status()})`);
     }
   }
-  rec.notes.push('admin console opened and its hide/restore actions pressed');
+  rec.notes.push('admin console filed, hid and restored through the moderation API');
 });
 
 await browser.close();
