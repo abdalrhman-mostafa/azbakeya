@@ -541,10 +541,41 @@ jobs:
 
       - name: Log in to the registry
         env:
-          REGISTRY_TOKEN: ${{ github.token }}
+          # The run's own token asks for packages: write below, and that is enough on a repository
+          # whose workflow permissions allow it. GHCR_TOKEN is the way out if they do not: a token
+          # that can write packages, added as a secret, is used instead and no repository setting
+          # has to change. deploy/README.md has both.
+          REGISTRY_TOKEN: ${{ secrets.GHCR_TOKEN || github.token }}
         run: |
           set -euo pipefail
           printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          if [ -n "${{ secrets.GHCR_TOKEN }}" ]; then
+            echo "pushing with GHCR_TOKEN"
+          else
+            echo "pushing with the run's own token (packages: write)"
+          fi
+
+      - name: A push that retries
+        run: |
+          set -euo pipefail
+          # The first push of a brand-new package can come back "error from registry: denied" after
+          # every layer has uploaded, and succeed unchanged a moment later: the package is created by
+          # the first manifest the registry sees, and that attempt is not always allowed. Three tries
+          # cost a minute when something is really wrong, and save a deploy when it is only this.
+          cat > /tmp/push-image.sh <<'SH'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          ref="$1"
+          for attempt in 1 2 3; do
+            if docker push "$ref"; then exit 0; fi
+            echo "push of $ref failed on attempt $attempt" >&2
+            if [ "$attempt" -lt 3 ]; then sleep 15; fi
+          done
+          echo "The registry refused $ref three times. If the log says 'denied', read" >&2
+          echo "deploy/README.md: the repository's workflow permissions, or a GHCR_TOKEN secret." >&2
+          exit 1
+          SH
+          chmod +x /tmp/push-image.sh
 
       - name: Build and push the API image
         run: |
@@ -555,7 +586,7 @@ jobs:
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             -t "$API_IMAGE" -f azbakeya-backend/Dockerfile azbakeya-backend
-          docker push "$API_IMAGE"
+          /tmp/push-image.sh "$API_IMAGE"
 
       - name: Build and push the worker image
         run: |
@@ -564,7 +595,7 @@ jobs:
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             -t "$WORKER_IMAGE" -f azbakeya-backend/Dockerfile azbakeya-backend
-          docker push "$WORKER_IMAGE"
+          /tmp/push-image.sh "$WORKER_IMAGE"
 
       - name: Build and push the frontend image
         run: |
@@ -577,7 +608,7 @@ jobs:
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             -t "$FRONTEND_IMAGE" -f azbakeya-frontend/Dockerfile azbakeya-frontend
-          docker push "$FRONTEND_IMAGE"
+          /tmp/push-image.sh "$FRONTEND_IMAGE"
 
       - name: What was published
         run: |

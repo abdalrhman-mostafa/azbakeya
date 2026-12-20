@@ -39,6 +39,21 @@ cat ~/.ssh/azbakeya-ci                                      # paste all of it in
 **The registry needs no secret.** Pushing uses the run's own `GITHUB_TOKEN` with `packages: write`,
 which the `publish` job asks for and nothing else does.
 
+If the first `publish` run ends at `Build and push the API image` with `error from registry: denied`
+after the layers have uploaded, that is the registry refusing to create the package. Two things fix
+it, either one is enough:
+
+- **Let workflows write.** Settings -> Actions -> General -> Workflow permissions -> **Read and write
+  permissions**. The workflow already narrows every job back down (only `publish` asks for
+  `packages: write`, and nothing asks for `contents: write`), so this changes the default, not what
+  the jobs may do.
+- **Or give the workflow a token that can push.** Add a repository secret `GHCR_TOKEN`: a classic
+  personal access token with `write:packages`. When it exists the `publish` job uses it instead of
+  the run's own token, and no repository setting changes.
+
+The job also retries each push three times: the very first push of a brand-new package can be denied
+once and then succeed unchanged, which is a known rough edge of GHCR rather than a misconfiguration.
+
 ## 2. The one-time step on the server: reading private images
 
 The three images are private, so Docker on the host has to be logged in to `ghcr.io` once. Do it as
