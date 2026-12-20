@@ -245,6 +245,25 @@
   padding-bottom: var(--rhythm-heading);
 }
 
+/* The phone runs a tighter rhythm than a desk section: a 96px gap between blocks pushed the first
+   books off the first screen, which was the whole complaint the mobile pass answered. Above 640px
+   nothing changes. Declared after .section so it wins on equal specificity. */
+@media (max-width: 639px) {
+  .phone-hero {
+    padding-top: 36px;
+  }
+
+  /* the hero's own block ends at the stats line; the category row follows it directly */
+  .phone-hero:last-child {
+    padding-bottom: 0;
+  }
+
+  .phone-section {
+    padding-top: 32px;
+  }
+
+}
+
 /* --------------------------------------------------------------- the scale */
 
 .t-display,
@@ -378,6 +397,13 @@
 
 .book-row:hover {
   background-color: var(--color-cream-2);
+}
+
+@media (max-width: 639px) {
+  /* the phone rows carry their own footer line, so the column labels have nothing to label */
+  .row-head {
+    display: none;
+  }
 }
 
 /* ------------------------------------------------------------- the shelf */

@@ -242,6 +242,19 @@ export function Shelf({
                       {book.title}
                     </p>
                     <p className="t-meta mt-0.5 truncate text-muted">{book.author}</p>
+                    {/* the phone: the price under the caption, so the first books carry one */}
+                    <p className="mt-1 font-display text-[15px] font-semibold leading-none text-brown tabular-nums sm:hidden">
+                      {book.priceEgp === null ? (
+                        "Swap"
+                      ) : (
+                        <>
+                          {book.priceAsEntered}
+                          <span className="ml-1 align-baseline text-[9px] font-normal tracking-[0.14em] uppercase text-muted">
+                            EGP
+                          </span>
+                        </>
+                      )}
+                    </p>
                   </Link>
                 </div>
               </div>

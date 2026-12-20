@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
-import { ChevronDownIcon, SlidersIcon, XIcon } from "@/components/icons";
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDownIcon, XIcon } from "@/components/icons";
 import { districtsOf } from "@/components/use-locations";
 import type { Locations } from "@/lib/live-locations";
 import type { Condition, ListingType } from "@/data/types";
@@ -37,6 +37,21 @@ export function Filters({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+
+  function openAt(key: string) {
+    setFocusKey(key);
+    setOpen(true);
+  }
+
+  // The chip that opened the drawer brings its own section into view, so the tap lands where the
+  // label promised instead of at the top of the list.
+  useEffect(() => {
+    if (!open || !focusKey) return;
+    const target = scrollerRef.current?.querySelector<HTMLElement>(`[data-filter="${focusKey}"]`);
+    target?.scrollIntoView({ block: "start" });
+  }, [open, focusKey]);
 
   function update(patch: Partial<BrowseParams>) {
     const next: BrowseParams = { ...params, ...patch, page: undefined };
@@ -64,17 +79,54 @@ export function Filters({
     />
   );
 
+  // The phone's way in: one chip per filter family, showing what is set on each, and every chip
+  // opens the same drawer at its own section. One button called Filters hid the whole set behind a
+  // word, and the count of what is set behind a second tap.
+  const entries = [
+    { key: "genre", label: "Genre", value: params.genre },
+    { key: "condition", label: "Condition", value: params.condition },
+    {
+      key: "price",
+      label: "Price",
+      value:
+        params.min || params.max
+          ? `${params.min ?? "0"}\u2013${params.max ?? "any"} EGP`
+          : undefined,
+    },
+    { key: "area", label: "Area", value: params.district ?? params.governorate },
+    { key: "language", label: "Language", value: params.language },
+  ];
+
   return (
     <>
       <div className="min-w-0 lg:hidden">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className={cx(pillBase, pillSize.md, pill.oatmeal, "w-full")}
-        >
-          <SlidersIcon size={17} />
-          Filters
-        </button>
+        <ul className="no-scrollbar flex gap-2 overflow-x-auto [mask-image:linear-gradient(to_right,#000_90%,transparent_100%)]">
+          {entries.map((entry) => (
+            <li key={entry.key} className="shrink-0">
+              <button
+                type="button"
+                onClick={() => openAt(entry.key)}
+                aria-label={
+                  entry.value
+                    ? `${entry.label}: ${entry.value}. Open filters.`
+                    : `${entry.label}. Open filters.`
+                }
+                className={cx(
+                  "inline-flex h-[38px] items-center gap-2 border px-3 text-[10px] tracking-[0.14em] uppercase whitespace-nowrap transition-colors duration-[140ms] ease-out",
+                  entry.value
+                    ? "border-brown bg-brown text-cream-2"
+                    : "border-rule-2 bg-cream-2 text-brown-2",
+                )}
+              >
+                {entry.value ? `${entry.label}: ${entry.value}` : entry.label}
+                <ChevronDownIcon
+                  size={12}
+                  className={entry.value ? "text-rule" : "text-muted"}
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
 
       <aside className="hidden lg:block" aria-label="Filters">
@@ -116,7 +168,7 @@ export function Filters({
                 <XIcon size={18} />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
+            <div ref={scrollerRef} className="flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
               {controls}
             </div>
             <div className="border-t border-sand/60 p-4">
@@ -194,7 +246,7 @@ function FilterControls({
         )}
       </div>
 
-      <Field label="Genre">
+      <Field label="Genre" name="genre">
         <GenreChips
           genres={genres}
           genreCounts={genreCounts}
@@ -203,7 +255,7 @@ function FilterControls({
         />
       </Field>
 
-      <Field label="Governorate" htmlFor="filter-governorate">
+      <Field label="Governorate" htmlFor="filter-governorate" name="area">
         <select
           id="filter-governorate"
           name="governorate"
@@ -222,7 +274,7 @@ function FilterControls({
         </select>
       </Field>
 
-      <Field label="District" htmlFor="filter-district">
+      <Field label="District" htmlFor="filter-district" name="area-district">
         <select
           id="filter-district"
           name="district"
@@ -244,7 +296,7 @@ function FilterControls({
         </select>
       </Field>
 
-      <Field label="Price range (EGP)">
+      <Field label="Price range (EGP)" name="price">
         <div className="flex items-center gap-2">
           <input
             type="number"
@@ -272,7 +324,7 @@ function FilterControls({
         </div>
       </Field>
 
-      <Field label="Condition">
+      <Field label="Condition" name="condition">
         <div className="flex flex-wrap gap-1.5">
           {CONDITIONS.map((condition) => {
             const active = params.condition === condition;
@@ -298,7 +350,7 @@ function FilterControls({
         </div>
       </Field>
 
-      <Field label="Language" htmlFor="filter-language">
+      <Field label="Language" htmlFor="filter-language" name="language">
         <select
           id="filter-language"
           name="language"
@@ -317,7 +369,7 @@ function FilterControls({
         </select>
       </Field>
 
-      <Field label="Listing type">
+      <Field label="Listing type" name="listing">
         <div className="flex flex-wrap gap-1.5">
           {LISTING_TYPES.map((type) => {
             const active = params.listingType === type;
@@ -343,7 +395,7 @@ function FilterControls({
         </div>
       </Field>
 
-      <Field label="Seller type">
+      <Field label="Seller type" name="seller">
         <div className="flex flex-wrap gap-1.5">
           {SELLER_TYPES.map((type) => {
             const active = params.sellerType === type;
@@ -486,14 +538,17 @@ function GenreChips({
 function Field({
   label,
   htmlFor,
+  name,
   children,
 }: {
   label: string;
   htmlFor?: string;
+  /** The drawer's anchor for the phone chip that opens this section. */
+  name?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div>
+    <div data-filter={name}>
       <label
         htmlFor={htmlFor}
         className="mb-2 block text-[12px] font-semibold text-taupe"

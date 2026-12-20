@@ -28,7 +28,7 @@ export default async function HomePage() {
   return (
     <>
       <div className="shell">
-        <section className="section grid-12 border-b border-rule-2">
+        <section className="section phone-hero grid-12 border-b border-rule-2">
           <div className="lg:col-span-7 lg:border-r lg:border-rule lg:pr-12">
             <p className="t-label text-muted">The second-hand book market of Cairo, online</p>
             <h1 className="t-display mt-4 text-brown">
@@ -41,9 +41,26 @@ export default async function HomePage() {
               Discover pre-loved books, find hidden gems, and give your old favorites a new home.
             </p>
             <div className="mt-5 max-w-[540px]">
-              <SearchBar />
+              <SearchBar label="Search the archive" />
             </div>
-            <div className="t-label mt-5 flex flex-wrap gap-6">
+
+            {/* the phone: one visible button under the search, and the catalogue's own numbers */}
+            <Link
+              href="/sell"
+              className="mt-2.5 flex h-[52px] items-center justify-between gap-3 border border-rule-2 bg-cream-2 px-3.5 sm:hidden"
+            >
+              <span className="text-[11px] tracking-[0.16em] uppercase text-brown">
+                + Sell a book
+              </span>
+              <span className="truncate text-[10px] tracking-[0.1em] uppercase text-muted">
+                Free to list · no commission
+              </span>
+            </Link>
+            <p className="t-label mt-4 text-[10px] tracking-[0.18em] text-muted sm:hidden">
+              {live.total} books listed · {genres.length} categories · Cairo
+            </p>
+
+            <div className="t-label mt-5 hidden flex-wrap gap-6 sm:flex">
               <Link href="/browse" className="border-b border-brown pb-1 text-brown">
                 Browse the archive
               </Link>
@@ -56,7 +73,7 @@ export default async function HomePage() {
             </div>
           </div>
 
-          <div className="flex flex-col justify-center pt-8 lg:col-span-5 lg:pt-0 lg:pl-12">
+          <div className="hidden flex-col justify-center pt-8 sm:flex lg:col-span-5 lg:pt-0 lg:pl-12">
             <div className="border border-brown bg-cream-2 p-2">
               <div className="border border-rule-2 px-4 pt-5 pb-3.5 text-center">
                 <Wordmark size="plate" className="mx-auto" />
@@ -76,11 +93,11 @@ export default async function HomePage() {
       </div>
 
       <div className="shell">
-        <CategoryTiles genres={genres} counts={genreCounts} />
+        <CategoryTiles genres={genres} counts={genreCounts} total={live.total} />
       </div>
 
       <div className="shell">
-        <section className="section">
+        <section className="section phone-section">
           <div className="section-head">
             <h2 className="t-h2 text-brown">Recently listed</h2>
             <p className="t-label text-muted">
@@ -109,10 +126,21 @@ export default async function HomePage() {
               note="Drag the shelf, or use the arrow keys"
             />
           )}
+
+          {/* the phone: the plate becomes a band under the shelf, so the identity still lands on
+              the first screen without spending a whole screen on it */}
+          <div className="mt-7 flex items-center justify-between gap-3 border border-rule-2 bg-cream-2 px-3.5 py-3 sm:hidden">
+            <Wordmark size="band" />
+            <p className="text-right text-[9px] leading-[1.7] tracking-[0.16em] uppercase text-muted">
+              Cairo
+              <br />
+              Free to list · no commission
+            </p>
+          </div>
         </section>
 
         {popular.length > 0 && (
-          <section className="section">
+          <section className="section phone-section">
             <div className="section-head">
               <h2 className="t-h2 text-brown">Available to exchange</h2>
               <p className="t-label text-muted">Swaps, no price · {popular.length} entries</p>
@@ -125,7 +153,7 @@ export default async function HomePage() {
           </section>
         )}
 
-        <section className="section">
+        <section className="section phone-section">
           <div className="section-head">
             <h2 className="t-h2 text-brown">Bookstores on Azbakeya</h2>
             <Link

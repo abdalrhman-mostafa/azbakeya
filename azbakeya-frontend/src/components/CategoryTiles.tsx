@@ -4,26 +4,96 @@ import { cx } from "@/lib/ui";
 
 /**
  * The index strip: the genres the database actually has, with the live count of active listings in
- * each. The list comes from GET /api/genres, so a new genre is a migration and nothing else; the
- * strip shows the first fifteen and a link to the rest rather than a wall of empty categories.
+ * each. The list comes from GET /api/genres, so a new genre is a migration and nothing else.
+ *
+ * Two shapes, one taxonomy. A desk gets the ruled table of the first fifteen genres with the rest
+ * behind one link. A phone gets one scrolling row of chips, because fifteen table rows is a full
+ * screen of categories before the first book; the chips lead with the genres that actually hold
+ * stock so the row never opens on empty shelves, and the count of what is left links to the rest.
  */
 const SHOWN = 15;
+const PHONE_SHOWN = 6;
 
 export function CategoryTiles({
   active,
   genres,
   counts,
+  total,
 }: {
   active?: string;
   genres: ApiGenre[];
   counts?: Map<number, number>;
+  /** The catalogue's total, for the phone row's leading chip. Omitted where it is not known. */
+  total?: number;
 }) {
   const shown = genres.slice(0, SHOWN);
   const hidden = genres.length - shown.length;
+  const countOf = (genre: ApiGenre) => counts?.get(genre.id) ?? 0;
+
+  const stocked = counts ? genres.filter((genre) => countOf(genre) > 0) : genres;
+  const phoneShown = (stocked.length > 0 ? stocked : genres).slice(0, PHONE_SHOWN);
+  const phoneHidden = genres.length - phoneShown.length;
 
   return (
     <nav aria-label="Browse by category" className="border-y border-rule-2">
-      <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+      {/* the phone: one scrolling row, the first books a screen sooner */}
+      <ul className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3 [mask-image:linear-gradient(to_right,#000_90%,transparent_100%)] sm:hidden">
+        <li className="shrink-0">
+          <Link
+            href="/browse"
+            className="inline-flex h-8 items-center gap-2 border border-brown bg-brown px-2.5 text-[10px] tracking-[0.13em] uppercase text-cream-2"
+          >
+            All categories
+            {typeof total === "number" && (
+              <span className="font-display text-[12px] font-semibold tracking-normal text-rule">
+                {total}
+              </span>
+            )}
+          </Link>
+        </li>
+        {phoneShown.map((genre) => {
+          const isActive = active === genre.nameEn;
+          return (
+            <li key={genre.id} className="shrink-0">
+              <Link
+                href={
+                  isActive ? "/browse" : `/browse?genre=${encodeURIComponent(genre.nameEn)}`
+                }
+                aria-current={isActive ? "true" : undefined}
+                className={cx(
+                  "inline-flex h-8 items-center gap-2 border px-2.5 text-[10px] tracking-[0.13em] uppercase whitespace-nowrap",
+                  isActive
+                    ? "border-brown bg-brown text-cream-2"
+                    : "border-rule-2 bg-cream-2 text-brown-2",
+                )}
+              >
+                {genre.nameEn}
+                <span
+                  className={cx(
+                    "font-display text-[12px] font-semibold tracking-normal",
+                    isActive ? "text-rule" : "text-muted",
+                  )}
+                >
+                  {countOf(genre)}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+        {phoneHidden > 0 && (
+          <li className="shrink-0">
+            <Link
+              href="/browse"
+              className="inline-flex h-8 items-center px-2.5 text-[10px] tracking-[0.13em] uppercase whitespace-nowrap text-muted"
+            >
+              + {phoneHidden} more
+            </Link>
+          </li>
+        )}
+      </ul>
+
+      {/* the desk: the ruled table, unchanged */}
+      <ul className="hidden sm:grid sm:grid-cols-3 lg:grid-cols-5">
         {shown.map((genre) => {
           const isActive = active === genre.nameEn;
           return (

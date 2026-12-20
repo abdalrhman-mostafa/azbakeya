@@ -3,9 +3,13 @@ import { BookCover } from "@/components/BookCover";
 import type { BookListing } from "@/data/types";
 
 /**
- * One line of the catalogue index: a number column, a 2:3 thumbnail at 96px, title and author,
- * condition, and the price right-aligned in tabular figures. Rules, not cards, so forty of them
- * read as a list you scan down. On a phone the price drops under the title.
+ * One line of the catalogue index: a number column, a 2:3 thumbnail, title and author, condition,
+ * and the price right-aligned in tabular figures. Rules, not cards, so forty of them read as a list
+ * you scan down.
+ *
+ * On a phone the two desk columns fold into one footer line: a bordered condition tag, the
+ * district, and the price right-aligned at 18px. Every row puts them in the same place, which is
+ * what makes a list scannable; the price used to sit on a line of its own under the condition.
  */
 export function BookRow({
   book,
@@ -25,6 +29,18 @@ export function BookRow({
       <p className="t-price text-brown">
         {book.priceAsEntered}
         <span className="t-label ml-1 align-baseline text-muted">EGP</span>
+      </p>
+    );
+
+  const phonePrice =
+    book.priceEgp === null ? (
+      <p className="font-display text-[15px] font-semibold leading-none text-brown">Swap</p>
+    ) : (
+      <p className="font-display text-[18px] font-semibold leading-none text-brown tabular-nums">
+        {book.priceAsEntered}
+        <span className="ml-1 align-baseline text-[9px] tracking-[0.14em] uppercase text-muted">
+          EGP
+        </span>
       </p>
     );
 
@@ -53,10 +69,19 @@ export function BookRow({
           {book.author}
           {book.publisher ? ` · ${book.publisher}` : ""}
         </p>
-        <p className="t-meta mt-1 text-muted md:hidden">
-          {[book.condition, book.district].filter(Boolean).join(" · ")}
-        </p>
-        <div className="mt-1.5 md:hidden">{price}</div>
+        <div className="mt-2 flex items-baseline justify-between gap-2 md:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="inline-flex h-[19px] shrink-0 items-center border border-rule-2 px-1.5 text-[9px] tracking-[0.13em] uppercase whitespace-nowrap text-brown-2">
+              {book.condition}
+            </span>
+            {book.district && (
+              <span className="truncate text-[10px] tracking-[0.1em] uppercase text-muted">
+                {book.district}
+              </span>
+            )}
+          </div>
+          <div className="shrink-0">{phonePrice}</div>
+        </div>
       </div>
 
       <p className="t-label hidden text-muted md:block">{book.condition}</p>

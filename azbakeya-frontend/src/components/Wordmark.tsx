@@ -9,7 +9,7 @@ export function Wordmark({
   size = "nav",
 }: {
   className?: string;
-  size?: "nav" | "plate";
+  size?: "nav" | "plate" | "band";
 }) {
   return (
     <span
@@ -25,7 +25,9 @@ export function Wordmark({
           "font-ruqaa text-brown",
           size === "nav"
             ? "block text-[30px] leading-[1.35]"
-            : "block text-[64px] leading-[1.3] sm:text-[78px]",
+            : size === "band"
+              ? "block text-[26px] leading-[1.2]"
+              : "block text-[64px] leading-[1.3] sm:text-[78px]",
         )}
       >
         أزبكية

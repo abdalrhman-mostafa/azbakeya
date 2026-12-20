@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Catalogue } from "@/components/Catalogue";
+import { CatalogueViewToggle } from "@/components/CatalogueView";
 import { EmptyState } from "@/components/EmptyState";
 import { Filters } from "@/components/Filters";
 import { Pagination } from "@/components/Pagination";
@@ -78,7 +79,7 @@ export default async function BrowsePage({
   const unknownGovernorate = Boolean(params.governorate) && !governorate;
 
   return (
-    <div className="shell section pb-16">
+    <div className="shell section phone-section pb-16">
       <div className="max-w-[600px]">
         <h1 className="t-h1 text-brown">Browse Books</h1>
         <p className="t-prose mt-3 text-brown-2">
@@ -118,7 +119,7 @@ export default async function BrowsePage({
         </ul>
       )}
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[248px_1fr] lg:gap-10">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:mt-8 lg:grid-cols-[248px_1fr] lg:gap-10">
         <Filters
           params={params}
           resultCount={live.total}
@@ -128,7 +129,7 @@ export default async function BrowsePage({
         />
 
         <div className="min-w-0">
-          <div className="flex items-baseline justify-between gap-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
             <p className="t-label whitespace-nowrap text-muted">
               <span className="text-brown">{live.total}</span>{" "}
               {live.total === 1 ? "book" : "books"}
@@ -140,7 +141,11 @@ export default async function BrowsePage({
                 </span>
               )}
             </p>
-            <SortSelect params={params} />
+            <div className="flex shrink-0 items-center gap-3">
+              <SortSelect params={params} />
+              {/* the phone: the view control rides the count line instead of a row of its own */}
+              <CatalogueViewToggle size="sm" className="lg:hidden" />
+            </div>
           </div>
 
           {!live.reachable && (
