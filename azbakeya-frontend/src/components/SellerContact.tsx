@@ -23,19 +23,15 @@ type Contact = {
 
 function useSellerContact(sellerId: string) {
   const { user, hydrated } = useSession();
-  const [contact, setContact] = useState<Contact | null>(null);
+  const [fetched, setFetched] = useState<{ sellerId: string; contact: Contact } | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    if (!hydrated || !user) {
-      setContact(null);
-      setLoaded(false);
-      return;
-    }
+    if (!hydrated || !user) return;
     let live = true;
     apiGet<Contact>(`/api/contact/sellers/${sellerId}`)
       .then((value) => {
-        if (live) setContact(value);
+        if (live && value) setFetched({ sellerId, contact: value });
       })
       .finally(() => {
         if (live) setLoaded(true);
@@ -45,7 +41,13 @@ function useSellerContact(sellerId: string) {
     };
   }, [hydrated, user, sellerId]);
 
-  return { signedIn: Boolean(user), hydrated, contact, loaded };
+  // Derived, not stored: a signed-out visitor never sees a contact, whatever was fetched
+  // before they signed out, and a different seller never inherits the previous answer.
+  const signedIn = Boolean(user) && hydrated;
+  const contact =
+    signedIn && fetched && fetched.sellerId === sellerId ? fetched.contact : null;
+
+  return { signedIn, hydrated, contact, loaded: signedIn && loaded };
 }
 
 export function SellerContact({

@@ -108,21 +108,27 @@ function ContactDialog({
   const message = contactMessage(seller.name, book.title, book.priceAsEntered || null);
   // The number is not in the page. A signed-in visitor asks for it, and the endpoint refuses
   // anyone without a session.
-  const [contact, setContact] = useState<{ whatsappNumber: string | null; facebookUrl: string | null } | null>(null);
+  const [fetchedContact, setFetchedContact] = useState<{
+    sellerId: string;
+    contact: { whatsappNumber: string | null; facebookUrl: string | null };
+  } | null>(null);
   useEffect(() => {
-    if (!open || !hydrated || !user) {
-      setContact(null);
-      return;
-    }
+    if (!open || !hydrated || !user) return;
     let live = true;
     apiGet<{ whatsappNumber: string | null; facebookUrl: string | null }>(`/api/contact/sellers/${book.sellerId}`)
       .then((value) => {
-        if (live) setContact(value);
+        if (live && value) setFetchedContact({ sellerId: book.sellerId, contact: value });
       });
     return () => {
       live = false;
     };
   }, [open, hydrated, user, book.sellerId]);
+
+  // Derived, so a closed sheet or a signed-out visitor holds no contact at all.
+  const contact =
+    open && hydrated && user && fetchedContact?.sellerId === book.sellerId
+      ? fetchedContact.contact
+      : null;
 
   const waHref = contact ? whatsAppHref(contact.whatsappNumber, message) : null;
   const fbHref = contact ? facebookHref(contact.facebookUrl) : null;
