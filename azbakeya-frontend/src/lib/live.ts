@@ -238,9 +238,10 @@ async function branchPlaces(): Promise<{
 }
 
 export async function liveSeller(id: string): Promise<Seller | null> {
-  // One call answers the whole seller card: the display name (store name or person), the store
-  // bio, and the two contact channels. A seller who has set neither still comes back with the
-  // name, so the page can say so plainly instead of showing an empty contact box.
+  // One call answers the whole seller card: the display name (store name or person), the store bio
+  // and its branches. Contact details are deliberately absent: they come from
+  // GET /api/contact/sellers/{id}, which needs a session, so nothing here can leak a number to a
+  // signed-out visitor.
   const [profile, store] = await Promise.all([
     apiGet<{
       id: string;
@@ -248,8 +249,6 @@ export async function liveSeller(id: string): Promise<Seller | null> {
       accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN";
       verified: boolean;
       bio: string | null;
-      whatsappNumber: string | null;
-      facebookUrl: string | null;
       districtId: number | null;
       createdAt: string;
       storeName: string | null;
@@ -265,7 +264,6 @@ export async function liveSeller(id: string): Promise<Seller | null> {
         label: string | null;
         streetAddress: string;
         districtId: number | null;
-        phone: string | null;
         workingHours: string | null;
       }[];
     }>(`/api/bookstores/${id}`),
@@ -296,8 +294,6 @@ export async function liveSeller(id: string): Promise<Seller | null> {
     district: ownDistrict?.name ?? "",
     bio: profile.bio ?? "",
     joinedAt: profile.createdAt ? profile.createdAt.slice(0, 10) : "",
-    whatsapp: profile.whatsappNumber ?? undefined,
-    facebook: profile.facebookUrl ?? undefined,
     branches: branches.map((branch) => {
       const district = branch.districtId === null ? undefined : places?.districts.get(branch.districtId);
       return {
@@ -308,7 +304,6 @@ export async function liveSeller(id: string): Promise<Seller | null> {
         district: district?.name ?? "",
         street: branch.streetAddress,
         hours: workingHoursText(branch.workingHours),
-        phone: branch.phone ?? undefined,
       };
     }),
   };

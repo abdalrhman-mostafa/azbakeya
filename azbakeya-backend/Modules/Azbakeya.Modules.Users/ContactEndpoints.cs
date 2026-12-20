@@ -1,0 +1,57 @@
+using Azbakeya.Application.Abstractions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace Azbakeya.Modules.Users;
+
+/**
+ * Who a signed-in buyer reaches, and how.
+ *
+ * Contact details are not published anywhere else. The public seller card and the public bookstore
+ * profile carry the shop, the place and the stock, and nothing a stranger can use to message the
+ * seller: no WhatsApp number, no Facebook handle, no branch phone. This endpoint is the only source
+ * of them, it requires a session, and it answers with exactly the channels the pages used to render
+ * for everyone.
+ *
+ * The old rule still holds: an account with nothing on sale is a buyer, and walking every id must
+ * not collect the numbers of people who never offered anything.
+ */
+public static class ContactEndpoints
+{
+    public static IEndpointRouteBuilder MapContactEndpoints(this IEndpointRouteBuilder app)
+    {
+        var contact = app.MapGroup("/api/contact").WithTags("Contact");
+
+        contact.MapGet("/sellers/{id:guid}", async (Guid id, IUserRepository users,
+            IListingRepository listings, IBookstoreRepository stores, CancellationToken ct) =>
+        {
+            var profile = await users.FindPublicProfileAsync(id, ct);
+            if (profile is null) return Results.NotFound();
+
+            if (!await listings.HasActiveListingAsync(id, ct))
+            {
+                return Results.Ok(new
+                {
+                    whatsappNumber = (string?)null,
+                    facebookUrl = (string?)null,
+                    branches = Array.Empty<object>()
+                });
+            }
+
+            var branches = await stores.GetBranchesAsync(id, ct);
+
+            return Results.Ok(new
+            {
+                whatsappNumber = profile.WhatsappNumber,
+                facebookUrl = profile.FacebookUrl,
+                branches = branches
+                    .Where(b => !string.IsNullOrWhiteSpace(b.Phone))
+                    .Select(b => new { id = b.Id, phone = b.Phone })
+                    .ToList()
+            });
+        }).RequireAuthorization().RequireRateLimiting("public").WithName("SellerContact");
+
+        return app;
+    }
+}

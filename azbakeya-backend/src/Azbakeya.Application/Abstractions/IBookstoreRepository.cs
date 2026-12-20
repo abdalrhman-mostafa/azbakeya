@@ -7,9 +7,14 @@ public sealed record BookstoreBranch(
     Guid Id, Guid StoreUserId, string? Label, string StreetAddress, short? DistrictId,
     decimal? Lat, decimal? Lng, string? Phone, string? WorkingHours);
 
+/// <summary>A branch as the public profile shows it: where it is and when it is open, no phone.</summary>
+public sealed record PublicBranch(
+    Guid Id, Guid StoreUserId, string? Label, string StreetAddress, short? DistrictId,
+    decimal? Lat, decimal? Lng, string? WorkingHours);
+
 public sealed record PublicBookstore(
     Guid UserId, string StoreName, string? Bio, bool Verified, DateTimeOffset? VerifiedAt,
-    int ActiveListings, IReadOnlyList<BookstoreBranch> Branches);
+    int ActiveListings, IReadOnlyList<PublicBranch> Branches);
 
 public interface IBookstoreRepository
 {

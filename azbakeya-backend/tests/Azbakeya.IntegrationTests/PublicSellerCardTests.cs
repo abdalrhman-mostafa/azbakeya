@@ -89,38 +89,52 @@ public class PublicSellerCardTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task An_Account_With_Nothing_Listed_Publishes_No_Contact_Details()
-    {
-        var (client, userId) = await SignedInAsync(_factory);
-        await SetContactDetailsAsync(client);
-
-        var card = await PublicCardAsync(userId);
-        Assert.Equal("Seller Card Tester", card.GetProperty("displayName").GetString());
-        Assert.Equal(JsonValueKind.Null, card.GetProperty("whatsappNumber").ValueKind);
-        Assert.Equal(JsonValueKind.Null, card.GetProperty("facebookUrl").ValueKind);
-    }
-
-    [Fact]
-    public async Task A_Draft_Does_Not_Publish_Contact_Details()
-    {
-        var (client, userId) = await SignedInAsync(_factory);
-        await SetContactDetailsAsync(client);
-        await CreateListingAsync(client, "DRAFT");
-
-        var card = await PublicCardAsync(userId);
-        Assert.Equal(JsonValueKind.Null, card.GetProperty("whatsappNumber").ValueKind);
-        Assert.Equal(JsonValueKind.Null, card.GetProperty("facebookUrl").ValueKind);
-    }
-
-    [Fact]
-    public async Task A_Live_Listing_Publishes_Them_To_A_Buyer()
+    public async Task The_Public_Card_Carries_No_Contact_Details()
     {
         var (client, userId) = await SignedInAsync(_factory);
         await SetContactDetailsAsync(client);
         await CreateListingAsync(client, "ACTIVE");
 
+        // Contact needs an account, so the card that anyone can fetch has no place to put it.
         var card = await PublicCardAsync(userId);
-        Assert.Contains("1001234567", card.GetProperty("whatsappNumber").GetString());
-        Assert.Contains("seller.card.tester", card.GetProperty("facebookUrl").GetString());
+        Assert.False(card.TryGetProperty("whatsappNumber", out _));
+        Assert.False(card.TryGetProperty("facebookUrl", out _));
+    }
+
+    [Fact]
+    public async Task Contact_Needs_A_Session()
+    {
+        var (client, userId) = await SignedInAsync(_factory);
+        await SetContactDetailsAsync(client);
+        await CreateListingAsync(client, "ACTIVE");
+
+        var anonymous = _factory.CreateClient();
+        var response = await anonymous.GetAsync($"/api/contact/sellers/{userId}");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_Signed_In_Buyer_Gets_The_Contact_For_A_Live_Listing()
+    {
+        var (client, userId) = await SignedInAsync(_factory);
+        await SetContactDetailsAsync(client);
+        await CreateListingAsync(client, "ACTIVE");
+
+        var contact = await client.GetFromJsonAsync<JsonElement>($"/api/contact/sellers/{userId}");
+        Assert.Contains("1001234567", contact.GetProperty("whatsappNumber").GetString());
+        Assert.Contains("seller.card.tester", contact.GetProperty("facebookUrl").GetString());
+    }
+
+    [Fact]
+    public async Task A_Seller_With_Nothing_Live_Gives_A_Signed_In_Buyer_Nothing()
+    {
+        var (client, userId) = await SignedInAsync(_factory);
+        await SetContactDetailsAsync(client);
+        await CreateListingAsync(client, "DRAFT");
+
+        var contact = await client.GetFromJsonAsync<JsonElement>($"/api/contact/sellers/{userId}");
+        Assert.Equal(JsonValueKind.Null, contact.GetProperty("whatsappNumber").ValueKind);
+        Assert.Equal(JsonValueKind.Null, contact.GetProperty("facebookUrl").ValueKind);
+        Assert.Empty(contact.GetProperty("branches").EnumerateArray());
     }
 }

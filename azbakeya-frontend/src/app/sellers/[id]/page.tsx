@@ -2,11 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookCard } from "@/components/BookCard";
+import { SellerBranches, SellerContact } from "@/components/SellerContact";
 import { SellerTypePill, VerifiedPill } from "@/components/Badges";
-import { FacebookMark, WhatsAppMark } from "@/components/brand-icons";
 import { MapPinIcon } from "@/components/icons";
 import { liveListingsBySeller, liveSeller } from "@/lib/live";
-import { facebookHref, whatsAppHref } from "@/lib/contact";
 import { formatDate, initials } from "@/lib/format";
 import { cx, pageTitle, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 
@@ -27,8 +26,6 @@ export default async function SellerPage({
   if (!seller) notFound();
 
   const listings = await liveListingsBySeller(seller.id);
-  const waHref = whatsAppHref(seller.whatsapp);
-  const fbHref = facebookHref(seller.facebook);
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6">
@@ -62,58 +59,14 @@ export default async function SellerPage({
           </div>
 
           <div className="col-span-2 flex flex-wrap gap-2 sm:col-auto">
-            {waHref && (
-              <a
-                href={waHref}
-                target="_blank"
-                rel="noreferrer noopener"
-                className={cx(pillBase, pillSize.md, pill.accent)}
-              >
-                <WhatsAppMark size={16} />
-                WhatsApp
-              </a>
-            )}
-            {fbHref && (
-              <a
-                href={fbHref}
-                target="_blank"
-                rel="noreferrer noopener"
-                className={cx(pillBase, pillSize.md, pill.outline)}
-              >
-                <FacebookMark size={16} />
-                Facebook
-              </a>
-            )}
-            {!waHref && !fbHref && (
-              <p className="t-meta max-w-[260px] text-muted">
-                {seller.name} has not added a contact channel yet. Open one of the listings below to
-                message them here.
-              </p>
-            )}
+            <SellerContact sellerId={seller.id} sellerName={seller.name} path={`/sellers/${seller.id}`} />
           </div>
         </div>
 
         {seller.branches && seller.branches.length > 0 && (
           <div className="mt-6 border-t border-sand/70 pt-5">
             <h2 className="text-[13px] font-semibold text-charcoal">Branches</h2>
-            <ul className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {seller.branches.map((branch) => (
-                <li key={branch.id} className="rounded-none bg-oatmeal p-4">
-                  <p className="text-[13.5px] font-semibold text-charcoal">
-                    {branch.name}
-                  </p>
-                  <p className="mt-1 text-[12.5px] text-taupe">
-                    {branch.street}, {branch.district}
-                  </p>
-                  <p className="mt-1 text-[12px] text-taupe">{branch.hours}</p>
-                  {branch.phone && (
-                    <p className="mt-1 text-[12px] text-taupe tabular-nums">
-                      {branch.phone}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <SellerBranches sellerId={seller.id} branches={seller.branches} />
           </div>
         )}
       </div>

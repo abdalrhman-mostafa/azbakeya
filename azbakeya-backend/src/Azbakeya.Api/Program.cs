@@ -270,6 +270,7 @@ app.MapAuthEndpoints(authOptions);
 app.MapEmailAuthEndpoints();
 app.MapGoogleAuthEndpoints(authOptions);
 app.MapUsersEndpoints();
+app.MapContactEndpoints();
 app.MapCatalogEndpoints();
 app.MapBulkImportEndpoints();
 

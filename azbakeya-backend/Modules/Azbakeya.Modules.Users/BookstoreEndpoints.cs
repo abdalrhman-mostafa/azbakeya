@@ -27,8 +27,15 @@ public static class BookstoreEndpoints
             var branches = await repo.GetBranchesAsync(userId, ct);
             var active = await repo.CountActiveListingsAsync(userId, ct);
 
+            // A phone number is contact, and contact needs an account (see ContactEndpoints): the
+            // public profile carries the branch's place and hours, never its number.
+            var publicBranches = branches
+                .Select(b => new PublicBranch(b.Id, b.StoreUserId, b.Label, b.StreetAddress, b.DistrictId,
+                    b.Lat, b.Lng, b.WorkingHours))
+                .ToList();
+
             return Results.Ok(new PublicBookstore(profile.UserId, profile.StoreName, profile.Bio,
-                profile.VerifiedAt is not null, profile.VerifiedAt, active, branches));
+                profile.VerifiedAt is not null, profile.VerifiedAt, active, publicBranches));
         }).WithName("GetBookstore");
 
         stores.MapGet("/me", async (HttpContext http, IBookstoreRepository repo, CancellationToken ct) =>

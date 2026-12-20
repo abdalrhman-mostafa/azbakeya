@@ -106,8 +106,26 @@ function ContactDialog({
   const [chatError, setChatError] = useState<string | null>(null);
 
   const message = contactMessage(seller.name, book.title, book.priceAsEntered || null);
-  const waHref = whatsAppHref(seller.whatsapp, message);
-  const fbHref = facebookHref(seller.facebook);
+  // The number is not in the page. A signed-in visitor asks for it, and the endpoint refuses
+  // anyone without a session.
+  const [contact, setContact] = useState<{ whatsappNumber: string | null; facebookUrl: string | null } | null>(null);
+  useEffect(() => {
+    if (!open || !hydrated || !user) {
+      setContact(null);
+      return;
+    }
+    let live = true;
+    apiGet<{ whatsappNumber: string | null; facebookUrl: string | null }>(`/api/contact/sellers/${book.sellerId}`)
+      .then((value) => {
+        if (live) setContact(value);
+      });
+    return () => {
+      live = false;
+    };
+  }, [open, hydrated, user, book.sellerId]);
+
+  const waHref = contact ? whatsAppHref(contact.whatsappNumber, message) : null;
+  const fbHref = contact ? facebookHref(contact.facebookUrl) : null;
   const hasExternal = Boolean(waHref || fbHref);
 
   async function messageOnAzbakeya() {
@@ -145,8 +163,9 @@ function ContactDialog({
     >
       {!hasExternal && !ownListing && (
         <p className="t-body-sm mb-3 text-brown-2">
-          {seller.name} has not added a WhatsApp number or a Facebook page yet, so the message goes
-          through Azbakeya itself.
+          {hydrated && !user
+            ? `Sign in to see how to reach ${seller.name}, here or on WhatsApp.`
+            : `${seller.name} has not added a WhatsApp number or a Facebook page yet, so the message goes through Azbakeya itself.`}
         </p>
       )}
 
@@ -211,7 +230,7 @@ function ContactDialog({
                   Message on WhatsApp
                 </span>
                 <span className="block truncate text-[12.5px] text-muted tabular-nums">
-                  {seller.whatsapp}
+                  {contact?.whatsappNumber}
                 </span>
               </span>
               <ArrowRightIcon size={17} className="ml-auto text-muted" />

@@ -1,0 +1,154 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { FacebookMark, WhatsAppMark } from "@/components/brand-icons";
+import { useSession } from "@/components/session";
+import { apiGet } from "@/lib/api";
+import { facebookHref, whatsAppHref } from "@/lib/contact";
+import { cx, pill, pillBase, pillSize } from "@/lib/ui";
+
+/**
+ * A seller's contact details, for a signed-in visitor only.
+ *
+ * Nothing here is server-rendered: the public profile carries the shop, the place and the stock,
+ * and the number comes from GET /api/contact/sellers/{id}, which refuses a request without a
+ * session. Signed out, the control is a way to sign in that comes back to this page.
+ */
+type Contact = {
+  whatsappNumber: string | null;
+  facebookUrl: string | null;
+  branches: { id: string; phone: string | null }[];
+};
+
+function useSellerContact(sellerId: string) {
+  const { user, hydrated } = useSession();
+  const [contact, setContact] = useState<Contact | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!hydrated || !user) {
+      setContact(null);
+      setLoaded(false);
+      return;
+    }
+    let live = true;
+    apiGet<Contact>(`/api/contact/sellers/${sellerId}`)
+      .then((value) => {
+        if (live) setContact(value);
+      })
+      .finally(() => {
+        if (live) setLoaded(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [hydrated, user, sellerId]);
+
+  return { signedIn: Boolean(user), hydrated, contact, loaded };
+}
+
+export function SellerContact({
+  sellerId,
+  sellerName,
+  path,
+}: {
+  sellerId: string;
+  sellerName: string;
+  path: string;
+}) {
+  const { signedIn, contact } = useSellerContact(sellerId);
+
+  // Signed out is also the server's answer, so the way to sign in is in the HTML a visitor gets
+  // without JavaScript. A signed-in visitor's client swaps it for the real buttons.
+  if (!signedIn) {
+    return (
+      <Link
+        href={`/login?next=${encodeURIComponent(path)}`}
+        className={cx(pillBase, pillSize.md, pill.accent)}
+      >
+        <WhatsAppMark size={16} />
+        Sign in to contact
+      </Link>
+    );
+  }
+
+  const waHref = contact ? whatsAppHref(contact.whatsappNumber) : null;
+  const fbHref = contact ? facebookHref(contact.facebookUrl) : null;
+
+  if (!contact) {
+    return <p className="t-meta max-w-[260px] text-muted">Loading contact details…</p>;
+  }
+
+  if (!waHref && !fbHref) {
+    return (
+      <p className="t-meta max-w-[260px] text-muted">
+        {sellerName} has not added a contact channel yet. Open one of the listings below to message
+        them here.
+      </p>
+    );
+  }
+
+  return (
+    <>
+      {waHref && (
+        <a
+          href={waHref}
+          target="_blank"
+          rel="noreferrer noopener"
+          className={cx(pillBase, pillSize.md, pill.accent)}
+        >
+          <WhatsAppMark size={16} />
+          WhatsApp
+        </a>
+      )}
+      {fbHref && (
+        <a
+          href={fbHref}
+          target="_blank"
+          rel="noreferrer noopener"
+          className={cx(pillBase, pillSize.md, pill.outline)}
+        >
+          <FacebookMark size={16} />
+          Facebook
+        </a>
+      )}
+    </>
+  );
+}
+
+/**
+ * The branch list. A phone number is contact, so it only appears for a signed-in visitor; the
+ * branch's place and hours are public and stay server-rendered.
+ */
+export function SellerBranches({
+  sellerId,
+  branches,
+}: {
+  sellerId: string;
+  branches: { id: string; name: string; street: string; district: string; hours: string }[];
+}) {
+  const { signedIn, contact } = useSellerContact(sellerId);
+  const phoneOf = (branchId: string) =>
+    signedIn ? contact?.branches.find((branch) => branch.id === branchId)?.phone ?? null : null;
+
+  return (
+    <ul className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+      {branches.map((branch) => {
+        const phone = phoneOf(branch.id);
+        return (
+          <li key={branch.id} className="rounded-none bg-oatmeal p-4">
+            <p className="text-[13.5px] font-semibold text-charcoal">{branch.name}</p>
+            <p className="mt-1 text-[12.5px] text-taupe">
+              {branch.street}, {branch.district}
+            </p>
+            <p className="mt-1 text-[12px] text-taupe">{branch.hours}</p>
+            {phone && (
+              <p className="mt-1 text-[12px] text-taupe tabular-nums">{phone}</p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

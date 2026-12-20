@@ -26,13 +26,11 @@ public static class UsersEndpoints
         // nothing listed is a buyer, and walking every id must not collect the WhatsApp numbers of
         // people who never offered anything. A buyer opening a live listing still gets them, because
         // that seller has an active listing by definition.
-        users.MapGet("/{id:guid}/public", async (Guid id, IUserRepository repo, IListingRepository listings,
+        users.MapGet("/{id:guid}/public", async (Guid id, IUserRepository repo,
             CancellationToken ct) =>
         {
             var profile = await repo.FindPublicProfileAsync(id, ct);
             if (profile is null) return Results.NotFound();
-
-            var reachable = await listings.HasActiveListingAsync(id, ct);
 
             return Results.Ok(new
             {
@@ -41,8 +39,6 @@ public static class UsersEndpoints
                 accountType = profile.AccountType,
                 verified = profile.Verified,
                 bio = profile.Bio,
-                whatsappNumber = reachable ? profile.WhatsappNumber : null,
-                facebookUrl = reachable ? profile.FacebookUrl : null,
                 districtId = profile.DistrictId,
                 createdAt = profile.CreatedAt,
                 storeName = profile.StoreName
