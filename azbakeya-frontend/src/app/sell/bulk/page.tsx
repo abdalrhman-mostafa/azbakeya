@@ -16,7 +16,6 @@ export default async function BulkImportPage() {
   }>("/api/auth/me");
 
   if (!me) redirect("/login");
-  if (me.user.accountType === "ADMIN") redirect("/dashboard");
 
   return (
     <div className="shell section pb-24">

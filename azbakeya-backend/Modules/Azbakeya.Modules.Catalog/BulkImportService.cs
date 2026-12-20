@@ -1,5 +1,6 @@
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Domain.Catalog;
+using Azbakeya.Domain.Users;
 using Microsoft.Extensions.Configuration;
 
 namespace Azbakeya.Modules.Catalog;
@@ -267,7 +268,7 @@ public sealed class BulkImportService
             listings.Add(new NewListing
             {
                 SellerId = sellerId,
-                SellerType = Enum.Parse<SellerType>(accountType),
+                SellerType = AccountRoles.SellingType(accountType),
                 Title = row.Title!.Trim(),
                 AuthorText = NullIfBlank(row.Author),
                 Isbn13 = ParseIsbn(row.Isbn),

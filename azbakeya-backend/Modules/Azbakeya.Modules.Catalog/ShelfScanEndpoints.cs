@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Azbakeya.Application.Abstractions;
+using Azbakeya.Domain.Users;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -36,8 +37,8 @@ public static class ShelfScanEndpoints
                 return Results.Unauthorized();
 
             var accountType = http.User.FindFirstValue("account_type");
-            if (accountType is not ("INDIVIDUAL" or "BOOKSTORE"))
-                return Results.Problem("Only individual and bookstore accounts can list books.", statusCode: 403);
+            if (!AccountRoles.CanSell(accountType))
+                return Results.Problem("This account cannot list books.", statusCode: 403);
 
             // Checked before the body is read: a caller does not get to make the server buffer
             // fifty megabytes before being told no.

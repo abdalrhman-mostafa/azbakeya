@@ -18,7 +18,6 @@ export default async function ShelfPhotoPage() {
   }>("/api/auth/me");
 
   if (!me) redirect("/login");
-  if (me.user.accountType === "ADMIN") redirect("/dashboard");
 
   const [genres, locations] = await Promise.all([liveGenres(), liveLocations()]);
 

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Domain.Catalog;
+using Azbakeya.Domain.Users;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -119,8 +120,10 @@ public static class CatalogEndpoints
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
             var accountType = http.User.FindFirstValue("account_type");
-            if (accountType is not ("INDIVIDUAL" or "BOOKSTORE"))
-                return Results.Problem("Only individual and bookstore accounts can create listings.", statusCode: 403);
+            // Everyone who can be signed in can sell, an administrator included: moderation is a
+            // role, not a reason to lose the ability to use the marketplace. See AccountRoles.
+            if (!AccountRoles.CanSell(accountType))
+                return Results.Problem("This account cannot create listings.", statusCode: 403);
 
             // A bookstore's cap comes from its profile, then from its active plan. Null means unlimited.
             if (accountType == "BOOKSTORE" && await bookstores.GetListingCapAsync(userId, ct) is { } cap)
@@ -172,7 +175,7 @@ public static class CatalogEndpoints
             var listing = await repo.CreateAsync(new NewListing
             {
                 SellerId = userId,
-                SellerType = Enum.Parse<SellerType>(accountType),
+                SellerType = AccountRoles.SellingType(accountType),
                 BookEditionId = request.BookEditionId,
                 Title = draft.Title!.Trim(),
                 AuthorText = draft.AuthorText?.Trim(),

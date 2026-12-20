@@ -492,7 +492,7 @@ internal sealed class DevelopmentSeeder
 
     /// <summary>The listing's own seller type, which the database ties to the account's type.</summary>
     private SellerType SellerTypeFor(string seller) =>
-        _accountTypes[seller] == AccountType.BOOKSTORE ? SellerType.BOOKSTORE : SellerType.INDIVIDUAL;
+        AccountRoles.SellingType(_accountTypes[seller].ToString());
 
     // ------------------------------------------------------------------ favourites
 

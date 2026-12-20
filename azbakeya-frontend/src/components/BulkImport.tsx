@@ -400,7 +400,7 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
         </div>
       )}
 
-      {sellerType === "INDIVIDUAL" && (
+      {sellerType !== "BOOKSTORE" && (
         <p className="text-[12px] text-muted">
           Individual sellers and bookstores can both import. Your listing cap is the same one the
           single-listing form uses.
