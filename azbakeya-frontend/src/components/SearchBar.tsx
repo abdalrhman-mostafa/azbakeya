@@ -52,15 +52,17 @@ export function SearchBar({
     >
       <div
         className={cx(
-          "flex min-w-0 flex-1 flex-col justify-center border border-brown bg-cream-2 px-3.5",
-          "sm:flex-row sm:items-end sm:justify-between sm:gap-3 sm:border-x-0 sm:border-t-0 sm:bg-transparent sm:px-0 sm:pb-2",
-          size === "lg" ? "h-[58px] sm:h-auto" : "h-[52px] sm:h-auto",
+          // the phone's box is sized by its own padding, not a fixed height: a phone that renders type
+          // larger than this machine does must not push the caption into the top border
+          "flex min-w-0 flex-1 flex-col justify-center border border-brown bg-cream-2 px-3.5 py-2",
+          "sm:flex-row sm:items-end sm:justify-between sm:gap-3 sm:border-x-0 sm:border-t-0 sm:bg-transparent sm:px-0 sm:py-0 sm:pb-2",
+          size === "lg" ? "min-h-[58px] sm:min-h-0" : "min-h-[52px] sm:min-h-0",
         )}
       >
         {label && (
           <span
             aria-hidden="true"
-            className="block text-[9px] leading-none tracking-[0.2em] uppercase text-muted sm:hidden"
+            className="mb-1 block text-[9px] leading-[1.15] tracking-[0.2em] uppercase text-muted sm:hidden"
           >
             {label}
           </span>
@@ -95,8 +97,7 @@ export function SearchBar({
       <button
         type="submit"
         className={cx(
-          "inline-flex shrink-0 items-center justify-center gap-2.5 bg-brown px-4 text-[10px] font-medium tracking-[0.22em] uppercase text-cream-2 transition-colors duration-[140ms] ease-out hover:bg-brown-2 active:translate-y-px sm:px-5",
-          size === "lg" ? "h-[58px] sm:h-11" : "h-[52px] sm:h-11",
+          "inline-flex shrink-0 items-center justify-center gap-2.5 self-stretch bg-brown px-4 text-[10px] font-medium tracking-[0.22em] uppercase text-cream-2 transition-colors duration-[140ms] ease-out hover:bg-brown-2 active:translate-y-px sm:self-auto sm:h-11 sm:px-5",
         )}
       >
         Search
