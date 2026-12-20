@@ -88,6 +88,9 @@ services:
       Storage__Bucket: ${STORAGE_BUCKET:-}
       Storage__AccessKey: ${STORAGE_ACCESS_KEY:-}
       Storage__SecretKey: ${STORAGE_SECRET_KEY:-}
+      # The region the client signs with. R2 wants "auto"; AWS S3 wants the bucket's own
+      # region, and signs nothing correctly without it.
+      Storage__Region: ${STORAGE_REGION:-}
       Storage__PublicBaseUrl: ${STORAGE_PUBLIC_BASE_URL:-}
       Storage__MaxUploadBytes: ${STORAGE_MAX_UPLOAD_BYTES:-5242880}
       Vision__ApiKey: ${VISION_API_KEY:-}
@@ -122,6 +125,9 @@ services:
       Storage__Bucket: ${STORAGE_BUCKET:-}
       Storage__AccessKey: ${STORAGE_ACCESS_KEY:-}
       Storage__SecretKey: ${STORAGE_SECRET_KEY:-}
+      # The region the client signs with. R2 wants "auto"; AWS S3 wants the bucket's own
+      # region, and signs nothing correctly without it.
+      Storage__Region: ${STORAGE_REGION:-}
     networks:
       - edge
 

@@ -66,6 +66,35 @@ public sealed class R2ObjectStorageTests
     }
 
     [Fact]
+    public void An_Aws_S3_Endpoint_Signs_With_The_Configured_Region()
+    {
+        // The client forces path-style addressing, which AWS S3 serves as
+        // https://s3.<region>.amazonaws.com/<bucket>/<key>. What decides whether the signature is
+        // accepted is the region inside X-Amz-Credential: it must be the bucket's own region, not
+        // the "auto" that R2 wants.
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Storage:Endpoint"] = "https://s3.me-south-1.amazonaws.com",
+                ["Storage:Bucket"] = "azbakeya-photos",
+                ["Storage:AccessKey"] = "key",
+                ["Storage:SecretKey"] = "secret",
+                ["Storage:Region"] = "me-south-1"
+            })
+            .Build();
+
+        using var storage = new R2ObjectStorage(configuration);
+        var upload = storage.CreateUploadUrl("listings/abc/def.jpg", "image/jpeg", 1234, TimeSpan.FromMinutes(5));
+
+        var query = upload.Url[(upload.Url.IndexOf('?') + 1)..]
+            .Split('&')
+            .Select(pair => pair.Split('=', 2))
+            .ToDictionary(pair => pair[0], pair => Uri.UnescapeDataString(pair.Length > 1 ? pair[1] : string.Empty));
+        Assert.Contains("/me-south-1/s3/aws4_request", query["X-Amz-Credential"]);
+        Assert.StartsWith("https://s3.me-south-1.amazonaws.com/azbakeya-photos/listings/abc/def.jpg", upload.Url);
+    }
+
+    [Fact]
     public void A_Presigned_Upload_With_No_Size_Is_Refused()
     {
         using var storage = new R2ObjectStorage(Configured());
