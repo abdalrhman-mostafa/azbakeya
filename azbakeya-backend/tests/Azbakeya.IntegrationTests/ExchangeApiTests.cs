@@ -202,4 +202,63 @@ public class ExchangeApiTests : IClassFixture<ApiFactory>
         var parent = await buyer.GetFromJsonAsync<JsonElement>($"/api/exchange/proposals/{proposalId}");
         Assert.Equal("COUNTERED", parent.GetProperty("proposal").GetProperty("status").GetString());
     }
+
+    [Fact]
+    public async Task Two_Simultaneous_Accepts_Of_One_Listing_Leave_Exactly_One_Winner()
+    {
+        // The rule the whole exchange feature rests on: one listing, one accepted proposal, however
+        // the two requests are timed. The sequential versions above are not enough - two buyers can
+        // press accept in the same millisecond, and a check-then-write without the database's own
+        // guard would let both through. This fires both accepts at once and reads the result back.
+        var seller = await SignedInAsync(_factory);
+        var target = await ListingAsync(seller, "هدف القبول المتزامن");
+        var buyerA = await SignedInAsync(_factory);
+        var buyerB = await SignedInAsync(_factory);
+        var offeredA = await ListingAsync(buyerA, "عرض أ المتزامن");
+        var offeredB = await ListingAsync(buyerB, "عرض ب المتزامن");
+
+        var (_, first) = await ProposeAsync(buyerA, target, new[] { offeredA });
+        var (_, second) = await ProposeAsync(buyerB, target, new[] { offeredB });
+
+        // Build both requests, including their CSRF tokens, before either is sent, so the two
+        // accepts differ only in which proposal they name.
+        // One token for both: asking twice rotates the session's token and the first request would
+        // fail the CSRF check instead of reaching the race this test is about.
+        var csrf = await CsrfAsync(seller);
+        var requestA = new HttpRequestMessage(HttpMethod.Post, $"/api/exchange/proposals/{first}/accept");
+        requestA.Headers.Add("X-CSRF-Token", csrf);
+        var requestB = new HttpRequestMessage(HttpMethod.Post, $"/api/exchange/proposals/{second}/accept");
+        requestB.Headers.Add("X-CSRF-Token", csrf);
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<HttpResponseMessage> SendWhenOpen(HttpClient client, HttpRequestMessage request)
+        {
+            await gate.Task;
+            return await client.SendAsync(request);
+        }
+
+        var sendA = SendWhenOpen(seller, requestA);
+        var sendB = SendWhenOpen(seller, requestB);
+        gate.SetResult();
+        var responses = await Task.WhenAll(sendA, sendB);
+
+        var codes = responses.Select(r => (int)r.StatusCode).OrderBy(c => c).ToArray();
+        Assert.True(codes.Count(c => c == 200) == 1, "codes=" + string.Join(",", codes));
+        Assert.True(codes.Count(c => c == 409) == 1, "codes=" + string.Join(",", codes));
+
+        // Exactly one proposal is ACCEPTED, and the listing is committed exactly once.
+        var proposals = await seller.GetFromJsonAsync<JsonElement>("/api/exchange/proposals");
+        var mine = proposals.GetProperty("items").EnumerateArray()
+            .Where(p => p.GetProperty("targetListingId").GetString() == target.ToString())
+            .Select(p => p.GetProperty("status").GetString())
+            .ToArray();
+        Assert.Equal(1, mine.Count(s => s == "ACCEPTED"));
+        Assert.Equal("RESERVED", await StatusAsync(seller, target));
+
+        // And only the winner's offered book is committed; the loser's stays on sale.
+        var offeredAStatus = await StatusAsync(buyerA, offeredA);
+        var offeredBStatus = await StatusAsync(buyerB, offeredB);
+        Assert.Equal(1, new[] { offeredAStatus, offeredBStatus }.Count(s => s == "RESERVED"));
+        Assert.Contains("ACTIVE", new[] { offeredAStatus, offeredBStatus });
+    }
 }
