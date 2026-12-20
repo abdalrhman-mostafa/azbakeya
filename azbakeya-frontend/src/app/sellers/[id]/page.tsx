@@ -33,12 +33,15 @@ export default async function SellerPage({
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6">
       <div className="rounded-none bg-white p-6 border border-rule sm:p-8">
-        <div className="flex flex-wrap items-start gap-5">
+        {/* A phone stacks: avatar and name on one row, the bio under them, the contact buttons
+            below both. As a wrapping flex row the name column collapsed to a word's width and the
+            WhatsApp button sat on top of it. From 640px up this is the same row it always was. */}
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-5 sm:flex sm:flex-wrap sm:items-start sm:gap-5">
           <span className="flex size-16 items-center justify-center border border-rule-2 bg-cream-2 font-display text-[20px] text-brown">
             {initials(seller.name)}
           </span>
 
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 sm:flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className={cx(pageTitle, "text-[26px] sm:text-[30px]")}>
                 {seller.name}
@@ -58,7 +61,7 @@ export default async function SellerPage({
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="col-span-2 flex flex-wrap gap-2 sm:col-auto">
             {waHref && (
               <a
                 href={waHref}

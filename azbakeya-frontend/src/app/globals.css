@@ -512,6 +512,20 @@
   color: var(--color-muted);
 }
 
+/* The spines are a desk detail: two 30px plates of vertical text between every third cover read as
+   empty cards at phone size, and their titles looked like broken captions. A phone shelf is covers
+   with horizontal captions, evenly spaced, so a spine slide takes the width of any other slide. */
+@media (max-width: 639px) {
+  .shelf-spine {
+    display: none;
+  }
+
+  .shelf-slide[data-spine="true"] {
+    width: 188px;
+    padding-right: 20px;
+  }
+}
+
 /* ---------------------------------------------------- the cover, and its plate */
 
 .plate {
