@@ -245,7 +245,7 @@ public sealed class ModerationRepository : IModerationRepository
             select u.id, u.full_name as FullName, u.email, u.account_type as AccountType,
                    u.account_status as AccountStatus, u.created_at as CreatedAt,
                    (select count(*) from catalog.listings l
-                     where l.seller_id = u.id and l.deleted_at is null) as ListingCount
+                     where l.seller_id = u.id and l.deleted_at is null)::int as ListingCount
               from auth.users u
              where u.deleted_at is null
                and (@like::text is null or u.full_name ilike @like or u.email ilike @like)
@@ -263,7 +263,7 @@ public sealed class ModerationRepository : IModerationRepository
             select u.id, u.full_name as FullName, u.email, u.account_type as AccountType,
                    u.account_status as AccountStatus, u.created_at as CreatedAt,
                    (select count(*) from catalog.listings l
-                     where l.seller_id = u.id and l.deleted_at is null) as ListingCount
+                     where l.seller_id = u.id and l.deleted_at is null)::int as ListingCount
               from auth.users u
              where u.id = @userId and u.deleted_at is null
             """, new { userId });
