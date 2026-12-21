@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BookIcon, CheckIcon, MessageIcon, ShieldIcon } from "@/components/icons";
 import { cx, pageTitle, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
+import { allChannels } from "@/lib/site-contact";
 
 export const metadata: Metadata = {
   title: "About Us",
@@ -18,6 +19,10 @@ const RULES = [
 ];
 
 export default function AboutPage() {
+  // Every contact route comes from the environment: the section lists the ones that exist and is
+  // not rendered at all when none do, so no placeholder address reaches the page.
+  const channels = allChannels();
+
   return (
     <div className="mx-auto max-w-[860px] px-4 py-12 sm:px-6">
       <h1 className={pageTitle}>About Azbakeya</h1>
@@ -114,13 +119,29 @@ export default function AboutPage() {
         </dl>
       </section>
 
-      <section id="contact" className="mt-8 rounded-none bg-white p-6 border border-rule sm:p-8">
-        <h2 className={sectionTitle}>Contact us</h2>
-        <p className="mt-2 text-[14px] leading-relaxed text-charcoal/85">
-          Questions, bugs or a listing that needs a second look:
-          hello@example.com. We answer on weekdays.
-        </p>
-      </section>
+      {channels.length > 0 && (
+        <section id="contact" className="mt-8 rounded-none bg-white p-6 border border-rule sm:p-8">
+          <h2 className={sectionTitle}>Contact us</h2>
+          <p className="mt-2 text-[14px] leading-relaxed text-charcoal/85">
+            Questions, bugs or a listing that needs a second look:
+          </p>
+          <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+            {channels.map((channel) => (
+              <li key={channel.href}>
+                <a
+                  href={channel.href}
+                  rel="noreferrer noopener"
+                  target={channel.href.startsWith("mailto:") ? undefined : "_blank"}
+                  className="font-semibold text-brown underline"
+                >
+                  {channel.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[14px] leading-relaxed text-charcoal/85">We answer on weekdays.</p>
+        </section>
+      )}
 
       <section id="terms" className="mt-8 rounded-none bg-white p-6 border border-rule sm:p-8">
         <h2 className={sectionTitle}>Terms of Service</h2>

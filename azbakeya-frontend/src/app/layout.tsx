@@ -26,6 +26,11 @@ export const viewport: Viewport = {
   themeColor: "#f1e9db",
 };
 
+// The footer's contact channels come from the host's environment, so the pages that carry the
+// footer are rendered per request rather than baked at build time: setting a channel on the server
+// then shows up on the next page load instead of waiting for the next image.
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" dir="ltr" className="h-full">

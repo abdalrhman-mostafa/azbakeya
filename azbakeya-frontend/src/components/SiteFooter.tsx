@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/Wordmark";
+import { allChannels, contactChannels } from "@/lib/site-contact";
 
 const COLUMNS = [
   {
@@ -33,6 +34,13 @@ const COLUMNS = [
 ];
 
 export function SiteFooter() {
+  // Only the channels that are actually configured. With none, the row is not rendered at all:
+  // a placeholder link to somebody else's number is worse than an empty footer.
+  const channels = contactChannels();
+  // The about page's contact section is only there when a channel is configured, so the link to it
+  // goes with it rather than pointing at an anchor that is not on the page.
+  const hasContact = allChannels().length > 0;
+
   return (
     <footer className="mt-20 border-t border-rule-2">
       <div className="mx-auto grid max-w-[var(--shell)] gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
@@ -52,7 +60,9 @@ export function SiteFooter() {
           <div key={column.title}>
             <h2 className="lbl">{column.title}</h2>
             <ul className="mt-3 space-y-1">
-              {column.links.map((link) => (
+              {column.links
+                .filter((link) => hasContact || link.href !== "/about#contact")
+                .map((link) => (
                 <li key={link.label}>
                   <Link
                     href={link.href}
@@ -74,24 +84,22 @@ export function SiteFooter() {
           <p className="normal-case tracking-[0.04em]">
             Set in Fraunces and Aref Ruqaa, Cairo.
           </p>
-          <ul className="flex flex-wrap items-center gap-5">
-            {[
-              { label: "Facebook", href: "https://facebook.com/example.azbakeya" },
-              { label: "Instagram", href: "https://instagram.com/example.azbakeya" },
-              { label: "WhatsApp", href: "https://wa.me/201000000000" },
-            ].map((item) => (
-              <li key={item.label}>
-                <a
-                  href={item.href}
-                  rel="noreferrer noopener"
-                  target="_blank"
-                  className="transition-colors duration-[140ms] hover:text-brown"
-                >
-                  {item.label}
-                </a>
-              </li>
-            ))}
-          </ul>
+          {channels.length > 0 && (
+            <ul className="flex flex-wrap items-center gap-5">
+              {channels.map((item) => (
+                <li key={item.label}>
+                  <a
+                    href={item.href}
+                    rel="noreferrer noopener"
+                    target="_blank"
+                    className="transition-colors duration-[140ms] hover:text-brown"
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     </footer>
