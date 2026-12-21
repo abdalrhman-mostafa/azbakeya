@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/Wordmark";
-import { allChannels, contactChannels } from "@/lib/site-contact";
+import { allChannels } from "@/lib/site-contact";
 
 const COLUMNS = [
   {
@@ -36,10 +36,12 @@ const COLUMNS = [
 export function SiteFooter() {
   // Only the channels that are actually configured. With none, the row is not rendered at all:
   // a placeholder link to somebody else's number is worse than an empty footer.
-  const channels = contactChannels();
+  // Every channel that is configured, the email included: the footer is the one place a reader
+  // looks for a way to reach the site, and with nothing configured the row is not rendered at all.
+  const channels = allChannels();
   // The about page's contact section is only there when a channel is configured, so the link to it
   // goes with it rather than pointing at an anchor that is not on the page.
-  const hasContact = allChannels().length > 0;
+  const hasContact = channels.length > 0;
 
   return (
     <footer className="mt-20 border-t border-rule-2">
