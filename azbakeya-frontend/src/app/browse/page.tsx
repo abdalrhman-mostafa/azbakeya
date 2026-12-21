@@ -75,6 +75,12 @@ export default async function BrowsePage({
   );
 
   const totalPages = Math.max(1, Math.ceil(live.total / PAGE_SIZE));
+
+  // A page past the end (a hand-edited ?page=999, or a filter applied while deep in the list) used
+  // to print "showing 7985-14": the first number came from the page and the second was clamped to
+  // the total. Both ends are clamped now, and a range with nothing in it is not printed at all.
+  const rangeFrom = Math.min((page - 1) * PAGE_SIZE + 1, live.total);
+  const rangeTo = Math.min(page * PAGE_SIZE, live.total);
   const chips = activeFilterChips(params);
   const unknownGovernorate = Boolean(params.governorate) && !governorate;
 
@@ -133,11 +139,10 @@ export default async function BrowsePage({
             <p className="t-label whitespace-nowrap text-muted">
               <span className="text-brown">{live.total}</span>{" "}
               {live.total === 1 ? "book" : "books"}
-              {live.total > 0 && (
+              {live.total > 0 && rangeFrom <= rangeTo && (
                 <span className="hidden sm:inline">
                   {" "}
-                  · showing {(page - 1) * PAGE_SIZE + 1}–
-                  {Math.min(page * PAGE_SIZE, live.total)}
+                  · showing {rangeFrom}–{rangeTo}
                 </span>
               )}
             </p>

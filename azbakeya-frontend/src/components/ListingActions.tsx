@@ -156,7 +156,11 @@ function ContactDialog({
         router.push(`/login?next=/books/${book.id}`);
         return;
       }
-      setChatError("The message thread could not start. Try again.");
+      setChatError(
+        cause instanceof ApiError
+          ? cause.message
+          : "The message thread could not start. Try again.",
+      );
     } finally {
       setStarting(false);
     }

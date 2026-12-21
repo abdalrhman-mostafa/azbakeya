@@ -77,6 +77,12 @@ export function DashboardClient({ seed }: { seed: BookListing[] }) {
         <Metric label="Listing views" value={metrics.views} icon={<EyeIcon size={17} />} />
       </ul>
 
+      {failure && (
+        <p role="alert" className="mb-4 border border-coral/40 bg-coral/8 px-3 py-2 text-[12.5px] leading-relaxed text-coral">
+          {failure}
+        </p>
+      )}
+
       <section className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className={sectionTitle}>My Listings</h2>

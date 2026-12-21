@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { useFavorites } from "@/components/favorites-store";
 import { HeartIcon } from "@/components/icons";
 import { cx } from "@/lib/ui";
@@ -70,4 +71,24 @@ export function FavoriteButton({
       {heart}
     </button>
   );
+}
+
+/**
+ * The favourite count beside the heart on a book page.
+ *
+ * The number used to come straight from the server-rendered listing, so saving a book flipped the
+ * heart and left the count behind until a reload. This starts from the server's number and moves by
+ * the difference between what the account had when the page loaded and what it has now, so it is
+ * right before the favourites arrive, after they arrive, and after a toggle.
+ */
+export function FavoriteCount({ listingId, base }: { listingId: string; base: number }) {
+  const { isFavorite, ready } = useFavorites();
+  const initial = useRef<boolean | null>(null);
+
+  if (ready && initial.current === null) initial.current = isFavorite(listingId);
+
+  const now = ready ? isFavorite(listingId) : (initial.current ?? false);
+  const delta = initial.current === null ? 0 : Number(now) - Number(initial.current);
+
+  return <>{Math.max(0, base + delta)}</>;
 }

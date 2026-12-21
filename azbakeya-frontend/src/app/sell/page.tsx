@@ -23,7 +23,12 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
     liveLocations(),
     liveGenres(),
     apiGetServer<{
-      user: { id: string; whatsappNumber: string | null; facebookUrl: string | null };
+      user: {
+        id: string;
+        whatsappNumber: string | null;
+        facebookUrl: string | null;
+        districtId: number | null;
+      };
     }>("/api/auth/me"),
   ]);
 
@@ -85,6 +90,7 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
                 whatsapp: me?.user.whatsappNumber ?? null,
                 facebook: me?.user.facebookUrl ?? null,
               }}
+              homeDistrictId={me?.user.districtId ?? null}
             />
           </div>
         </>

@@ -9,6 +9,7 @@ import {
   StatusBadge,
   VerifiedPill,
 } from "@/components/Badges";
+import { FavoriteCount } from "@/components/FavoriteButton";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
 import { ChevronLeftIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
 import { liveListing, liveSeller } from "@/lib/live";
@@ -123,7 +124,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
               </p>
               <p className="t-meta mt-1 flex items-center justify-end gap-1.5 text-muted tabular-nums">
                 <HeartIcon size={14} />
-                {formatCount(book.favoriteCount)}
+                <FavoriteCount listingId={book.id} base={book.favoriteCount} />
               </p>
             </div>
           </div>

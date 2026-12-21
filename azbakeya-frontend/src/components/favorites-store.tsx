@@ -19,6 +19,8 @@ interface FavoritesValue {
   remove: (id: string) => void;
   count: number;
   error: string | null;
+  /** True once the account's favourites have arrived (or it is settled that there is no account). */
+  ready: boolean;
 }
 
 const FavoritesContext = createContext<FavoritesValue | null>(null);
@@ -30,15 +32,20 @@ const FavoritesContext = createContext<FavoritesValue | null>(null);
 export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [ids, setIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
   const { user, hydrated } = useSession();
 
   // Favourites belong to an account, so a visitor with no session is not asked for them: the answer
   // would only be a 401 in the console.
   useEffect(() => {
+    // A visitor has no favourites to wait for, so the answer is settled as soon as we know that.
+    if (hydrated && !user) setReady(true);
     if (!hydrated || !user) return;
     let cancelled = false;
     apiGet<{ items: { id: string }[] }>("/api/favorites?pageSize=60").then((body) => {
-      if (!cancelled) setIds((body?.items ?? []).map((item) => item.id));
+      if (cancelled) return;
+      setIds((body?.items ?? []).map((item) => item.id));
+      setReady(true);
     });
     return () => {
       cancelled = true;
@@ -74,6 +81,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       ids: signedIn ? ids : [],
       count: signedIn ? ids.length : 0,
       error,
+      ready,
       isFavorite: (id: string) => signedIn && ids.includes(id),
       toggle: (id: string) => {
         if (ids.includes(id)) void remove(id);
@@ -81,7 +89,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       },
       remove: (id: string) => void remove(id),
     }),
-    [ids, signedIn, error, add, remove],
+    [ids, signedIn, error, ready, add, remove],
   );
 
   return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>;

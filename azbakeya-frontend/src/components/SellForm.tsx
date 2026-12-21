@@ -100,6 +100,7 @@ export function SellForm({
   locations,
   genres,
   contact,
+  homeDistrictId,
 }: {
   /**
    * The seller's own listing when this is the edit page. The page loads it and refuses one that
@@ -111,12 +112,23 @@ export function SellForm({
   genres: ApiGenre[];
   /** What buyers currently see for this seller, so the form can show and update it. */
   contact?: { whatsapp: string | null; facebook: string | null };
+  /** The district on the seller's own account, which is where most of their books are. */
+  homeDistrictId?: number | null;
 }) {
   const router = useRouter();
   // Editing patches the listing that was loaded; a new listing is posted.
   const existing = initial;
 
   const governorateNames = locations.governorates.map((item) => item.name);
+
+  // The seller's own district is where most of their books are, so a new listing starts there
+  // instead of at the first district in the country. The picker still offers every other one.
+  const homeDistrict = homeDistrictId
+    ? locations.districts.find((item) => item.id === homeDistrictId)
+    : undefined;
+  const homeGovernorate = homeDistrict
+    ? locations.governorates.find((item) => item.id === homeDistrict.governorateId)
+    : undefined;
   const districtsFor = (governorate: string) => {
     const match = locations.governorates.find((item) => item.name === governorate);
     return match ? locations.districts.filter((d) => d.governorateId === match.id) : [];
@@ -133,11 +145,12 @@ export function SellForm({
     listingType: (initial?.listingType ?? "For Sale") as ListingType,
     price: initial?.priceAsEntered ?? "",
     quantity: String(initial?.quantity ?? 1),
-    governorate: initial?.governorate ?? governorateNames[0] ?? "",
+    governorate: initial?.governorate ?? homeGovernorate?.name ?? governorateNames[0] ?? "",
     // Default to the first real district of the default governorate, so publishing works
     // without touching the district picker.
     district:
       initial?.district ??
+      homeDistrict?.name ??
       (governorateNames[0]
         ? (locations.districts.find(
             (d) =>
