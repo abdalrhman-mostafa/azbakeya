@@ -11,6 +11,7 @@ import {
   MenuIcon,
   MessageIcon,
   StoreIcon,
+  ShieldIcon,
   SwapIcon,
   UserIcon,
   XIcon,
@@ -193,6 +194,11 @@ export function SiteNav() {
                       <MenuLink href="/exchanges" icon={<SwapIcon size={15} />}>
                         Book exchanges
                       </MenuLink>
+                      {user.role === "admin" && (
+                        <MenuLink href="/admin" icon={<ShieldIcon size={15} />}>
+                          Moderation
+                        </MenuLink>
+                      )}
                       <button
                         type="button"
                         onClick={signOut}

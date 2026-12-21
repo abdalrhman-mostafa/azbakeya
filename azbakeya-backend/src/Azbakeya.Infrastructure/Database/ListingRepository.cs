@@ -33,7 +33,7 @@ public sealed class ListingRepository : IListingRepository
     {
         using var db = await _factory.OpenAsync(ct);
         var row = await db.QuerySingleOrDefaultAsync<ListingRow>(
-            $"select {SelectColumns} from catalog.listings l where l.id = @id", new { id });
+            $"select {SelectColumns} from catalog.listings l where l.id = @id and l.deleted_at is null", new { id });
         return row?.ToDomain();
     }
 
@@ -63,9 +63,9 @@ public sealed class ListingRepository : IListingRepository
     {
         using var db = await _factory.OpenAsync(ct);
         var total = await db.ExecuteScalarAsync<int>(
-            "select count(*) from catalog.listings l where l.seller_id = @sellerId", new { sellerId });
+            "select count(*) from catalog.listings l where l.seller_id = @sellerId and l.deleted_at is null", new { sellerId });
         var rows = await db.QueryAsync<ListingRow>(
-            $"select {SelectColumns} from catalog.listings l where l.seller_id = @sellerId " +
+            $"select {SelectColumns} from catalog.listings l where l.seller_id = @sellerId and l.deleted_at is null " +
             "order by l.created_at desc limit @take offset @skip",
             new { sellerId, take = pageSize, skip = (page - 1) * pageSize });
         return new ListingPage(rows.Select(r => r.ToDomain()).ToList(), total);
@@ -338,7 +338,8 @@ public sealed class ListingRepository : IListingRepository
 
     private static (string Where, DynamicParameters Parameters) BuildFilter(ListingQuery query)
     {
-        var clauses = new List<string> { "l.status = 'ACTIVE'" };
+        // A deleted listing is gone from every surface, Browse included.
+        var clauses = new List<string> { "l.status = 'ACTIVE'", "l.deleted_at is null" };
         var p = new DynamicParameters();
 
         if (!string.IsNullOrWhiteSpace(query.Text))

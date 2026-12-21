@@ -1,0 +1,520 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { apiGet, apiMutate } from "@/lib/api";
+import { AdminClient, type AdminReport } from "@/components/AdminClient";
+import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
+
+/**
+ * The moderation console: what the site looks like from above, who is on it, and the actions an
+ * administrator takes on a listing or an account.
+ *
+ * Every action here is a call to /api/moderation/admin/*, which enforces the Admin policy itself, so
+ * hiding a button is a convenience and never the thing that stops an action. The destructive ones
+ * (delete a listing, delete an account) open a confirmation that names exactly what is about to
+ * happen and asks for a reason, because the console has no undo: the server keeps the row, but
+ * nothing in this page can bring it back.
+ */
+
+type Stats = {
+  users: number; listings: number; activeListings: number; hiddenListings: number;
+  soldListings: number; draftListings: number; expiredListings: number; deletedListings: number;
+  conversations: number; messages: number; openReports: number;
+  newUsers7d: number; newListings7d: number; newMessages7d: number; newReports7d: number;
+};
+
+type UserRow = {
+  id: string; fullName: string; email: string | null; accountType: string;
+  accountStatus: string; createdAt: string; listingCount: number;
+};
+
+type ListingRow = {
+  id: string; title: string; status: string; priceEgp: number; createdAt: string;
+  deleted: boolean; authorText: string | null; genreId: number | null;
+  condition: string | null; description: string | null;
+};
+
+type UserDetail = { user: UserRow; listings: ListingRow[] };
+type Genre = { id: number; name: string };
+
+type Tab = "overview" | "users" | "reports";
+
+const CONDITIONS = [
+  ["NEW", "New"], ["LIKE_NEW", "Like new"], ["GOOD", "Good"], ["ACCEPTABLE", "Acceptable"],
+] as const;
+
+function number(value: number) {
+  return new Intl.NumberFormat("en-GB").format(value);
+}
+
+function day(value: string) {
+  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+export function AdminConsole({ initialStats }: { initialStats: Stats }) {
+  const [tab, setTab] = useState<Tab>("overview");
+  const [stats, setStats] = useState<Stats>(initialStats);
+  const [reports, setReports] = useState<AdminReport[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [users, setUsers] = useState<UserRow[] | null>(null);
+  const [detail, setDetail] = useState<UserDetail | null>(null);
+  const [genres, setGenres] = useState<Genre[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const refreshStats = useCallback(async () => {
+    const next = await apiGet<Stats>("/api/moderation/admin/stats");
+    if (next) setStats(next);
+  }, []);
+
+  useEffect(() => {
+    if (tab === "reports" && reports === null) {
+      apiGet<{ items: AdminReport[] }>("/api/moderation/admin/reports?status=ALL")
+        .then((page) => setReports(page?.items ?? []));
+    }
+  }, [tab, reports]);
+
+  useEffect(() => {
+    if (tab === "users" && genres.length === 0) {
+      apiGet<{ items: Genre[] }>("/api/genres").then((page) => setGenres(page?.items ?? []));
+    }
+  }, [tab, genres.length]);
+
+  const search = useCallback(async (value: string) => {
+    setBusy(true);
+    setNotice(null);
+    const page = await apiGet<{ items: UserRow[] }>(
+      `/api/moderation/admin/users?q=${encodeURIComponent(value)}&limit=25`,
+    );
+    setUsers(page?.items ?? []);
+    setBusy(false);
+  }, []);
+
+  const openUser = useCallback(async (id: string) => {
+    setBusy(true);
+    const next = await apiGet<UserDetail>(`/api/moderation/admin/users/${id}`);
+    setDetail(next);
+    setBusy(false);
+  }, []);
+
+  const afterChange = useCallback(async (message: string, userId?: string) => {
+    setNotice(message);
+    await refreshStats();
+    if (userId) await openUser(userId);
+    if (users) await search(query);
+  }, [openUser, query, refreshStats, search, users]);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2 border-b border-rule pb-3">
+        {([["overview", "Overview"], ["users", "People"], ["reports", "Reports"]] as const).map(([key, text]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTab(key)}
+            className={cx(pillBase, pillSize.md, tab === key ? pill.accent : pill.outline)}
+          >
+            {text}
+          </button>
+        ))}
+        {stats.openReports > 0 && (
+          <span className="ml-auto text-[12px] text-taupe">
+            {number(stats.openReports)} open {stats.openReports === 1 ? "report" : "reports"}
+          </span>
+        )}
+      </div>
+
+      {notice && <p className="mt-4 border border-rule bg-white px-3 py-2 text-[13px] text-charcoal">{notice}</p>}
+
+      {tab === "overview" && <Overview stats={stats} />}
+
+      {tab === "reports" && (
+        <div className="mt-6">
+          {reports === null ? (
+            <p className="text-[13px] text-taupe">Loading reports…</p>
+          ) : reports.length === 0 ? (
+            <p className="text-[13px] text-taupe">Nothing has been reported.</p>
+          ) : (
+            <AdminClient initial={reports} />
+          )}
+        </div>
+      )}
+
+      {tab === "users" && (
+        <div className="mt-6">
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={(event) => { event.preventDefault(); void search(query); }}
+          >
+            <label className="min-w-[16rem] flex-1">
+              <span className={label}>Find a person</span>
+              <input
+                className={field}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Email or name"
+              />
+            </label>
+            <button type="submit" className={cx(pillBase, pillSize.md, pill.accent)} disabled={busy}>
+              Search
+            </button>
+          </form>
+
+          {users === null ? (
+            <p className="mt-6 text-[13px] text-taupe">Search for someone, or press Search to list the newest accounts.</p>
+          ) : users.length === 0 ? (
+            <p className="mt-6 text-[13px] text-taupe">No account matches that.</p>
+          ) : (
+            <ul className="mt-4 divide-y divide-rule border border-rule bg-white">
+              {users.map((user) => (
+                <li key={user.id}>
+                  <button
+                    type="button"
+                    onClick={() => void openUser(user.id)}
+                    className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left hover:bg-oatmeal/40"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-medium text-charcoal">{user.fullName}</span>
+                      <span className="block truncate text-[12px] text-taupe">{user.email ?? "no email"}</span>
+                    </span>
+                    <span className="text-[11px] uppercase tracking-wide text-taupe">{user.accountType}</span>
+                    <span className="text-[11px] uppercase tracking-wide text-taupe">{user.accountStatus}</span>
+                    <span className="text-[12px] tabular-nums text-taupe">{number(user.listingCount)} listings</span>
+                    <span className="text-[12px] text-taupe">joined {day(user.createdAt)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {detail && (
+            <UserPanel
+              detail={detail}
+              genres={genres}
+              busy={busy}
+              onChanged={afterChange}
+              onClose={() => setDetail(null)}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Overview({ stats }: { stats: Stats }) {
+  const cards: { title: string; value: number; note?: string }[] = [
+    { title: "Accounts", value: stats.users, note: `+${number(stats.newUsers7d)} in 7 days` },
+    { title: "Listings", value: stats.listings, note: `+${number(stats.newListings7d)} in 7 days` },
+    { title: "Live listings", value: stats.activeListings },
+    { title: "Sold", value: stats.soldListings },
+    { title: "Hidden", value: stats.hiddenListings },
+    { title: "Drafts", value: stats.draftListings },
+    { title: "Expired", value: stats.expiredListings },
+    { title: "Deleted", value: stats.deletedListings, note: "removed by a moderator" },
+    { title: "Conversations", value: stats.conversations },
+    { title: "Messages", value: stats.messages, note: `+${number(stats.newMessages7d)} in 7 days` },
+    { title: "Open reports", value: stats.openReports, note: `+${number(stats.newReports7d)} in 7 days` },
+  ];
+
+  return (
+    <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      {cards.map((card) => (
+        <div key={card.title} className="border border-rule bg-white px-4 py-3">
+          <p className="text-[11px] uppercase tracking-wide text-taupe">{card.title}</p>
+          <p className="mt-1 text-[26px] leading-none tabular-nums text-charcoal">{number(card.value)}</p>
+          {card.note && <p className="mt-2 text-[11px] text-taupe">{card.note}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function UserPanel({
+  detail, genres, busy, onChanged, onClose,
+}: {
+  detail: UserDetail;
+  genres: Genre[];
+  busy: boolean;
+  onChanged: (message: string, userId?: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [action, setAction] = useState<null | { kind: "delete-user" | "suspend" | "ban" }>(null);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<ListingRow | null>(null);
+  const [deleting, setDeleting] = useState<ListingRow | null>(null);
+
+  const run = async (path: string, body: unknown, message: string) => {
+    setError(null);
+    try {
+      await apiMutate(path, "POST", body);
+      await onChanged(message, detail.user.id);
+      setAction(null);
+      setReason("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "That did not work.");
+    }
+  };
+
+  return (
+    <section className="mt-6 border border-rule bg-white">
+      <header className="flex flex-wrap items-center gap-3 border-b border-rule px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[16px] font-medium text-charcoal">{detail.user.fullName}</h2>
+          <p className="truncate text-[12px] text-taupe">
+            {detail.user.email ?? "no email"} · {detail.user.accountType} · {detail.user.accountStatus} ·
+            joined {day(detail.user.createdAt)}
+          </p>
+        </div>
+        <button type="button" onClick={onClose} className={cx(pillBase, pillSize.md, pill.outline)}>Close</button>
+      </header>
+
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+        <button type="button" disabled={busy} onClick={() => setAction({ kind: "suspend" })}
+          className={cx(pillBase, pillSize.md, pill.outline)}>Suspend</button>
+        <button type="button" disabled={busy} onClick={() => setAction({ kind: "ban" })}
+          className={cx(pillBase, pillSize.md, pill.outline)}>Ban</button>
+        <button type="button" disabled={busy} onClick={() => setAction({ kind: "delete-user" })}
+          className={cx(pillBase, pillSize.md, pill.accent)}>Delete account</button>
+      </div>
+
+      {action && (
+        <Confirm
+          title={
+            action.kind === "delete-user"
+              ? `Delete ${detail.user.fullName}'s account?`
+              : action.kind === "suspend"
+                ? `Suspend ${detail.user.fullName}?`
+                : `Ban ${detail.user.fullName}?`
+          }
+          detail={
+            action.kind === "delete-user"
+              ? `The account and all ${detail.listings.length} of its listings disappear from the site. The rows stay in the database so this can be undone there, but nothing here can undo it.`
+              : action.kind === "suspend"
+                ? "They cannot sign in until an administrator suspends them back."
+                : "They cannot sign in, and the account stays banned until someone changes it in the database."
+          }
+          reason={reason}
+          onReason={setReason}
+          error={error}
+          onCancel={() => { setAction(null); setReason(""); setError(null); }}
+          onConfirm={() => {
+            const path = action.kind === "delete-user"
+              ? `/api/moderation/admin/users/${detail.user.id}`
+              : `/api/moderation/admin/users/${detail.user.id}/${action.kind}`;
+            const method = action.kind === "delete-user" ? "DELETE" : "POST";
+            void (async () => {
+              setError(null);
+              try {
+                await apiMutate(path, method, { reason });
+                await onChanged(
+                  action.kind === "delete-user"
+                    ? `${detail.user.fullName}'s account was deleted.`
+                    : `${detail.user.fullName} is now ${action.kind === "suspend" ? "suspended" : "banned"}.`,
+                  action.kind === "delete-user" ? undefined : detail.user.id,
+                );
+                setAction(null);
+                setReason("");
+              } catch (cause) {
+                setError(cause instanceof Error ? cause.message : "That did not work.");
+              }
+            })();
+          }}
+        />
+      )}
+
+      <div className="border-t border-rule">
+        <p className="px-4 py-2 text-[11px] uppercase tracking-wide text-taupe">
+          Their listings ({detail.listings.length})
+        </p>
+        {detail.listings.length === 0 ? (
+          <p className="px-4 pb-4 text-[13px] text-taupe">No listings.</p>
+        ) : (
+          <ul className="divide-y divide-rule">
+            {detail.listings.map((listing) => (
+              <li key={listing.id} className="px-4 py-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13.5px] text-charcoal">{listing.title}</span>
+                    <span className="block text-[11.5px] text-taupe">
+                      {listing.status} · {number(listing.priceEgp)} EGP · {day(listing.createdAt)}
+                      {listing.deleted ? " · deleted" : ""}
+                    </span>
+                  </span>
+                  <a href={`/books/${listing.id}`} className={cx(pillBase, pillSize.md, pill.outline)}>View</a>
+                  <button type="button" disabled={listing.deleted} onClick={() => { setEditing(listing); setDeleting(null); }}
+                    className={cx(pillBase, pillSize.md, pill.outline)}>Edit</button>
+                  <button type="button" disabled={listing.deleted} onClick={() => { setDeleting(listing); setEditing(null); }}
+                    className={cx(pillBase, pillSize.md, pill.accent)}>Delete</button>
+                </div>
+
+                {editing?.id === listing.id && (
+                  <EditListing
+                    listing={listing}
+                    genres={genres}
+                    onCancel={() => setEditing(null)}
+                    onSaved={async (message) => { setEditing(null); await onChanged(message, detail.user.id); }}
+                  />
+                )}
+
+                {deleting?.id === listing.id && (
+                  <DeleteListing
+                    listing={listing}
+                    onCancel={() => setDeleting(null)}
+                    onDeleted={async (message) => { setDeleting(null); await onChanged(message, detail.user.id); }}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Confirm({
+  title, detail, reason, onReason, error, onConfirm, onCancel,
+}: {
+  title: string; detail: string; reason: string; onReason: (value: string) => void;
+  error: string | null; onConfirm: () => void; onCancel: () => void;
+}) {
+  return (
+    <div className="mx-4 my-3 border border-coral/60 bg-oatmeal/60 px-4 py-3">
+      <p className="text-[14px] font-medium text-charcoal">{title}</p>
+      <p className="mt-1 text-[12.5px] leading-relaxed text-taupe">{detail}</p>
+      <label className="mt-3 block">
+        <span className={label}>Why</span>
+        <input className={field} value={reason} onChange={(event) => onReason(event.target.value)}
+          placeholder="A sentence for the record" />
+      </label>
+      {error && <p className="mt-2 text-[12px] text-coral">{error}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={onConfirm} disabled={reason.trim().length < 3}
+          className={cx(pillBase, pillSize.md, pill.accent)}>Yes, do it</button>
+        <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+function EditListing({
+  listing, genres, onCancel, onSaved,
+}: {
+  listing: ListingRow;
+  genres: Genre[];
+  onCancel: () => void;
+  onSaved: (message: string) => Promise<void>;
+}) {
+  const [title, setTitle] = useState(listing.title);
+  const [author, setAuthor] = useState(listing.authorText ?? "");
+  const [price, setPrice] = useState(String(listing.priceEgp));
+  const [condition, setCondition] = useState(listing.condition ?? "GOOD");
+  const [genreId, setGenreId] = useState(listing.genreId ? String(listing.genreId) : "");
+  const [description, setDescription] = useState(listing.description ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // Only what actually changed goes to the server, so the audit line names the real edits.
+  const changes = useMemo(() => {
+    const body: Record<string, unknown> = {};
+    if (title.trim() !== listing.title) body.title = title.trim();
+    if (author.trim() !== (listing.authorText ?? "")) body.authorText = author.trim();
+    if (Number(price) !== Number(listing.priceEgp)) body.priceEgp = Number(price);
+    if (condition !== (listing.condition ?? "GOOD")) body.condition = condition;
+    if (genreId && Number(genreId) !== (listing.genreId ?? 0)) body.genreId = Number(genreId);
+    if (description.trim() !== (listing.description ?? "")) body.description = description.trim();
+    return body;
+  }, [author, condition, description, genreId, listing, price, title]);
+
+  const count = Object.keys(changes).length;
+
+  return (
+    <form
+      className="mt-3 border border-rule bg-oatmeal/40 px-4 py-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (count === 0) { setError("Nothing has changed."); return; }
+        setSaving(true);
+        setError(null);
+        apiMutate(`/api/moderation/admin/listings/${listing.id}`, "PATCH", changes)
+          .then(() => onSaved(`Saved ${count} change${count === 1 ? "" : "s"} to "${listing.title}".`))
+          .catch((cause) => setError(cause instanceof Error ? cause.message : "That did not save."))
+          .finally(() => setSaving(false));
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label><span className={label}>Title</span>
+          <input className={field} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+        <label><span className={label}>Author</span>
+          <input className={field} value={author} onChange={(event) => setAuthor(event.target.value)} /></label>
+        <label><span className={label}>Price (EGP)</span>
+          <input className={field} type="number" min={1} value={price} onChange={(event) => setPrice(event.target.value)} /></label>
+        <label><span className={label}>Condition</span>
+          <select className={field} value={condition} onChange={(event) => setCondition(event.target.value)}>
+            {CONDITIONS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+          </select></label>
+        <label className="sm:col-span-2"><span className={label}>Category</span>
+          <select className={field} value={genreId} onChange={(event) => setGenreId(event.target.value)}>
+            <option value="">Leave as it is</option>
+            {genres.map((genre) => <option key={genre.id} value={genre.id}>{genre.name}</option>)}
+          </select></label>
+        <label className="sm:col-span-2"><span className={label}>Description</span>
+          <textarea className={cx(field, "min-h-24")} value={description}
+            onChange={(event) => setDescription(event.target.value)} /></label>
+      </div>
+      {error && <p className="mt-2 text-[12px] text-coral">{error}</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="submit" disabled={saving || count === 0} className={cx(pillBase, pillSize.md, pill.accent)}>
+          {saving ? "Saving…" : count === 0 ? "Nothing changed" : `Save ${count} change${count === 1 ? "" : "s"}`}
+        </button>
+        <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function DeleteListing({
+  listing, onCancel, onDeleted,
+}: {
+  listing: ListingRow;
+  onCancel: () => void;
+  onDeleted: (message: string) => Promise<void>;
+}) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div className="mt-3 border border-coral/60 bg-oatmeal/60 px-4 py-3">
+      <p className="text-[14px] font-medium text-charcoal">Delete “{listing.title}”?</p>
+      <p className="mt-1 text-[12.5px] leading-relaxed text-taupe">
+        It comes off the site completely: no Browse entry, no book page, and it cannot be sold. The row
+        stays in the database with the time it was deleted, so this can be undone there, but nothing in
+        this console can undo it.
+      </p>
+      <label className="mt-3 block">
+        <span className={label}>Why</span>
+        <input className={field} value={reason} onChange={(event) => setReason(event.target.value)}
+          placeholder="A sentence for the record" />
+      </label>
+      {error && <p className="mt-2 text-[12px] text-coral">{error}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={reason.trim().length < 3}
+          className={cx(pillBase, pillSize.md, pill.accent)}
+          onClick={() => {
+            setError(null);
+            apiMutate(`/api/moderation/admin/listings/${listing.id}`, "DELETE", { reason })
+              .then(() => onDeleted(`Deleted "${listing.title}".`))
+              .catch((cause) => setError(cause instanceof Error ? cause.message : "That did not work."));
+          }}
+        >
+          Yes, delete it
+        </button>
+        <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>Cancel</button>
+      </div>
+    </div>
+  );
+}

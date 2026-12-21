@@ -150,4 +150,161 @@ public sealed class ModerationRepository : IModerationRepository
         tx.Commit();
         return true;
     }
+
+    public async Task<bool> DeleteListingAsync(Guid listingId, Guid adminId, string reason, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        using var tx = db.BeginTransaction();
+
+        // A stamp, not a delete: every read filters it out, and clearing the column puts it back.
+        var affected = await db.ExecuteAsync("""
+            update catalog.listings
+               set deleted_at = now(), updated_at = now()
+             where id = @listingId and deleted_at is null
+            """, new { listingId }, tx);
+
+        if (affected == 0) return false;
+
+        await db.ExecuteAsync("""
+            insert into moderation.actions (listing_id, admin_id, action_type, reason)
+            values (@listingId, @adminId, 'DELETE_LISTING', @reason)
+            """, new { listingId, adminId, reason }, tx);
+
+        tx.Commit();
+        return true;
+    }
+
+    public async Task<bool> DeleteUserAsync(Guid userId, Guid adminId, string reason, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        using var tx = db.BeginTransaction();
+
+        // Banned as well as stamped, so any session that is already open stops working at once:
+        // the session handler refuses a banned account and the account is filtered out of every read.
+        var affected = await db.ExecuteAsync("""
+            update auth.users
+               set deleted_at = now(), account_status = 'BANNED', updated_at = now()
+             where id = @userId and deleted_at is null
+            """, new { userId }, tx);
+
+        if (affected == 0) return false;
+
+        await db.ExecuteAsync("""
+            insert into moderation.actions (target_user_id, admin_id, action_type, reason)
+            values (@userId, @adminId, 'DELETE_USER', @reason)
+            """, new { userId, adminId, reason }, tx);
+
+        tx.Commit();
+        return true;
+    }
+
+    public async Task<bool> EditListingAsync(Guid listingId, Guid adminId, AdminListingEdit edit, string reason,
+        CancellationToken ct)
+    {
+        var sets = new List<string>();
+        var parameters = new DynamicParameters();
+        parameters.Add("listingId", listingId);
+
+        if (edit.Title is { } title) { sets.Add("title = @title"); parameters.Add("title", title); }
+        if (edit.AuthorText is { } author) { sets.Add("author_text = @author"); parameters.Add("author", author); }
+        if (edit.PriceEgp is { } price) { sets.Add("price_egp = @price"); parameters.Add("price", price); }
+        if (edit.Condition is { } condition) { sets.Add("condition = @condition"); parameters.Add("condition", condition); }
+        if (edit.GenreId is { } genreId) { sets.Add("genre_id = @genreId"); parameters.Add("genreId", genreId); }
+        if (edit.Description is { } description)
+        { sets.Add("description = @description"); parameters.Add("description", description); }
+
+        if (sets.Count == 0) return false;
+
+        using var db = await _factory.OpenAsync(ct);
+        using var tx = db.BeginTransaction();
+
+        var affected = await db.ExecuteAsync($"""
+            update catalog.listings
+               set {string.Join(", ", sets)}, updated_at = now()
+             where id = @listingId and deleted_at is null
+            """, parameters, tx);
+
+        if (affected == 0) return false;
+
+        await db.ExecuteAsync("""
+            insert into moderation.actions (listing_id, admin_id, action_type, reason)
+            values (@listingId, @adminId, 'EDIT_LISTING', @reason)
+            """, new { listingId, adminId, reason }, tx);
+
+        tx.Commit();
+        return true;
+    }
+
+    public async Task<IReadOnlyList<AdminUserSummary>> SearchUsersAsync(string? query, int limit,
+        CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var like = string.IsNullOrWhiteSpace(query) ? null : $"%{query.Trim()}%";
+
+        var rows = await db.QueryAsync<AdminUserSummary>("""
+            select u.id, u.full_name as FullName, u.email, u.account_type as AccountType,
+                   u.account_status as AccountStatus, u.created_at as CreatedAt,
+                   (select count(*) from catalog.listings l
+                     where l.seller_id = u.id and l.deleted_at is null) as ListingCount
+              from auth.users u
+             where u.deleted_at is null
+               and (@like::text is null or u.full_name ilike @like or u.email ilike @like)
+             order by u.created_at desc
+             limit @limit
+            """, new { like, limit });
+        return rows.ToList();
+    }
+
+    public async Task<AdminUserDetail?> GetUserAsync(Guid userId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+
+        var user = await db.QuerySingleOrDefaultAsync<AdminUserSummary>("""
+            select u.id, u.full_name as FullName, u.email, u.account_type as AccountType,
+                   u.account_status as AccountStatus, u.created_at as CreatedAt,
+                   (select count(*) from catalog.listings l
+                     where l.seller_id = u.id and l.deleted_at is null) as ListingCount
+              from auth.users u
+             where u.id = @userId and u.deleted_at is null
+            """, new { userId });
+
+        if (user is null) return null;
+
+        var listings = await db.QueryAsync<AdminListingSummary>("""
+            select l.id, l.title, l.status, l.price_egp as PriceEgp, l.created_at as CreatedAt,
+                   (l.deleted_at is not null) as Deleted, l.author_text as AuthorText, l.genre_id as GenreId,
+                   l.condition as Condition, l.description
+              from catalog.listings l
+             where l.seller_id = @userId
+             order by l.created_at desc
+             limit 200
+            """, new { userId });
+
+        return new AdminUserDetail(user, listings.ToList());
+    }
+
+    public async Task<AdminStats> GetStatsAsync(CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+
+        // One row, one query, every number a count of its own - no card here is decoration.
+        return await db.QuerySingleAsync<AdminStats>("""
+            select
+              (select count(*) from auth.users where deleted_at is null)::int as Users,
+              (select count(*) from catalog.listings where deleted_at is null)::int as Listings,
+              (select count(*) from catalog.listings where deleted_at is null and status = 'ACTIVE')::int as ActiveListings,
+              (select count(*) from catalog.listings where deleted_at is null and status = 'HIDDEN_UNDER_REVIEW')::int as HiddenListings,
+              (select count(*) from catalog.listings where deleted_at is null and status = 'SOLD')::int as SoldListings,
+              (select count(*) from catalog.listings where deleted_at is null and status = 'DRAFT')::int as DraftListings,
+              (select count(*) from catalog.listings where deleted_at is null and status = 'EXPIRED')::int as ExpiredListings,
+              (select count(*) from catalog.listings where deleted_at is not null)::int as DeletedListings,
+              (select count(*) from chat.conversations)::int as Conversations,
+              (select count(*) from chat.messages)::int as Messages,
+              (select count(*) from moderation.listing_reports where status = 'OPEN')::int as OpenReports,
+              (select count(*) from auth.users where deleted_at is null and created_at > now() - interval '7 days')::int as NewUsers7d,
+              (select count(*) from catalog.listings where deleted_at is null and created_at > now() - interval '7 days')::int as NewListings7d,
+              (select count(*) from chat.messages where created_at > now() - interval '7 days')::int as NewMessages7d,
+              (select count(*) from moderation.listing_reports where created_at > now() - interval '7 days')::int as NewReports7d
+            """);
+    }
 }

@@ -4,6 +4,28 @@ public sealed record ListingReport(
     Guid Id, Guid ListingId, string ListingTitle, Guid ReporterId, string Reason, string? Details,
     string Status, DateTimeOffset CreatedAt, string ListingStatus);
 
+/// <summary>One account as the console lists it: enough to recognise it and act on it.</summary>
+public sealed record AdminUserSummary(
+    Guid Id, string FullName, string? Email, string AccountType, string AccountStatus,
+    DateTimeOffset CreatedAt, int ListingCount);
+
+/// <summary>One listing as the console lists it under its owner.</summary>
+public sealed record AdminListingSummary(
+    Guid Id, string Title, string Status, decimal PriceEgp, DateTimeOffset CreatedAt, bool Deleted,
+    string? AuthorText, int? GenreId, string? Condition, string? Description);
+
+public sealed record AdminUserDetail(AdminUserSummary User, IReadOnlyList<AdminListingSummary> Listings);
+
+/// <summary>The fields an administrator may change. A null field means "leave it as it is".</summary>
+public sealed record AdminListingEdit(
+    string? Title, string? AuthorText, decimal? PriceEgp, string? Condition, int? GenreId, string? Description);
+
+/// <summary>Every number the console's dashboard shows, each one from its own count.</summary>
+public sealed record AdminStats(
+    int Users, int Listings, int ActiveListings, int HiddenListings, int SoldListings,
+    int DraftListings, int ExpiredListings, int DeletedListings, int Conversations, int Messages,
+    int OpenReports, int NewUsers7d, int NewListings7d, int NewMessages7d, int NewReports7d);
+
 public interface IModerationRepository
 {
     Task<(bool Created, ListingReport? Report)> CreateReportAsync(Guid listingId, Guid reporterId, string reason,
@@ -15,4 +37,18 @@ public interface IModerationRepository
         bool hide, CancellationToken ct);
     Task<bool> SetUserStatusAsync(Guid userId, Guid adminId, string actionType, string status, string reason,
         CancellationToken ct);
+
+    /// <summary>Takes a listing out of the site by stamping deleted_at, and records who did it.</summary>
+    Task<bool> DeleteListingAsync(Guid listingId, Guid adminId, string reason, CancellationToken ct);
+
+    /// <summary>The same for an account: stamped, banned so the sessions die, and recorded.</summary>
+    Task<bool> DeleteUserAsync(Guid userId, Guid adminId, string reason, CancellationToken ct);
+
+    /// <summary>Applies only the fields that were given, and records the edit with what changed.</summary>
+    Task<bool> EditListingAsync(Guid listingId, Guid adminId, AdminListingEdit edit, string reason,
+        CancellationToken ct);
+
+    Task<IReadOnlyList<AdminUserSummary>> SearchUsersAsync(string? query, int limit, CancellationToken ct);
+    Task<AdminUserDetail?> GetUserAsync(Guid userId, CancellationToken ct);
+    Task<AdminStats> GetStatsAsync(CancellationToken ct);
 }

@@ -12,6 +12,16 @@ public sealed record ReviewReportRequest(bool Valid, string? Reason);
 
 public sealed record AdminReasonRequest(string? Reason);
 
+/// <summary>What an administrator sends to remove something. The reason is required for a delete.</summary>
+public sealed record AdminDeleteRequest(string? Reason);
+
+/// <summary>
+/// A partial edit: every field is optional and a field that is absent is left exactly as it is, so a
+/// form that shows the current values can send only what the administrator actually changed.
+/// </summary>
+public sealed record AdminListingEditRequest(
+    string? Title, string? AuthorText, decimal? PriceEgp, string? Condition, int? GenreId, string? Description);
+
 public static class ModerationEndpoints
 {
     private static readonly string[] ReportReasons =
@@ -103,7 +113,97 @@ public static class ModerationEndpoints
             return banned ? Results.NoContent() : Results.NotFound();
         }).WithName("BanUser");
 
+        // ---- the three destructive powers, and the two read models the console needs ----------
+
+        admin.MapDelete("/listings/{id:guid}", async (Guid id, AdminDeleteRequest? request, HttpContext http,
+            IModerationRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } adminId) return Results.Unauthorized();
+            if (string.IsNullOrWhiteSpace(request?.Reason))
+                return Results.ValidationProblem(Problem("reason", "Say why this listing is being deleted."));
+
+            var deleted = await repo.DeleteListingAsync(id, adminId, request!.Reason!.Trim(), ct);
+            return deleted
+                ? Results.Ok(new { listingId = id, deleted = true })
+                : Results.Problem("That listing does not exist or has already been deleted.", statusCode: 404);
+        }).WithName("AdminDeleteListing");
+
+        admin.MapDelete("/users/{id:guid}", async (Guid id, AdminDeleteRequest? request, HttpContext http,
+            IModerationRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } adminId) return Results.Unauthorized();
+            if (string.IsNullOrWhiteSpace(request?.Reason))
+                return Results.ValidationProblem(Problem("reason", "Say why this account is being deleted."));
+            if (id == adminId)
+                return Results.Problem("You cannot delete your own account.", statusCode: 409);
+
+            var deleted = await repo.DeleteUserAsync(id, adminId, request!.Reason!.Trim(), ct);
+            return deleted
+                ? Results.Ok(new { userId = id, deleted = true })
+                : Results.Problem("That account does not exist or has already been deleted.", statusCode: 404);
+        }).WithName("AdminDeleteUser");
+
+        admin.MapPatch("/listings/{id:guid}", async (Guid id, AdminListingEditRequest request, HttpContext http,
+            IModerationRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } adminId) return Results.Unauthorized();
+
+            var title = string.IsNullOrWhiteSpace(request.Title) ? null : request.Title!.Trim();
+            if (title is { Length: > 200 })
+                return Results.ValidationProblem(Problem("title", "Keep the title under 200 characters."));
+            if (title is { Length: < 2 })
+                return Results.ValidationProblem(Problem("title", "A title needs at least two characters."));
+
+            var author = string.IsNullOrWhiteSpace(request.AuthorText) ? null : request.AuthorText!.Trim();
+            if (author is { Length: > 200 })
+                return Results.ValidationProblem(Problem("authorText", "Keep the author under 200 characters."));
+
+            var condition = request.Condition?.Trim().ToUpperInvariant();
+            if (condition is not null && condition is not ("NEW" or "LIKE_NEW" or "GOOD" or "ACCEPTABLE"))
+                return Results.ValidationProblem(Problem("condition",
+                    "Condition must be NEW, LIKE_NEW, GOOD or ACCEPTABLE."));
+
+            if (request.PriceEgp is <= 0 or > 1_000_000)
+                return Results.ValidationProblem(Problem("priceEgp", "Enter a price between 1 and 1,000,000 EGP."));
+
+            var description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description!.Trim();
+            if (description is { Length: > 4000 })
+                return Results.ValidationProblem(Problem("description", "Keep the description under 4000 characters."));
+
+            var edit = new AdminListingEdit(title, author, request.PriceEgp, condition, request.GenreId, description);
+            var changed = string.Join(", ", new (string? Value, string Name)[]
+            {
+                (title, "title"), (author, "author"), (request.PriceEgp?.ToString(), "price"),
+                (condition, "condition"), (request.GenreId?.ToString(), "category"), (description, "description")
+            }.Where(pair => pair.Value is not null).Select(pair => pair.Name));
+
+            if (changed.Length == 0)
+                return Results.ValidationProblem(Problem("title", "Nothing to change."));
+
+            var edited = await repo.EditListingAsync(id, adminId, edit, $"Edited {changed}.", ct);
+            return edited
+                ? Results.Ok(new { listingId = id, edited = changed })
+                : Results.Problem("That listing does not exist or has been deleted.", statusCode: 404);
+        }).WithName("AdminEditListing");
+
+        admin.MapGet("/users", async (string? q, int? limit, IModerationRepository repo, CancellationToken ct) =>
+        {
+            var take = Math.Clamp(limit ?? 25, 1, 100);
+            var users = await repo.SearchUsersAsync(q, take, ct);
+            return Results.Ok(new { items = users, query = q ?? string.Empty });
+        }).WithName("AdminSearchUsers");
+
+        admin.MapGet("/users/{id:guid}", async (Guid id, IModerationRepository repo, CancellationToken ct) =>
+        {
+            var detail = await repo.GetUserAsync(id, ct);
+            return detail is null ? Results.NotFound() : Results.Ok(detail);
+        }).WithName("AdminGetUser");
+
+        admin.MapGet("/stats", async (IModerationRepository repo, CancellationToken ct) =>
+            Results.Ok(await repo.GetStatsAsync(ct))).WithName("AdminStats");
+
         return app;
+
     }
 
     private static string Reason(string? reason) =>

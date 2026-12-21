@@ -21,7 +21,7 @@ public sealed class UserRepository : IUserRepository
     {
         using var db = await _factory.OpenAsync(ct);
         var row = await db.QuerySingleOrDefaultAsync<UserRow>(
-            $"select {SelectColumns} from auth.users where lower(email) = lower(@email) limit 1",
+            $"select {SelectColumns} from auth.users where lower(email) = lower(@email) and deleted_at is null limit 1",
             new { email });
         return row?.ToDomain();
     }
@@ -30,7 +30,7 @@ public sealed class UserRepository : IUserRepository
     {
         using var db = await _factory.OpenAsync(ct);
         var row = await db.QuerySingleOrDefaultAsync<UserRow>(
-            $"select {SelectColumns} from auth.users where id = @id",
+            $"select {SelectColumns} from auth.users where id = @id and deleted_at is null",
             new { id });
         return row?.ToDomain();
     }
