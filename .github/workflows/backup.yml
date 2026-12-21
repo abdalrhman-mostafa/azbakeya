@@ -121,37 +121,56 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Quote every value before passing it to the remote Bash process.
-          remote_command="sudo -u ubuntu -H env \
-            DEPLOY_PATH=$(printf '%q' "$DEPLOY_PATH") \
-            MODE=$(printf '%q' "$BACKUP_MODE") \
-            RETENTION=$(printf '%q' "$BACKUP_RETENTION") \
-            GITHUB_REPOSITORY=$(printf '%q' "$REPOSITORY") \
-            GH_TOKEN=$(printf '%q' "$GH_TOKEN") \
-            BACKUP_SHA=$(printf '%q' "$BACKUP_SHA") \
-            BACKUP_PROVE=$(printf '%q' "$BACKUP_PROVE") \
-            bash -c 'set -euo pipefail
-              cd \"\$DEPLOY_PATH\"
-              git fetch origin main
-              git checkout --force \"\$BACKUP_SHA\"
-              if [ \"\$BACKUP_PROVE\" = 1 ]; then
-                echo \"===== 1/3 dump, restore it into a throwaway database, compare =====\"
-                MODE=restore-test bash deploy/backup-db.sh
-                echo \"===== 2/3 take a dump and upload it =====\"
-                MODE=backup bash deploy/backup-db.sh
-                echo \"===== 3/3 download that upload and restore it =====\"
-                MODE=restore-newest bash deploy/backup-db.sh
-              else
-                # MODE and RETENTION are already in this shell's environment.
-                bash deploy/backup-db.sh
-              fi'
+          # The remote half, kept in a file so nothing has to be escaped twice.
+          cat > "$RUNNER_TEMP/remote.sh" <<'REMOTE_SCRIPT'
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          git fetch origin main
+          git checkout --force "$BACKUP_SHA"
+          if [ "$BACKUP_PROVE" = 1 ]; then
+            echo "===== 1/3 dump, restore it into a throwaway database, compare ====="
+            MODE=restore-test bash deploy/backup-db.sh
+            echo "===== 2/3 take a dump and upload it ====="
+            MODE=backup bash deploy/backup-db.sh
+            echo "===== 3/3 download that upload and restore it ====="
+            MODE=restore-newest bash deploy/backup-db.sh
+          else
+            # MODE and RETENTION are already in this shell's environment.
+            bash deploy/backup-db.sh
+          fi
+          REMOTE_SCRIPT
+          # The heredoc above is indented with the YAML block; strip that indentation.
+          sed -i 's/^          //' "$RUNNER_TEMP/remote.sh"
+
+          # SSM hands the command to /bin/sh, which on Ubuntu is dash: it does not understand the
+          # $'...' form that printf %q produces for anything with a newline. The remote script is
+          # therefore pasted in literally between single quotes, newlines and all, which dash reads
+          # as one argument for bash.
+          if grep -q "'" "$RUNNER_TEMP/remote.sh"; then
+            echo "the remote script must not contain a single quote" >&2
+            exit 1
+          fi
+          # Comments are dropped because the whole script becomes one single-quoted argument, and a
+          # # inside that argument would be part of the command rather than a comment.
+          grep -v '^[[:space:]]*#' "$RUNNER_TEMP/remote.sh" > "$RUNNER_TEMP/remote-clean.sh"
+
+          {
+            printf 'sudo -u ubuntu -H env'
+            printf ' DEPLOY_PATH=%q' "$DEPLOY_PATH"
+            printf ' MODE=%q' "$BACKUP_MODE"
+            printf ' RETENTION=%q' "$BACKUP_RETENTION"
+            printf ' GITHUB_REPOSITORY=%q' "$REPOSITORY"
+            printf ' GH_TOKEN=%q' "$GH_TOKEN"
+            printf ' BACKUP_SHA=%q' "$BACKUP_SHA"
+            printf ' BACKUP_PROVE=%q' "$BACKUP_PROVE"
+            printf " bash -c '"
+            cat "$RUNNER_TEMP/remote-clean.sh"
+            printf "'"
+          } > "$RUNNER_TEMP/command.txt"
 
           jq -n \
-            --arg command "$remote_command" \
-            '{
-              commands: [$command],
-              executionTimeout: ["1500"]
-            }' > "$RUNNER_TEMP/ssm-parameters.json"
+            --rawfile command "$RUNNER_TEMP/command.txt" \
+            '{commands: [$command], executionTimeout: ["1500"]}' > "$RUNNER_TEMP/ssm-parameters.json"
 
           command_id=$(aws ssm send-command \
             --instance-ids "$EC2_INSTANCE_ID" \
