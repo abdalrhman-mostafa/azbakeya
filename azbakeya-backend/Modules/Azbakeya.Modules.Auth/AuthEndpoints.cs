@@ -50,11 +50,25 @@ public static class AuthEndpoints
             return Results.Created("/api/auth/me", new { user = UserResponse.From(outcome.User!) });
         }).RequireRateLimiting("auth").WithName("Register");
 
-        group.MapPost("/login", async (LoginRequest request, HttpContext http, AuthService auth, CancellationToken ct) =>
+        group.MapPost("/login", async (LoginRequest request, HttpContext http, AuthService auth,
+            ILoginThrottle throttle, CancellationToken ct) =>
         {
-            var outcome = await auth.LoginAsync(request, http.Request.Headers.UserAgent.ToString(), http.Connection.RemoteIpAddress?.ToString(), ct);
-            if (!outcome.Succeeded) return Results.Problem(outcome.Error, statusCode: outcome.StatusCode);
+            // The account being guessed at is the one that waits. The address limit still applies,
+            // but it is no longer the only thing standing between one account and a word list.
+            if (throttle.IsLocked(request.Email))
+                return Results.Problem(
+                    "Too many attempts on this account. Wait a few minutes and try again.",
+                    statusCode: StatusCodes.Status429TooManyRequests);
 
+            var outcome = await auth.LoginAsync(request, http.Request.Headers.UserAgent.ToString(), http.Connection.RemoteIpAddress?.ToString(), ct);
+            if (!outcome.Succeeded)
+            {
+                // Only a wrong password counts. A validation error is not a guess.
+                if (outcome.StatusCode == StatusCodes.Status401Unauthorized) throttle.RecordFailure(request.Email);
+                return Results.Problem(outcome.Error, statusCode: outcome.StatusCode);
+            }
+
+            throttle.Clear(request.Email);
             SetSessionCookie(http, outcome.SessionToken!, options);
             return Results.Ok(new { user = UserResponse.From(outcome.User!) });
         }).RequireRateLimiting("auth").WithName("Login");

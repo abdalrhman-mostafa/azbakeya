@@ -94,6 +94,8 @@ builder.Services.AddSingleton<IObjectStorage>(services =>
     return local;
 });
 builder.Services.AddSingleton<IOutboxWriter, OutboxWriter>();
+// Login failures are counted per account, so guessing at one account cannot lock out its neighbours.
+builder.Services.AddSingleton<ILoginThrottle, Azbakeya.Infrastructure.Auth.InMemoryLoginThrottle>();
 builder.Services.AddSingleton<INotificationWriter, NotificationWriter>();
 builder.Services.AddScoped<IExchangeRepository, ExchangeRepository>();
 builder.Services.AddScoped<IBookstoreRepository, BookstoreRepository>();
