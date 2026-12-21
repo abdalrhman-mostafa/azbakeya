@@ -176,14 +176,14 @@ function ContactDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title={`Contact ${seller.name}`}
+      title={tr("listing.contactTitle").replace("{seller}", seller.name)}
       description={tr("listing.messageNote")}
     >
       {!hasExternal && !ownListing && (
         <p className="t-body-sm mb-3 text-brown-2">
           {hydrated && !user
-            ? `Sign in to see how to reach ${seller.name}, here or on WhatsApp.`
-            : `${seller.name} has not added a WhatsApp number or a Facebook page yet, so the message goes through Azbakeya itself.`}
+            ? tr("listing.signInToReach").replace("{seller}", seller.name)
+            : tr("listing.noContact").replace("{seller}", seller.name)}
         </p>
       )}
 
@@ -220,10 +220,10 @@ function ContactDialog({
                 </span>
                 <span className="min-w-0">
                   <span className="block text-[14px] font-semibold text-brown">
-                    Sign in to message on Azbakeya
+                    {tr("listing.signInToMessage")}
                   </span>
                   <span className="block truncate text-[12.5px] text-muted">
-                    You come back to this listing
+                    {tr("listing.signInReturn")}
                   </span>
                 </span>
                 <ArrowRightIcon size={17} className="ml-auto text-muted rtl:-scale-x-100" />
@@ -245,7 +245,7 @@ function ContactDialog({
               </span>
               <span className="min-w-0">
                 <span className="block text-[14px] font-semibold text-brown">
-                  Message on WhatsApp
+                  {tr("listing.whatsappRow")}
                 </span>
                 <span className="block truncate text-[12.5px] text-muted tabular-nums">
                   {contact?.whatsappNumber}
@@ -269,7 +269,7 @@ function ContactDialog({
               </span>
               <span className="min-w-0">
                 <span className="block text-[14px] font-semibold text-brown">
-                  Message on Facebook
+                  {tr("listing.facebookRow")}
                 </span>
                 <span className="block truncate text-[12.5px] text-muted">
                   {seller.facebook?.replace(/^https:\/\/(www\.)?facebook\.com\//, "facebook.com/")}
@@ -289,14 +289,14 @@ function ContactDialog({
 
       {ownListing && (
         <p className="t-body-sm border-t border-rule pt-4 text-brown-2">
-          This is your listing, so there is nobody here to message. Buyers reach you through the
-          channels on your profile, and their messages land in your inbox.
+          {tr("listing.ownListing")}
         </p>
       )}
 
       <p className="mt-4 bg-oatmeal px-4 py-3 text-[12.5px] leading-relaxed text-muted">
-        The seller set this price. It is shown here exactly as they entered it and Azbakeya never
-        changes it.
+        {locale === "ar"
+          ? tr("book.priceNote")
+          : "The seller set this price. It is shown here exactly as they entered it and Azbakeya never changes it."}
       </p>
     </Modal>
   );
