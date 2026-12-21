@@ -52,7 +52,8 @@ function day(value: string) {
 }
 
 export function AdminConsole({ initialStats }: { initialStats: Stats }) {
-  const [tab, setTab] = useState<Tab>("overview");
+  // A queue with something in it is the reason to open this page, so that is where it lands.
+  const [tab, setTab] = useState<Tab>(initialStats.openReports > 0 ? "reports" : "overview");
   const [stats, setStats] = useState<Stats>(initialStats);
   const [reports, setReports] = useState<AdminReport[] | null>(null);
   const [query, setQuery] = useState("");
