@@ -215,7 +215,8 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
             "select coalesce(sum(views),0) from catalog.listing_daily_views where listing_id = @Id",
             new { Id = listingId });
 
-        Assert.Equal(before + 2, after);
+        // The same reader twice is one view: a refresh is not a second reader.
+        Assert.Equal(before + 1, after);
     }
 
     [Fact]
