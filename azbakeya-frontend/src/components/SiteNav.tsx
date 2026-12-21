@@ -285,6 +285,19 @@ export function SiteNav() {
             </button>
           </div>
 
+          {switchLocale && (
+            <Link
+              href={switchLocale === "ar" ? "/ar" : "/"}
+              hrefLang={switchLocale}
+              lang={switchLocale}
+              onClick={() => setMobileOpen(false)}
+              className="mt-4 flex min-h-12 items-center justify-between border-b border-rule text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown"
+            >
+              <span className="tracking-[0.18em] uppercase">Language</span>
+              <span>{LOCALE_LABEL[switchLocale]}</span>
+            </Link>
+          )}
+
           <nav aria-label="Mobile" className="mt-4 flex flex-col">
             {[...LINKS, ...(user ? [
               { href: "/favorites", label: "Favorites" },
