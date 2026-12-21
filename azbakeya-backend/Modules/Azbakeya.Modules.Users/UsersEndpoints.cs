@@ -14,6 +14,9 @@ public static class UsersEndpoints
     private static Dictionary<string, string[]> Problem(string field, string message) =>
         new() { [field] = new[] { message } };
 
+    private static Guid? UserId(HttpContext http) =>
+        Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+
     public static IEndpointRouteBuilder MapUsersEndpoints(this IEndpointRouteBuilder app)
     {
         var users = app.MapGroup("/api/users").WithTags("Users");
@@ -44,6 +47,35 @@ public static class UsersEndpoints
                 storeName = profile.StoreName
             });
         }).RequireRateLimiting("public").WithName("PublicUserProfile");
+
+        // A block is the person's own decision and takes effect on the next message: it stops
+        // messages both ways, and it stops a new thread from starting in either direction. Only the
+        // person who blocked can lift it, and nobody is told they were blocked.
+        users.MapPost("/{id:guid}/block", async (Guid id, HttpContext http, IChatRepository chat,
+            IUserRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            if (id == userId) return Results.Problem("You cannot block yourself.", statusCode: 400);
+            if (await repo.FindByIdAsync(id, ct) is null) return Results.NotFound();
+
+            await chat.BlockAsync(userId, id, ct);
+            return Results.NoContent();
+        }).RequireAuthorization().RequireRateLimiting("member-write").WithName("BlockUser");
+
+        users.MapDelete("/{id:guid}/block", async (Guid id, HttpContext http, IChatRepository chat,
+            CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+
+            await chat.UnblockAsync(userId, id, ct);
+            return Results.NoContent();
+        }).RequireAuthorization().WithName("UnblockUser");
+
+        users.MapGet("/me/blocks", async (HttpContext http, IChatRepository chat, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            return Results.Ok(new { ids = await chat.BlockedIdsAsync(userId, ct) });
+        }).RequireAuthorization().WithName("ListBlocks");
 
         users.MapPatch("/me", async (ProfileUpdateRequest request, HttpContext http,
             IUserRepository repo, ILocationRepository locations, CancellationToken ct) =>

@@ -29,6 +29,7 @@ public sealed class EmailAuthService
     private readonly ISessionTokenService _tokenService;
     private readonly IPasswordHasher _hasher;
     private readonly IClock _clock;
+    private readonly IEmailThrottle _throttle;
     private readonly EmailOptions _options;
 
     public EmailAuthService(
@@ -39,6 +40,7 @@ public sealed class EmailAuthService
         ISessionTokenService tokenService,
         IPasswordHasher hasher,
         IClock clock,
+        IEmailThrottle throttle,
         IOptions<EmailOptions> options)
     {
         _users = users;
@@ -48,6 +50,7 @@ public sealed class EmailAuthService
         _tokenService = tokenService;
         _hasher = hasher;
         _clock = clock;
+        _throttle = throttle;
         _options = options.Value;
     }
 
@@ -60,6 +63,10 @@ public sealed class EmailAuthService
     {
         if (string.IsNullOrWhiteSpace(user.Email)) return false;
         if (user.EmailVerifiedAt is not null) return false;
+
+        // The budget is checked before a token is issued, so a refused send leaves no live link
+        // behind and the next allowed request is the only one that works.
+        if (!_throttle.TryAcquire(user.Email, _clock.UtcNow)) return false;
 
         var token = _tokenService.CreateToken();
         var expiresAt = _clock.UtcNow.AddHours(Math.Max(_options.VerifyTokenHours, 1));
@@ -113,6 +120,10 @@ public sealed class EmailAuthService
 
         var user = await _users.FindByEmailAsync(email.Trim(), ct);
         if (user?.Email is null) return;
+
+        // Same budget as the confirmation link: a reset form cannot be used to fill an inbox, and
+        // the answer to the caller stays identical either way.
+        if (!_throttle.TryAcquire(user.Email, _clock.UtcNow)) return;
 
         var token = _tokenService.CreateToken();
         var minutes = Math.Max(_options.ResetTokenMinutes, 5);

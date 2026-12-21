@@ -4,6 +4,7 @@ using Azbakeya.Domain.Catalog;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 
 namespace Azbakeya.Modules.Catalog;
 
@@ -57,6 +58,20 @@ public static class EngagementEndpoints
         }).RequireAuthorization(Policies.VerifiedEmail).RequireRateLimiting("member-write").WithName("RemoveFavorite");
     }
 
+    /// <summary>
+    /// How much one account may say in a day, and how much of it to one person. Configuration, so a
+    /// test can set them to two and see the refusal, and so the numbers can be raised later without
+    /// a code change.
+    /// </summary>
+    private static int MessagesPerDay(IConfiguration config) =>
+        Math.Max(config.GetValue("Chat:Limits:MessagesPerDay", 200), 1);
+
+    private static int MessagesPerPersonPerDay(IConfiguration config) =>
+        Math.Max(config.GetValue("Chat:Limits:MessagesPerPersonPerDay", 30), 1);
+
+    private static IResult RateLimited(string detail) =>
+        Results.Problem(detail, statusCode: StatusCodes.Status429TooManyRequests);
+
     private static void MapChat(IEndpointRouteBuilder app)
     {
         var chat = app.MapGroup("/api/chat").WithTags("Chat").RequireAuthorization();
@@ -91,6 +106,11 @@ public static class EngagementEndpoints
             if (listing.SellerId == userId)
                 return Results.Problem("You cannot open a conversation about your own listing.", statusCode: 400);
 
+            // A block stops a thread before it starts, in both directions, so blocking somebody
+            // cannot be used to open a thread with them either.
+            if (await repo.IsBlockedAsync(userId, listing.SellerId, ct))
+                return Results.Problem("You cannot start a conversation with this person.", statusCode: 403);
+
             var conversation = await repo.GetOrCreateConversationAsync(listing.Id, userId, listing.SellerId, ct);
             return Results.Ok(new { conversationId = conversation.Id });
         }).RequireAuthorization(Policies.VerifiedEmail).RequireRateLimiting("member-write").WithName("StartConversation");
@@ -115,7 +135,7 @@ public static class EngagementEndpoints
         }).WithName("GetMessages");
 
         chat.MapPost("/conversations/{id:guid}/messages", async (Guid id, SendMessageRequest request, HttpContext http,
-            IChatRepository repo, CancellationToken ct) =>
+            IChatRepository repo, IConfiguration config, CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
 
@@ -130,6 +150,24 @@ public static class EngagementEndpoints
                 return Results.Problem("You are not part of this conversation.", statusCode: 403);
 
             var recipientId = conversation.BuyerId == userId ? conversation.SellerId : conversation.BuyerId;
+
+            if (await repo.IsBlockedAsync(userId, recipientId, ct))
+                return Results.Problem("You cannot message this person.", statusCode: 403);
+
+            // Two ceilings, counted from the messages themselves. The first stops one account from
+            // becoming a spam channel; the second stops it from leaning on one person.
+            var day = DateTimeOffset.UtcNow.AddHours(-24);
+            var perDay = MessagesPerDay(config);
+            var perPerson = MessagesPerPersonPerDay(config);
+
+            var toEveryone = await repo.CountSentSinceAsync(userId, null, day, ct);
+            if (toEveryone >= perDay)
+                return RateLimited($"You have sent {perDay} messages in the last day. Try again tomorrow.");
+
+            var toThisPerson = await repo.CountSentSinceAsync(userId, recipientId, day, ct);
+            if (toThisPerson >= perPerson)
+                return RateLimited($"You have sent {perPerson} messages to this person in the last day.");
+
             var message = await repo.AddMessageAsync(id, userId, recipientId, body, ct);
 
             return Results.Created($"/api/chat/conversations/{id}/messages",

@@ -29,4 +29,17 @@ public interface IChatRepository
     Task<ChatMessage> AddMessageAsync(Guid conversationId, Guid senderId, Guid recipientId, string body, CancellationToken ct);
     Task MarkReadAsync(Guid conversationId, Guid readerId, CancellationToken ct);
     Task<ChatUnread> GetUnreadAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>True when either of the two has blocked the other: a block stops messages both ways.</summary>
+    Task<bool> IsBlockedAsync(Guid one, Guid other, CancellationToken ct);
+
+    Task BlockAsync(Guid blockerId, Guid blockedId, CancellationToken ct);
+    Task UnblockAsync(Guid blockerId, Guid blockedId, CancellationToken ct);
+    Task<IReadOnlyList<Guid>> BlockedIdsAsync(Guid blockerId, CancellationToken ct);
+
+    /// <summary>
+    /// How many messages this sender has written since a moment, optionally only to one person.
+    /// The rows are the truth: no counter to drift, and one index answers it.
+    /// </summary>
+    Task<int> CountSentSinceAsync(Guid senderId, Guid? recipientId, DateTimeOffset since, CancellationToken ct);
 }

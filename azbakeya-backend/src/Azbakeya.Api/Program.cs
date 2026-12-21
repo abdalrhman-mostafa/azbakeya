@@ -57,6 +57,8 @@ else
         includeBody: isDevelopment));
 }
 
+builder.Services.AddSingleton<IEmailThrottle, InMemoryEmailThrottle>();
+
 builder.Services.AddScoped<IEmailTokenRepository, EmailTokenRepository>();
 builder.Services.AddScoped<IOAuthLoginStateStore, OAuthLoginStateStore>();
 if (isDevelopment && config.GetValue("Google:UseFakeClient", false))

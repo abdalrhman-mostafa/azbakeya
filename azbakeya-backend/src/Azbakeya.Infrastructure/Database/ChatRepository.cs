@@ -102,6 +102,69 @@ public sealed class ChatRepository : IChatRepository
         return message;
     }
 
+    public async Task<bool> IsBlockedAsync(Guid one, Guid other, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteScalarAsync<bool>("""
+            select exists (
+                select 1 from chat.blocks
+                 where (blocker_id = @one and blocked_id = @other)
+                    or (blocker_id = @other and blocked_id = @one))
+            """, new { one, other });
+    }
+
+    public async Task BlockAsync(Guid blockerId, Guid blockedId, CancellationToken ct)
+    {
+        if (blockerId == blockedId) return;
+
+        using var db = await _factory.OpenAsync(ct);
+        await db.ExecuteAsync("""
+            insert into chat.blocks (blocker_id, blocked_id)
+            values (@blockerId, @blockedId)
+            on conflict (blocker_id, blocked_id) do nothing
+            """, new { blockerId, blockedId });
+    }
+
+    public async Task UnblockAsync(Guid blockerId, Guid blockedId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        await db.ExecuteAsync("""
+            delete from chat.blocks where blocker_id = @blockerId and blocked_id = @blockedId
+            """, new { blockerId, blockedId });
+    }
+
+    public async Task<IReadOnlyList<Guid>> BlockedIdsAsync(Guid blockerId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var rows = await db.QueryAsync<Guid>(
+            "select blocked_id from chat.blocks where blocker_id = @blockerId order by created_at desc",
+            new { blockerId });
+        return rows.ToList();
+    }
+
+    public async Task<int> CountSentSinceAsync(Guid senderId, Guid? recipientId, DateTimeOffset since, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+
+        if (recipientId is { } recipient)
+        {
+            return await db.ExecuteScalarAsync<int>("""
+                select count(*)::int
+                  from chat.messages m
+                  join chat.conversations c on c.id = m.conversation_id
+                 where m.sender_id = @senderId
+                   and m.created_at >= @since
+                   and ((c.buyer_id = @senderId and c.seller_id = @recipient)
+                     or (c.seller_id = @senderId and c.buyer_id = @recipient))
+                """, new { senderId, recipient, since });
+        }
+
+        return await db.ExecuteScalarAsync<int>("""
+            select count(*)::int from chat.messages
+             where sender_id = @senderId and created_at >= @since
+            """, new { senderId, since });
+    }
+
     public async Task<ChatUnread> GetUnreadAsync(Guid userId, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
