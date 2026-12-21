@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/format";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiGet, apiMutate } from "@/lib/api";
 import { AdminClient, type AdminReport } from "@/components/AdminClient";
@@ -47,8 +48,9 @@ function number(value: number) {
   return new Intl.NumberFormat("en-GB").format(value);
 }
 
+// Cairo, formatted the same on the server and in the browser, so the console hydrates cleanly.
 function day(value: string) {
-  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return formatDate(value);
 }
 
 export function AdminConsole({ initialStats }: { initialStats: Stats }) {

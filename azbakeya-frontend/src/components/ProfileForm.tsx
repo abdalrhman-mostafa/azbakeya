@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CheckIcon } from "@/components/icons";
 import { useSession } from "@/components/session";
+import { formatDate } from "@/lib/format";
 import { fieldErrors } from "@/components/AuthForms";
 import { districtsOf } from "@/components/use-locations";
 import { apiMutate } from "@/lib/api";
@@ -51,11 +52,9 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
   const [verificationError, setVerificationError] = useState<string | null>(null);
 
   const districts = districtsOf(locations, form.governorate);
-  const memberSince = new Date(user.createdAt).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  // Cairo, the same on the server and in the browser. A bare toLocaleDateString read the
+  // visitor's own clock here, which disagreed with the server render and broke hydration.
+  const memberSince = formatDate(user.createdAt);
 
   async function resendVerification() {
     setVerificationError(null);
