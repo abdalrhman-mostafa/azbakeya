@@ -1,13 +1,21 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Domain.Users;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 namespace Azbakeya.Modules.Users;
 
 public sealed record ProfileUpdateRequest(string? FullName, string? WhatsappNumber, string? FacebookUrl, short? DistrictId);
+
+/// <summary>
+/// Closing your own account. The email is the deliberate act, typed out; the password is asked for
+/// when the account has one, and a Google-only account has none.
+/// </summary>
+public sealed record DeleteAccountRequest(string? Email, string? Password);
 
 public static class UsersEndpoints
 {
@@ -89,6 +97,60 @@ public static class UsersEndpoints
 
             return Results.Ok(new { items });
         }).RequireAuthorization().WithName("ListBlocks");
+
+        // A copy of what the site holds about this account, for the account holder. One JSON file,
+        // theirs to keep: no admin, no email to the operator, no waiting.
+        users.MapGet("/me/export", async (HttpContext http, IUserRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+
+            var data = await repo.ExportAsync(userId, ct);
+            if (data is null) return Results.Unauthorized();
+
+            var json = JsonSerializer.SerializeToUtf8Bytes(data, new JsonSerializerOptions
+            {
+                WriteIndented = true
+            });
+
+            return Results.File(json, "application/json",
+                $"azbakeya-account-{DateTimeOffset.UtcNow:yyyy-MM-dd}.json");
+        }).RequireAuthorization().WithName("ExportMyAccount");
+
+        // Closing the account is the account holder's own move, and it is irreversible from here:
+        // the row is stamped and banned, contact details are cleared, listings come off the shop and
+        // every session is revoked. A moderator can still see what happened, as with a deletion made
+        // in the console.
+        users.MapDelete("/me", async ([FromBody] DeleteAccountRequest? request, HttpContext http, IUserRepository repo,
+            IPasswordHasher hasher, IClock clock, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+
+            var user = await repo.FindByIdAsync(userId, ct);
+            if (user is null) return Results.Unauthorized();
+
+            // An administrator is closed by another administrator: the site must not be able to lock
+            // itself out of moderation from a profile page.
+            if (user.AccountType == AccountType.ADMIN)
+                return Results.Problem("An administrator account is closed by another administrator.",
+                    statusCode: StatusCodes.Status403Forbidden);
+
+            if (string.IsNullOrWhiteSpace(request?.Email) ||
+                !string.Equals(request.Email.Trim(), user.Email, StringComparison.OrdinalIgnoreCase))
+                return Results.ValidationProblem(Problem("email",
+                    "Type the email address on this account to confirm."));
+
+            if (user.PasswordHash is not null &&
+                (string.IsNullOrEmpty(request?.Password) ||
+                 !hasher.Verify(request.Password, user.PasswordHash)))
+                return Results.ValidationProblem(Problem("password", "That password is not right."));
+
+            var closed = await repo.CloseAccountAsync(userId, clock.UtcNow, ct);
+            if (!closed)
+                return Results.Problem("This account is already closed.",
+                    statusCode: StatusCodes.Status409Conflict);
+
+            return Results.NoContent();
+        }).RequireAuthorization().WithName("DeleteMyAccount");
 
         users.MapPatch("/me", async (ProfileUpdateRequest request, HttpContext http,
             IUserRepository repo, ILocationRepository locations, CancellationToken ct) =>

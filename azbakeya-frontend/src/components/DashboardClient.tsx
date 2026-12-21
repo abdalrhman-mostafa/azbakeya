@@ -33,6 +33,10 @@ const NEXT_STATUS: Partial<Record<ListingStatus, ListingStatus[]>> = {
   Expired: ["Active"],
 };
 
+// Delete is EXPIRED under the hood, and only these statuses may become EXPIRED: a sold or
+// exchanged listing has no moves at all, so offering Delete there is a button the server refuses.
+const CAN_DELETE: ListingStatus[] = ["Draft", "Active", "Reserved"];
+
 const API_STATUS: Record<string, string> = {
   Active: "ACTIVE",
   Reserved: "RESERVED",
@@ -65,6 +69,13 @@ export function DashboardClient({
     }
   }
   const [pendingDelete, setPendingDelete] = useState<BookListing | null>(null);
+
+  // Removed rows are the ones the person deleted: they stay, so the listing can be published
+  // again, but they belong at the end of the list rather than at the top of it.
+  const sorted = useMemo(
+    () => [...items].sort((a, b) => Number(a.status === "Expired") - Number(b.status === "Expired")),
+    [items],
+  );
 
   const metrics = useMemo(() => {
     const active = items.filter((item) => item.status === "Active").length;
@@ -108,8 +119,9 @@ export function DashboardClient({
         </div>
 
         <ul className="mt-4 space-y-2.5">
-          {items.map((listing) => {
+          {sorted.map((listing) => {
             const nextStatuses = NEXT_STATUS[listing.status] ?? [];
+            const canDelete = CAN_DELETE.includes(listing.status);
             return (
               <li
                 key={listing.id}
@@ -136,7 +148,10 @@ export function DashboardClient({
                       >
                         {listing.title}
                       </Link>
-                      <StatusBadge status={listing.status} />
+                      <StatusBadge
+                        status={listing.status}
+                        label={listing.status === "Expired" ? "Removed" : undefined}
+                      />
                     </div>
                     <p className="mt-0.5 truncate text-[12.5px] text-author">
                       {listing.author}
@@ -207,7 +222,7 @@ export function DashboardClient({
                     <ArrowRightIcon size={14} />
                   </Link>
 
-                  {listing.status !== "Deleted" && (
+                  {canDelete && (
                     <button
                       type="button"
                       onClick={() => setPendingDelete(listing)}
@@ -232,7 +247,7 @@ export function DashboardClient({
         open={pendingDelete !== null}
         onClose={() => setPendingDelete(null)}
         title="Delete this listing?"
-        description="Buyers stop seeing it on the site. You can publish it again from your dashboard whenever you want."
+        description="It leaves the shop and moves to the bottom of this list as Removed. You can publish it again whenever you want."
         size="sm"
         footer={
           <div className="flex gap-2">

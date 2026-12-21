@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckIcon, ScanIcon, UploadIcon, XIcon } from "@/components/icons";
 import { ApiError, apiMutate } from "@/lib/api";
 import {
@@ -193,6 +193,73 @@ export function SellForm({
   const [lookup, setLookup] = useState<LookupState>({ status: "idle" });
   const [scanned, setScanned] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // A draft kept in this browser. The about page promises that drafts save as you go, and a
+  // refresh used to throw away every field: a new listing only existed once Publish or Save Draft
+  // was pressed. Editing an existing listing is left alone, because that one already has a row.
+  const draftKey = existing ? null : "azb-sell-draft";
+  const draftRestored = useRef(false);
+  const [restoredDraft, setRestoredDraft] = useState(false);
+
+  useEffect(() => {
+    if (!draftKey || draftRestored.current) return;
+    draftRestored.current = true;
+    try {
+      const raw = window.localStorage.getItem(draftKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as Record<string, unknown>;
+      // After hydration, never during it: the server has no storage to read, so restoring in the
+      // first render would be a hydration mismatch on every field.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setForm((current) => {
+        const next = { ...current };
+        const text = (key: keyof typeof next) => {
+          const value = saved[key as string];
+          if (typeof value === "string") (next as Record<string, unknown>)[key as string] = value;
+        };
+        (["title", "author", "isbn", "description", "price", "quantity", "publisher", "edition",
+          "pageCount", "coverUrl"] as const).forEach(text);
+
+        // A stored choice that is no longer in the list it came from would leave a picker blank.
+        const condition = saved.condition;
+        if (condition === "New" || condition === "Like New" || condition === "Good" ||
+            condition === "Acceptable") next.condition = condition;
+        const listingType = saved.listingType;
+        if (listingType === "For Sale" || listingType === "Exchange" ||
+            listingType === "Sale or Exchange") next.listingType = listingType;
+        const language = saved.language;
+        if (language === "Arabic" || language === "English" || language === "French" ||
+            language === "German") next.language = language;
+        if (typeof saved.genre === "string" && genres.some((g) => g.nameEn === saved.genre)) {
+          next.genre = saved.genre;
+        }
+        if (typeof saved.governorate === "string" && governorateNames.includes(saved.governorate)) {
+          next.governorate = saved.governorate;
+        }
+        if (typeof saved.district === "string" &&
+            districtsFor(next.governorate).some((d) => d.name === saved.district)) {
+          next.district = saved.district;
+        }
+        return next;
+      });
+      setRestoredDraft(true);
+    } catch {
+      // A draft this browser cannot read is not worth a broken page.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (!draftKey || published) return;
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(draftKey, JSON.stringify(form));
+      } catch {
+        // Storage full or turned off: the form still works, it just is not kept.
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [draftKey, form, published]);
 
   const districts = districtsFor(form.governorate);
   const exchangeOnly = form.listingType === "Exchange";
@@ -481,6 +548,13 @@ export function SellForm({
         await apiMutate(`/api/listings/${listingId}/status`, "POST", { status: "ACTIVE" });
       }
 
+      if (draftKey) {
+        try {
+          window.localStorage.removeItem(draftKey);
+        } catch {
+          // Nothing to clear if storage is unavailable.
+        }
+      }
       setPhotoFailures(failures);
       setSavedListingId(listingId ?? null);
       setPublished(action === "save" ? "saved" : action === "draft" ? "draft" : "live");
@@ -1157,6 +1231,13 @@ export function SellForm({
           </p>
         </fieldset>
       </div>
+
+      {restoredDraft && !existing && (
+        <p className="text-[12px] leading-relaxed text-taupe">
+          Your draft from this browser was put back. Photos are not kept: add them again if you had
+          chosen any.
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-2.5">
         {!existing && (

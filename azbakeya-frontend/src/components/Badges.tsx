@@ -48,10 +48,17 @@ const STATUS_STYLE: Record<ListingStatus, string> = {
   Deleted: "text-muted",
 };
 
-export function StatusBadge({ status }: { status: ListingStatus }) {
+export function StatusBadge({
+  status,
+  label,
+}: {
+  status: ListingStatus;
+  /** The word a page shows for this status, when "Expired" is not what the person did. */
+  label?: string;
+}) {
   return (
     <span className={cx(BASE, "border border-rule px-2 py-1", STATUS_STYLE[status])}>
-      {status}
+      {label ?? status}
     </span>
   );
 }

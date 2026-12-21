@@ -130,13 +130,6 @@ export function SiteNav() {
             {user ? (
               <>
                 <Link
-                  href="/favorites"
-                  aria-label="Favorites"
-                  className="hidden size-11 items-center justify-center text-brown-2 transition-colors duration-[140ms] ease-out hover:text-brown sm:flex"
-                >
-                  <HeartIcon size={17} />
-                </Link>
-                <Link
                   href="/messages"
                   aria-label={
                     unreadMessages > 0 ? `Messages, ${unreadMessages} unread` : "Messages"
@@ -153,7 +146,7 @@ export function SiteNav() {
                     type="button"
                     onClick={() => setAccountOpen((value) => !value)}
                     aria-expanded={accountOpen}
-                    aria-haspopup="menu"
+                    aria-controls="account-panel"
                     className="flex h-11 items-center gap-2 border border-rule-2 px-2.5 text-[10px] tracking-[0.2em] uppercase text-brown-2 transition-colors duration-[140ms] ease-out hover:border-brown hover:text-brown"
                   >
                     <span className="flex size-6 items-center justify-center bg-brown text-[9px] tracking-normal text-cream-2">
@@ -170,7 +163,7 @@ export function SiteNav() {
 
                   {account.mounted && (
                     <div
-                      role="menu"
+                      id="account-panel"
                       data-origin="top-right"
                       data-state={account.state}
                       className="menu-pop absolute right-0 z-50 mt-1 w-60 border border-rule-2 bg-cream-2 py-1"
@@ -345,7 +338,6 @@ function MenuLink({
   return (
     <Link
       href={href}
-      role="menuitem"
       className="flex items-center gap-2.5 px-3.5 py-2.5 text-[10px] tracking-[0.16em] uppercase text-brown-2 transition-colors duration-[140ms] hover:bg-cream hover:text-brown"
     >
       <span className="text-muted">{icon}</span>

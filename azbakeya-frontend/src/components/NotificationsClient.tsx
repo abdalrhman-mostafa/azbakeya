@@ -6,20 +6,39 @@ import { cx, pill, pillBase, pillSize } from "@/lib/ui";
 import { formatTime, relativeDays } from "@/lib/format";
 
 export function NotificationsClient() {
-  const { items, unreadCount, markRead, markAllRead } = useNotifications();
+  const { items, unreadCount, loaded, signedIn, hydrated, markRead, markAllRead } = useNotifications();
+
+  // Three states before the list is the answer: not hydrated yet, no account, and the first read
+  // still on its way. Only the last one used to be missing, and it read as "Nothing unread".
+  if (!hydrated) {
+    return <p className="text-[13px] text-taupe">Checking for notifications…</p>;
+  }
+
+  if (!signedIn) {
+    return (
+      <p className="text-[13px] leading-relaxed text-taupe">
+        <Link href="/login?next=%2Fnotifications" className="font-semibold text-brown underline">
+          Sign in
+        </Link>{" "}
+        to see your notifications.
+      </p>
+    );
+  }
 
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
-        <p className="text-[13px] text-taupe tabular-nums">
-          {unreadCount === 0
-            ? "Nothing unread"
-            : `${unreadCount} unread`}
+        <p className="text-[13px] text-taupe tabular-nums" aria-live="polite">
+          {!loaded
+            ? "Checking for notifications…"
+            : unreadCount === 0
+              ? "Nothing unread"
+              : `${unreadCount} unread`}
         </p>
         <button
           type="button"
           onClick={markAllRead}
-          disabled={unreadCount === 0}
+          disabled={!loaded || unreadCount === 0}
           className={cx(pillBase, pillSize.sm, pill.oatmeal)}
         >
           Mark all as read

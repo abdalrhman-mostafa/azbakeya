@@ -25,13 +25,22 @@ function useSellerContact(sellerId: string) {
   const { user, hydrated } = useSession();
   const [fetched, setFetched] = useState<{ sellerId: string; contact: Contact } | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // A request that fails is an answer too. Without this the control sat on "Loading contact
+  // details…" for as long as the page was open, which reads as a site that never finishes loading.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!hydrated || !user) return;
     let live = true;
     apiGet<Contact>(`/api/contact/sellers/${sellerId}`)
       .then((value) => {
-        if (live && value) setFetched({ sellerId, contact: value });
+        if (!live) return;
+        if (value) setFetched({ sellerId, contact: value });
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (live) setFailed(true);
       })
       .finally(() => {
         if (live) setLoaded(true);
@@ -39,7 +48,7 @@ function useSellerContact(sellerId: string) {
     return () => {
       live = false;
     };
-  }, [hydrated, user, sellerId]);
+  }, [hydrated, user, sellerId, attempt]);
 
   // Derived, not stored: a signed-out visitor never sees a contact, whatever was fetched
   // before they signed out, and a different seller never inherits the previous answer.
@@ -47,7 +56,18 @@ function useSellerContact(sellerId: string) {
   const contact =
     signedIn && fetched && fetched.sellerId === sellerId ? fetched.contact : null;
 
-  return { signedIn, hydrated, contact, loaded: signedIn && loaded };
+  return {
+    signedIn,
+    hydrated,
+    contact,
+    loaded: signedIn && loaded,
+    failed: signedIn && failed,
+    retry: () => {
+      setFailed(false);
+      setLoaded(false);
+      setAttempt((value) => value + 1);
+    },
+  };
 }
 
 export function SellerContact({
@@ -59,7 +79,7 @@ export function SellerContact({
   sellerName: string;
   path: string;
 }) {
-  const { signedIn, contact } = useSellerContact(sellerId);
+  const { signedIn, contact, loaded, failed, retry } = useSellerContact(sellerId);
 
   // Signed out is also the server's answer, so the way to sign in is in the HTML a visitor gets
   // without JavaScript. A signed-in visitor's client swaps it for the real buttons.
@@ -78,8 +98,23 @@ export function SellerContact({
   const waHref = contact ? whatsAppHref(contact.whatsappNumber) : null;
   const fbHref = contact ? facebookHref(contact.facebookUrl) : null;
 
+  if (!contact && failed) {
+    return (
+      <p className="t-meta max-w-[260px] text-muted">
+        The contact details did not load.{" "}
+        <button type="button" onClick={retry} className="font-semibold text-brown underline">
+          Try again
+        </button>
+      </p>
+    );
+  }
+
   if (!contact) {
-    return <p className="t-meta max-w-[260px] text-muted">Loading contact details…</p>;
+    return (
+      <p className="t-meta max-w-[260px] text-muted" aria-live="polite">
+        {loaded ? "This seller's contact details are not available right now." : "Loading contact details…"}
+      </p>
+    );
   }
 
   if (!waHref && !fbHref) {

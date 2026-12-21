@@ -213,8 +213,16 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
     if (emailIssue) next.email = emailIssue;
     const weak = passwordProblem(form.password);
     if (weak) next.password = weak;
-    if (!form.governorate) next.governorate = "Choose your governorate.";
-    if (!form.district) next.district = "Choose your district.";
+    // A bookstore answers the address once: the main branch's. Asking for the same governorate and
+    // district a second time, further down the same form, is the duplicate this used to be.
+    if (sellerType === "Bookstore") {
+      if (!form.branchGovernorate) next.branchGovernorate = "Choose the store's governorate.";
+      if (!form.branchDistrict) next.branchDistrict = "Choose the store's district.";
+      if (!form.branchStreet.trim()) next.branchStreet = "Enter the store's street address.";
+    } else {
+      if (!form.governorate) next.governorate = "Choose your governorate.";
+      if (!form.district) next.district = "Choose your district.";
+    }
     if (phone.problem) next.phone = phone.problem;
     if (sellerType === "Bookstore" && !storeName) next.storeName = "Enter your store name.";
     if (!form.terms) next.terms = "Accept the terms and privacy policy to continue.";
@@ -225,7 +233,12 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
       return;
     }
 
-    const district = districts.find((item) => item.name === form.district);
+    const addressGovernorate =
+      sellerType === "Bookstore" ? form.branchGovernorate : form.governorate;
+    const addressDistrict = sellerType === "Bookstore" ? form.branchDistrict : form.district;
+    const district = districtsOf(locations, addressGovernorate).find(
+      (item) => item.name === addressDistrict,
+    );
     const e164 = phone.value!;
 
     setPending(true);
@@ -242,7 +255,8 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
         // The API already set the session cookie, so the header can show the account right away.
         adoptUser(body.user);
         if (district) {
-          // Registration has no district field; keep the one he picked on his profile.
+          // Registration has no district field of its own; the district answered above is kept on
+          // the profile, so the account sells from where the person said they are.
           try {
             await apiMutate("/api/users/me", "PATCH", {
               fullName: name,
@@ -251,6 +265,19 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
             });
           } catch {
             // A profile that failed to save is not a failed account; he can set it on /profile.
+          }
+        }
+        if (sellerType === "Bookstore" && form.branchStreet.trim()) {
+          // The store's address was asked for on this form, so it is created here rather than
+          // dropped: the branch is what buyers read on the store page.
+          try {
+            await apiMutate("/api/bookstores/me/branches", "POST", {
+              label: "Main branch",
+              streetAddress: form.branchStreet.trim(),
+              districtId: district?.id ?? null,
+            });
+          } catch {
+            // Not a failed account either: the branch can be added on the store page.
           }
         }
         setSentTo(email);
@@ -353,7 +380,11 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field id="register-branch-governorate" label="Main branch governorate">
+            <Field
+              id="register-branch-governorate"
+              label="Main branch governorate"
+              error={errors.branchGovernorate}
+            >
               <select
                 id="register-branch-governorate"
                 name="branchGovernorate"
@@ -372,7 +403,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
                 ))}
               </select>
             </Field>
-            <Field id="register-branch-district" label="District">
+            <Field id="register-branch-district" label="Store district" error={errors.branchDistrict}>
               <select
                 id="register-branch-district"
                 name="branchDistrict"
@@ -390,7 +421,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
               </select>
             </Field>
           </div>
-          <Field id="register-branch-street" label="Street">
+          <Field id="register-branch-street" label="Store street" error={errors.branchStreet}>
             <input
               id="register-branch-street"
               name="branchStreet"
@@ -431,6 +462,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
         />
       </Field>
 
+      {sellerType === "Individual" && (
       <div className="grid grid-cols-2 gap-3">
         <Field
           id="register-governorate"
@@ -473,6 +505,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
           </select>
         </Field>
       </div>
+      )}
 
       <Field id="register-phone" label="Phone number" error={errors.phone}>
         <input

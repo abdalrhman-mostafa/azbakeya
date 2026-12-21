@@ -48,7 +48,7 @@ export default function AboutPage() {
             {
               icon: <BookIcon size={18} />,
               title: "List",
-              body: "Title, condition, your price, photos. Drafts save as you go.",
+              body: "Title, condition, your price, photos. Drafts save as you go in this browser.",
             },
             {
               icon: <MessageIcon size={18} />,

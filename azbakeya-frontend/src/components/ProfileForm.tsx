@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CheckIcon } from "@/components/icons";
+import { Modal } from "@/components/Modal";
 import { useSession } from "@/components/session";
 import { formatDate } from "@/lib/format";
 import { fieldErrors } from "@/components/AuthForms";
 import { districtsOf } from "@/components/use-locations";
-import { apiGet, apiMutate } from "@/lib/api";
+import { ApiError, apiGet, apiMutate } from "@/lib/api";
 import { facebookHref, whatsAppHref } from "@/lib/contact";
 import type { Locations } from "@/lib/live-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
@@ -24,6 +25,8 @@ export interface ProfileUser {
   districtId: number | null;
   createdAt: string;
   emailVerified?: boolean;
+  /** False for a Google-only account: there is no password to confirm a closure with. */
+  hasPassword?: boolean;
 }
 
 /**
@@ -32,7 +35,7 @@ export interface ProfileUser {
  */
 export function ProfileForm({ user, locations }: { user: ProfileUser; locations: Locations }) {
   const router = useRouter();
-  const { refresh } = useSession();
+  const { refresh, signOut } = useSession();
 
   const currentDistrict = locations.districts.find((d) => d.id === user.districtId) ?? null;
   const currentGovernorate =
@@ -128,6 +131,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
   }
 
   return (
+    <>
     <form
       className="mt-6 space-y-4"
       onSubmit={(event) => {
@@ -396,5 +400,171 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
         </dl>
       </div>
     </form>
+
+    <AccountDataCard
+      email={user.email ?? ""}
+      hasPassword={user.hasPassword !== false}
+      onClosed={async () => {
+        await signOut();
+        router.push("/");
+      }}
+    />
+    </>
+  );
+}
+
+/**
+ * The account holder's own two rights, on their own page: a copy of what the site holds about
+ * them, and the way to close the account without writing to an administrator and waiting.
+ *
+ * It sits outside the profile form: both of these are not a field, and a delete button inside a
+ * form that saves a profile is a button that submits the wrong thing.
+ */
+function AccountDataCard({
+  email,
+  hasPassword,
+  onClosed,
+}: {
+  email: string;
+  hasPassword: boolean;
+  onClosed: () => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [confirmEmail, setConfirmEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function close() {
+    setPending(true);
+    setFailure(null);
+    setErrors({});
+    try {
+      await apiMutate("/api/users/me", "DELETE", {
+        email: confirmEmail.trim(),
+        password: hasPassword ? password : undefined,
+      });
+      await onClosed();
+    } catch (cause) {
+      if (cause instanceof ApiError) {
+        setErrors(
+          Object.fromEntries(
+            Object.entries(cause.fieldErrors).map(([field, messages]) => [field, messages[0]]),
+          ),
+        );
+        if (Object.keys(cause.fieldErrors).length === 0) setFailure(cause.message);
+      } else {
+        setFailure("The account was not closed. Try again.");
+      }
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 border border-rule bg-white p-5 sm:p-6">
+      <h2 className="font-display text-[20px] font-semibold text-brown">Your data</h2>
+      <p className="mt-1.5 max-w-xl text-[12.5px] leading-relaxed text-taupe">
+        A copy of everything this account has on Azbakeya, yours to keep, and the way out if you
+        want the account closed. Neither one needs an administrator.
+      </p>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <a
+          href="/api/users/me/export"
+          download
+          className={cx(pillBase, pillSize.md, pill.outline)}
+        >
+          Download my data
+        </a>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={cx(pillBase, pillSize.md, "text-coral hover:bg-coral/10")}
+        >
+          Delete my account
+        </button>
+      </div>
+      <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+        The download is a JSON file: your profile, your listings, your messages, your exchanges and
+        your notifications.
+      </p>
+
+      <Modal
+        open={open}
+        onClose={() => {
+          if (!pending) setOpen(false);
+        }}
+        title="Close this account?"
+        description="Your listings come off the shop, your contact details are cleared and you are signed out everywhere. This cannot be undone from here."
+        size="sm"
+        footer={
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => setOpen(false)}
+              className={cx(pillBase, pillSize.md, pill.oatmeal, "flex-1 disabled:opacity-60")}
+            >
+              Keep my account
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void close()}
+              className={cx(pillBase, pillSize.md, pill.coral, "flex-1 disabled:opacity-60")}
+            >
+              {pending ? "Closing…" : "Close account"}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="close-email" className={label}>
+              Type {email} to confirm
+            </label>
+            <input
+              id="close-email"
+              value={confirmEmail}
+              onChange={(event) => setConfirmEmail(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              className={field}
+            />
+            {errors.email && (
+              <p role="alert" className="mt-1 text-[12px] font-medium text-coral">
+                {errors.email}
+              </p>
+            )}
+          </div>
+          {hasPassword && (
+            <div>
+              <label htmlFor="close-password" className={label}>
+                Your password
+              </label>
+              <input
+                id="close-password"
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="current-password"
+                className={field}
+              />
+              {errors.password && (
+                <p role="alert" className="mt-1 text-[12px] font-medium text-coral">
+                  {errors.password}
+                </p>
+              )}
+            </div>
+          )}
+          {failure && (
+            <p role="alert" className="border border-coral/40 bg-coral/8 px-3 py-2 text-[12.5px] text-coral">
+              {failure}
+            </p>
+          )}
+        </div>
+      </Modal>
+    </div>
   );
 }

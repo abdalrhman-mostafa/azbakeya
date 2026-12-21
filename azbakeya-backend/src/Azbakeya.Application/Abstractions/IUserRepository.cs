@@ -66,4 +66,18 @@ public interface IUserRepository
     /// email cannot take over an account that already exists.
     /// </summary>
     Task<GoogleLinkResult> LinkOrCreateGoogleUserAsync(GoogleUserInfo identity, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>
+    /// Closes the account from the account holder's own request: stamped, banned so an open session
+    /// stops working on its next request, contact details cleared, what they published taken off the
+    /// shop, and every session revoked. The rows stay for the record, as a moderator's deletion does.
+    /// </summary>
+    Task<bool> CloseAccountAsync(Guid userId, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>
+    /// Everything this account has on the site, as plain JSON-ready data: the profile, the listings,
+    /// favourites, the messages they sent, the exchange proposals, notifications, blocks and a store
+    /// with its branches. Null when the account does not exist.
+    /// </summary>
+    Task<Dictionary<string, object>?> ExportAsync(Guid userId, CancellationToken ct);
 }

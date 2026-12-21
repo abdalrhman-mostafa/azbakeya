@@ -57,6 +57,9 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             new("email_verified", (user.EmailVerifiedAt is not null).ToString().ToLowerInvariant()),
             new("created_at", user.CreatedAt.ToString("O")),
             new("needs_onboarding", user.NeedsOnboarding.ToString().ToLowerInvariant()),
+            // A Google-only account has no password, and the profile page asks for one only when
+            // there is one to ask for.
+            new("has_password", (user.PasswordHash is not null).ToString().ToLowerInvariant()),
             new("session_id", session.SessionId.ToString())
         };
 

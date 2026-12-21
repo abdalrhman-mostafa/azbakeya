@@ -32,7 +32,9 @@ public sealed record UserResponse(
     string? FacebookUrl,
     bool EmailVerified,
     DateTimeOffset CreatedAt,
-    bool NeedsOnboarding)
+    bool NeedsOnboarding,
+    /// <summary>False for a Google-only account, which has no password to confirm with.</summary>
+    bool HasPassword)
 {
     public static UserResponse From(User user) => new(
         user.Id,
@@ -46,7 +48,8 @@ public sealed record UserResponse(
         user.FacebookUrl,
         user.EmailVerifiedAt is not null,
         user.CreatedAt,
-        user.NeedsOnboarding);
+        user.NeedsOnboarding,
+        user.PasswordHash is not null);
 }
 
 public sealed record AuthOutcome(bool Succeeded, int StatusCode, string? Error, User? User, string? SessionToken)

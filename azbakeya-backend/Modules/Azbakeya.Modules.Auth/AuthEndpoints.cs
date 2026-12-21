@@ -133,7 +133,8 @@ public static class AuthEndpoints
             principal.FindFirstValue("facebook"),
             bool.TryParse(principal.FindFirstValue("email_verified"), out var verified) && verified,
             DateTimeOffset.Parse(principal.FindFirstValue("created_at") ?? DateTimeOffset.UtcNow.ToString("O")),
-            bool.TryParse(principal.FindFirstValue("needs_onboarding"), out var onboarding) && onboarding);
+            bool.TryParse(principal.FindFirstValue("needs_onboarding"), out var onboarding) && onboarding,
+            bool.TryParse(principal.FindFirstValue("has_password"), out var hasPassword) && hasPassword);
     }
 
     private static Dictionary<string, string[]> ToProblem(IReadOnlyDictionary<string, string>? errors)

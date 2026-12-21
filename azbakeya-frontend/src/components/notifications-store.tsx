@@ -23,6 +23,11 @@ export interface UnreadMessages {
 interface NotificationsValue {
   items: AppNotification[];
   unreadCount: number;
+  /** False until the first read has answered, so a page never shows "nothing" before it knows. */
+  loaded: boolean;
+  /** Whether anybody is signed in yet, so a page can tell "no account" from "nothing unread". */
+  signedIn: boolean;
+  hydrated: boolean;
   messageUnread: UnreadMessages;
   markRead: (id: string) => void;
   markAllRead: () => void;
@@ -79,6 +84,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [messageUnread, setMessageUnread] = useState<UnreadMessages>(NO_UNREAD);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const { user, hydrated } = useSession();
 
   // Both counters come from one place and one timer, so the bell and the messages badge can never
@@ -105,6 +111,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       );
     }
     if (unread) setMessageUnread({ conversations: unread.conversations, messages: unread.messages });
+    setLoaded(true);
   }, []);
 
   // Notifications belong to an account, so a visitor with no session is not asked for them: the
@@ -155,6 +162,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const value = useMemo<NotificationsValue>(
     () => ({
       items: shown,
+      loaded: signedIn && loaded,
+      signedIn,
+      hydrated,
       unreadCount: shown.filter((item) => item.unread).length,
       messageUnread: signedIn ? messageUnread : NO_UNREAD,
       markRead,
@@ -162,7 +172,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       refresh: () => void load(),
       error,
     }),
-    [shown, signedIn, messageUnread, markRead, markAllRead, load, error],
+    [shown, signedIn, hydrated, loaded, messageUnread, markRead, markAllRead, load, error],
   );
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>;

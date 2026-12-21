@@ -311,4 +311,107 @@ public sealed class UserRepository : IUserRepository
             Id, DisplayName, AccountType, Verified, Bio, WhatsappNumber, FacebookUrl,
             DistrictId, CreatedAt, StoreName);
     }
+
+    public async Task<bool> CloseAccountAsync(Guid userId, DateTimeOffset now, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        using var tx = db.BeginTransaction();
+
+        // Banned as well as stamped, like a moderator's deletion: a session that is already open is
+        // refused on its next request and every read filters the row out. The contact details go,
+        // because they are the part of the row that belongs to a person rather than to a record.
+        var affected = await db.ExecuteAsync("""
+            update auth.users
+               set deleted_at = @now, account_status = 'BANNED', updated_at = @now,
+                   whatsapp_number = null, facebook_url = null, avatar_url = null
+             where id = @userId and deleted_at is null
+            """, new { userId, now }, tx);
+
+        if (affected == 0) return false;
+
+        // What they published stops being offered. The rows stay, stamped, so a buyer's history and
+        // the moderation record still make sense.
+        await db.ExecuteAsync("""
+            update catalog.listings
+               set deleted_at = @now, updated_at = @now
+             where seller_id = @userId and deleted_at is null
+            """, new { userId, now }, tx);
+
+        await db.ExecuteAsync("""
+            update auth.user_sessions set revoked_at = @now
+             where user_id = @userId and revoked_at is null
+            """, new { userId, now }, tx);
+
+        await db.ExecuteAsync("delete from notifications.push_tokens where user_id = @userId",
+            new { userId }, tx);
+
+        tx.Commit();
+        return true;
+    }
+
+    public async Task<Dictionary<string, object>?> ExportAsync(Guid userId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+
+        var account = await RowsAsync(db, """
+            select full_name, email, phone, whatsapp_number, facebook_url, account_type,
+                   account_status, district_id, created_at, email_verified_at
+              from auth.users where id = @userId
+            """, new { userId });
+        if (account.Count == 0) return null;
+
+        // Only what is theirs: their own messages, not the other side of a conversation, and only
+        // the listings they published. A block names the other account so the reader can recognise
+        // it, and nothing else about that person.
+        return new Dictionary<string, object>
+        {
+            ["exportedAt"] = DateTimeOffset.UtcNow,
+            ["account"] = account[0],
+            ["listings"] = await RowsAsync(db, """
+                select id, title, author_text, isbn_13, condition, listing_type, price_egp, quantity,
+                       description, status, created_at, updated_at
+                  from catalog.listings where seller_id = @userId order by created_at
+                """, new { userId }),
+            ["favorites"] = await RowsAsync(db, """
+                select l.title, l.author_text, f.created_at
+                  from catalog.favorites f join catalog.listings l on l.id = f.listing_id
+                 where f.user_id = @userId order by f.created_at
+                """, new { userId }),
+            ["messagesSent"] = await RowsAsync(db, """
+                select conversation_id, body, created_at
+                  from chat.messages where sender_id = @userId order by created_at
+                """, new { userId }),
+            ["exchangeProposals"] = await RowsAsync(db, """
+                select id, target_listing_id, status, cash_difference_egp, created_at, completed_at
+                  from exchange.proposals
+                 where proposer_id = @userId or receiver_id = @userId
+                 order by created_at
+                """, new { userId }),
+            ["notifications"] = await RowsAsync(db, """
+                select title_en, body_en, created_at, read_at
+                  from notifications.notifications where recipient_id = @userId order by created_at
+                """, new { userId }),
+            ["blocks"] = await RowsAsync(db, """
+                select blocked_id, created_at from chat.blocks where blocker_id = @userId
+                """, new { userId }),
+            ["store"] = await RowsAsync(db, """
+                select store_name, bio, created_at from auth.bookstore_profiles where user_id = @userId
+                """, new { userId }),
+            ["storeBranches"] = await RowsAsync(db, """
+                select label, street_address, district_id, phone, working_hours
+                  from auth.bookstore_branches where store_user_id = @userId
+                """, new { userId }),
+        };
+    }
+
+    /// <summary>Rows as plain dictionaries, so the export is JSON without a type per table.</summary>
+    private static async Task<List<object>> RowsAsync(
+        System.Data.IDbConnection db, string sql, object param)
+    {
+        var rows = await db.QueryAsync(sql, param);
+        return rows
+            .Select(row => (object)new Dictionary<string, object>(
+                (IDictionary<string, object>)row))
+            .ToList();
+    }
 }
