@@ -62,7 +62,7 @@ export function MessagesClient({
     void apiMutate(`/api/chat/conversations/${openConversationId}/read`, "POST")
       .then(refreshCounters)
       .catch(() => undefined);
-  }, [openConversationId, seed]);
+  }, [openConversationId, seed, refreshCounters]);
 
   function open(id: string) {
     if (id !== activeId) {
