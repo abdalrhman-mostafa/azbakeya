@@ -19,7 +19,7 @@ import {
 import { NotificationMenu } from "@/components/NotificationMenu";
 import { UnreadBadge } from "@/components/UnreadBadge";
 import { useNotifications } from "@/components/notifications-store";
-import { Wordmark } from "@/components/Wordmark";
+import { Wordmark, WordmarkLatin } from "@/components/Wordmark";
 import { usePresence } from "@/lib/motion";
 import { useSession } from "@/components/session";import { cx } from "@/lib/ui";
 
@@ -98,11 +98,7 @@ export function SiteNav() {
           <Link href="/" className="flex items-center gap-3.5" aria-label="Azbakeya home">
             <Wordmark />
             <span aria-hidden="true" className="hidden h-6 w-px bg-rule-2 sm:block" />
-            <span className="hidden text-[10px] leading-tight tracking-[0.34em] uppercase text-brown-2 sm:block">
-              Azbakeya
-              <br />
-              <span className="tracking-[0.22em] text-muted">Books</span>
-            </span>
+            <WordmarkLatin className="hidden sm:block" />
           </Link>
 
           <nav aria-label="Main" className="hidden items-center gap-7 lg:flex">
