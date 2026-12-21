@@ -707,7 +707,7 @@ export function SellForm({
               }}
               aria-invalid={Boolean(errors.title)}
               className={field}
-              placeholder="The Alchemist"
+              placeholder={locale === "ar" ? "الحرافيش" : "The Alchemist"}
             />
           </Field>
           <Field id="sell-author" label={tr("sell.author")} error={errors.author}>
@@ -721,7 +721,7 @@ export function SellForm({
               }}
               aria-invalid={Boolean(errors.author)}
               className={field}
-              placeholder="Paulo Coelho"
+              placeholder={locale === "ar" ? "نجيب محفوظ" : "Paulo Coelho"}
             />
           </Field>
           <div className="sm:col-span-2">
@@ -794,7 +794,7 @@ export function SellForm({
               }}
               aria-invalid={Boolean(errors.publisher)}
               className={field}
-              placeholder="HarperOne"
+              placeholder={locale === "ar" ? "دار الشروق" : "HarperOne"}
             />
           </Field>
           <Field id="sell-edition" label={tr("sell.edition")} error={errors.edition}>
@@ -808,7 +808,7 @@ export function SellForm({
               }}
               aria-invalid={Boolean(errors.edition)}
               className={field}
-              placeholder="2nd edition, 2019"
+              placeholder={locale === "ar" ? "الطبعة الثانية، 2019" : "2nd edition, 2019"}
             />
           </Field>
           <Field id="sell-pages" label={tr("sell.pages")} error={errors.pageCount}>
