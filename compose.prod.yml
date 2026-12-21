@@ -29,8 +29,19 @@
 
 name: azbakeya
 
+# Every container writes the same capped log. Docker's default json-file driver grows without a
+# limit, which is a slow disk-full waiting to happen, and it keeps the failure nobody looked at until
+# the disk is the problem. 10 MB per file, five files, so a service keeps roughly the last 50 MB of
+# its output: enough to see what a 500 was, bounded enough to never matter.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   postgres:
+    logging: *default-logging
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -55,6 +66,7 @@ services:
     #   - "127.0.0.1:5432:5432"
 
   api:
+    logging: *default-logging
     # See the note at the top: set by the deploy, empty for a local build.
     image: ${API_IMAGE:-azbakeya-api:local}
     build:
@@ -117,6 +129,7 @@ services:
       - edge
 
   worker:
+    logging: *default-logging
     image: ${WORKER_IMAGE:-azbakeya-worker:local}
     build:
       context: ./azbakeya-backend
@@ -145,6 +158,7 @@ services:
       - edge
 
   frontend:
+    logging: *default-logging
     image: ${FRONTEND_IMAGE:-azbakeya-frontend:local}
     build:
       context: ./azbakeya-frontend
@@ -176,6 +190,7 @@ services:
       - edge
 
   caddy:
+    logging: *default-logging
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on:

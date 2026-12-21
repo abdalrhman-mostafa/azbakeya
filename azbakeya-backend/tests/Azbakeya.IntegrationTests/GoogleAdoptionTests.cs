@@ -62,8 +62,10 @@ public class GoogleAdoptionTests : IClassFixture<ApiFactory>
         // Google returns the same address, verified. This is the adoption.
         using var scope = _factory.Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+        // A subject per run: the identity table is keyed by it, and a fixed one would find the row an
+        // earlier run left behind instead of adopting this account.
         var linked = await users.LinkOrCreateGoogleUserAsync(
-            new GoogleUserInfo("google-subject-1", email, true, "Adopted Owner", null),
+            new GoogleUserInfo($"google-{Guid.NewGuid():N}", email, true, "Adopted Owner", null),
             DateTimeOffset.UtcNow, CancellationToken.None);
         Assert.Equal(GoogleLinkStatus.Linked, linked.Status);
 

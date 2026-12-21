@@ -99,7 +99,10 @@ public class GoogleSignInApiTests : IClassFixture<GoogleApiFactory>
         var callback = await browser.GetAsync($"/api/auth/google/callback?state={state}&code=test-code");
 
         Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
-        Assert.Equal("http://localhost:3000/dashboard", callback.Headers.Location!.ToString());
+        // A Google signup creates the account and signs the browser in, then asks for the details
+        // Google never provides before it lets the person loose on the site. The landing page is
+        // kept, so finishing the step goes where the sign-in was headed.
+        Assert.StartsWith("http://localhost:3000/register/complete?returnTo=", callback.Headers.Location!.ToString());
         Assert.Contains("azb_session", SetCookies(callback));
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/auth/me")).StatusCode);
 

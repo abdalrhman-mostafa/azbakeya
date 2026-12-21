@@ -1,0 +1,273 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useSession } from "@/components/session";
+import { districtsOf } from "@/components/use-locations";
+import { fieldErrors } from "@/components/AuthForms";
+import { apiMutate } from "@/lib/api";
+import { checkPhone } from "@/lib/phone";
+import type { Locations } from "@/lib/live-locations";
+import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
+import { SpinnerIcon } from "@/components/icons";
+
+/**
+ * The registration details a Google sign-in never asks for, in one form: phone, governorate and
+ * district, how the account sells, and the terms.
+ *
+ * The rules are the email form's rules, and the API decides: the same phone normalisation, the same
+ * district lookup, the same "store name is required for a bookstore", the same terms checkbox. What
+ * differs is only that the account already exists, so the button finishes it rather than creating it.
+ */
+export function CompleteRegistration({
+  locations,
+  accountType,
+  returnTo,
+}: {
+  locations: Locations;
+  accountType: string;
+  returnTo: string;
+}) {
+  const router = useRouter();
+  const { refresh } = useSession();
+
+  const [sellerType, setSellerType] = useState<"Individual" | "Bookstore">(
+    accountType === "BOOKSTORE" ? "Bookstore" : "Individual",
+  );
+  // An administrator sells as an individual and cannot become a bookstore here: the role is not
+  // something a form hands out.
+  const canChooseType = accountType !== "ADMIN";
+
+  const [form, setForm] = useState({
+    phone: "",
+    governorate: "",
+    district: "",
+    storeName: "",
+    terms: false,
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState(false);
+  const [skipping, setSkipping] = useState(false);
+
+  const districts = districtsOf(locations, form.governorate);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const phone = checkPhone(form.phone);
+    const district = districts.find((item) => item.name === form.district);
+
+    const next: Record<string, string> = {};
+    if (phone.problem) next.phone = phone.problem;
+    if (!form.governorate) next.governorate = "Choose your governorate.";
+    if (!form.district || !district) next.district = "Choose your district.";
+    if (sellerType === "Bookstore" && !form.storeName.trim())
+      next.storeName = "Enter your store name.";
+    if (!form.terms) next.terms = "Accept the terms and privacy policy to continue.";
+
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    setPending(true);
+    try {
+      await apiMutate("/api/users/me/onboarding", "POST", {
+        phone: phone.value,
+        districtId: district?.id,
+        accountType: sellerType === "Bookstore" ? "BOOKSTORE" : "INDIVIDUAL",
+        storeName: sellerType === "Bookstore" ? form.storeName.trim() : undefined,
+        acceptedTerms: form.terms,
+      });
+      await refresh();
+      router.push(returnTo);
+      router.refresh();
+    } catch (cause) {
+      setErrors(fieldErrors(cause));
+      setPending(false);
+    }
+  }
+
+  async function skip() {
+    setSkipping(true);
+    try {
+      await apiMutate("/api/users/me/onboarding/skip", "POST");
+    } catch {
+      // Answering "later" is not worth a failed screen: the account is signed in either way, and
+      // the step will simply be offered again next time.
+    }
+    router.push(returnTo);
+    router.refresh();
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4" noValidate>
+      {canChooseType && (
+        <fieldset>
+          <legend className={label}>Account type</legend>
+          <div className="flex gap-2">
+            {(["Individual", "Bookstore"] as const).map((type) => (
+              <button
+                key={type}
+                type="button"
+                aria-pressed={sellerType === type}
+                onClick={() => setSellerType(type)}
+                className={cx(
+                  "h-11 flex-1 rounded-none text-[13.5px] font-semibold transition-colors duration-[140ms] ease-out",
+                  sellerType === type ? "bg-lavender text-white" : "bg-oatmeal text-charcoal hover:bg-sand",
+                )}
+              >
+                {type}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      {errors.form && (
+        <p role="alert" className="border border-coral/40 bg-coral/8 px-3 py-2 text-[12.5px] font-medium text-coral">
+          {errors.form}
+        </p>
+      )}
+
+      <Field id="complete-phone" label="Phone number" error={errors.phone}>
+        <input
+          id="complete-phone"
+          name="phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          value={form.phone}
+          onChange={(event) => setForm({ ...form, phone: event.target.value })}
+          className={field}
+          placeholder="+20 100 000 0000"
+        />
+      </Field>
+      <p className="-mt-2 text-[11.5px] text-muted">
+        This is the number a buyer opens on WhatsApp when they want a book you listed.
+      </p>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field id="complete-governorate" label="Governorate" error={errors.governorate}>
+          <select
+            id="complete-governorate"
+            name="governorate"
+            value={form.governorate}
+            onChange={(event) =>
+              setForm({ ...form, governorate: event.target.value, district: "" })
+            }
+            className={field}
+          >
+            <option value="">Choose</option>
+            {locations.governorates.map((g) => (
+              <option key={g.id} value={g.name}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id="complete-district" label="District" error={errors.district}>
+          <select
+            id="complete-district"
+            name="district"
+            value={form.district}
+            disabled={!form.governorate}
+            onChange={(event) => setForm({ ...form, district: event.target.value })}
+            className={cx(field, "disabled:opacity-50")}
+          >
+            <option value="">Choose</option>
+            {districts.map((d) => (
+              <option key={d.id} value={d.name}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      {sellerType === "Bookstore" && (
+        <Field id="complete-store" label="Store name" error={errors.storeName}>
+          <input
+            id="complete-store"
+            name="storeName"
+            autoComplete="organization"
+            value={form.storeName}
+            onChange={(event) => setForm({ ...form, storeName: event.target.value })}
+            className={field}
+            placeholder="Diwan Bookstore"
+          />
+        </Field>
+      )}
+
+      <div>
+        <label className="flex cursor-pointer items-start gap-2.5 text-[12.5px] leading-relaxed text-taupe">
+          <input
+            type="checkbox"
+            name="terms"
+            checked={form.terms}
+            onChange={(event) => setForm({ ...form, terms: event.target.checked })}
+            className="mt-0.5 size-4 shrink-0 accent-[#8879b0]"
+          />
+          <span>
+            I agree to the{" "}
+            <Link href="/about#terms" className="font-semibold text-charcoal hover:underline">
+              Terms of Service
+            </Link>{" "}
+            and{" "}
+            <Link href="/about#privacy" className="font-semibold text-charcoal hover:underline">
+              Privacy Policy
+            </Link>
+            . Listings are free and Azbakeya takes no commission.
+          </span>
+        </label>
+        {errors.terms && (
+          <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+            {errors.terms}
+          </p>
+        )}
+      </div>
+
+      <button type="submit" disabled={pending || skipping} className={cx(pillBase, pillSize.lg, pill.lavender, "w-full")}>
+        {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
+        {pending ? "Saving…" : "Finish setting up"}
+      </button>
+
+      <p className="pt-1 text-center text-[12.5px] text-taupe">
+        <button
+          type="button"
+          onClick={() => void skip()}
+          disabled={pending || skipping}
+          className="font-semibold text-charcoal underline"
+        >
+          {skipping ? "Taking you in…" : "I will do this later"}
+        </button>{" "}
+        — you can add both from your profile at any time.
+      </p>
+    </form>
+  );
+}
+
+function Field({
+  id,
+  label: text,
+  error,
+  children,
+}: {
+  id: string;
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className={label}>
+        {text}
+      </label>
+      {children}
+      {error && (
+        <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

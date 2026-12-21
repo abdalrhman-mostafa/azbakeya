@@ -31,7 +31,8 @@ public sealed record UserResponse(
     string? WhatsappNumber,
     string? FacebookUrl,
     bool EmailVerified,
-    DateTimeOffset CreatedAt)
+    DateTimeOffset CreatedAt,
+    bool NeedsOnboarding)
 {
     public static UserResponse From(User user) => new(
         user.Id,
@@ -44,7 +45,8 @@ public sealed record UserResponse(
         user.WhatsappNumber,
         user.FacebookUrl,
         user.EmailVerifiedAt is not null,
-        user.CreatedAt);
+        user.CreatedAt,
+        user.NeedsOnboarding);
 }
 
 public sealed record AuthOutcome(bool Succeeded, int StatusCode, string? Error, User? User, string? SessionToken)

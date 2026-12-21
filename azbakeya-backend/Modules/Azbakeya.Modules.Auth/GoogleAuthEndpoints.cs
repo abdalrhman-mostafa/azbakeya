@@ -83,7 +83,17 @@ public static class GoogleAuthEndpoints
             {
                 case GoogleSignInStatus.SignedIn when result.SessionToken is not null:
                     AuthEndpoints.SetSessionCookie(http, result.SessionToken, authOptions);
-                    return Results.Redirect(origin + GoogleAuthService.SafeReturnTo(result.ReturnTo));
+                    var landOn = GoogleAuthService.SafeReturnTo(result.ReturnTo);
+
+                    // Google never asks for a phone, a governorate or a district, and an account
+                    // without them cannot be reached from its own listing. A new Google account, and
+                    // an older one that is still missing them, is sent to the step that asks, with
+                    // the page it wanted kept so it lands there once the step is done or skipped.
+                    if (result.NeedsOnboarding)
+                        return Results.Redirect(
+                            $"{origin}/register/complete?returnTo={Uri.EscapeDataString(landOn)}");
+
+                    return Results.Redirect(origin + landOn);
 
                 case GoogleSignInStatus.EmailUnverified:
                     return Results.Redirect($"{origin}/login?google=email-unverified");

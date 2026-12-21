@@ -163,6 +163,20 @@ jobs:
           echo "$output"
           echo "$output" | grep -q "executed=0"
 
+      # Item two of the scorecard, automated: a package with a known advisory fails the build
+      # instead of waiting for someone to remember to look. Transitive packages are included, since
+      # that is where the ones nobody chose live.
+      - name: Known vulnerabilities in the packages
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: |
+          set -euo pipefail
+          output=$(dotnet list Azbakeya.slnx package --vulnerable --include-transitive 2>&1)
+          echo "$output"
+          if echo "$output" | grep -qiE 'has the following vulnerable packages|> (Critical|High|Moderate|Low)'; then
+            echo "A package with a known vulnerability is referenced." >&2
+            exit 1
+          fi
+
       - name: Unit tests
         working-directory: ${{ steps.locate.outputs.dir }}
         run: dotnet test tests/Azbakeya.UnitTests -c Release --no-build --logger "console;verbosity=normal"

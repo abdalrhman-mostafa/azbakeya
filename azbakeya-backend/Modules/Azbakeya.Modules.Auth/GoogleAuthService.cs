@@ -14,7 +14,13 @@ public enum GoogleSignInStatus
     NotConfigured
 }
 
-public sealed record GoogleSignInResult(GoogleSignInStatus Status, string? SessionToken, string? ReturnTo, Guid? UserId);
+public sealed record GoogleSignInResult(
+    GoogleSignInStatus Status,
+    string? SessionToken,
+    string? ReturnTo,
+    Guid? UserId,
+    /// <summary>True when the account still owes the registration details Google never asks for.</summary>
+    bool NeedsOnboarding = false);
 
 /// <summary>Where to send the browser, and the state that must come back with it.</summary>
 public sealed record GoogleStart(string Url, string State);
@@ -101,7 +107,13 @@ public sealed class GoogleAuthService
         if (!outcome.Succeeded || outcome.SessionToken is null)
             return new GoogleSignInResult(GoogleSignInStatus.Failed, null, round.ReturnTo, userId);
 
-        return new GoogleSignInResult(GoogleSignInStatus.SignedIn, outcome.SessionToken, round.ReturnTo, userId);
+        // A Google signup creates the account and signs the person in, but it never asked for a phone
+        // or a district. Those are what make the account usable, so the callback sends them to the
+        // step that asks, once, and comes back here afterwards.
+        var needsOnboarding = outcome.User?.NeedsOnboarding ?? false;
+
+        return new GoogleSignInResult(
+            GoogleSignInStatus.SignedIn, outcome.SessionToken, round.ReturnTo, userId, needsOnboarding);
     }
 
     /// <summary>Only a path on this site is a legal place to land: never another host.</summary>

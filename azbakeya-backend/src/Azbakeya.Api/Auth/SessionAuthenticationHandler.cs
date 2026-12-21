@@ -56,6 +56,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             new("account_status", user.AccountStatus.ToString()),
             new("email_verified", (user.EmailVerifiedAt is not null).ToString().ToLowerInvariant()),
             new("created_at", user.CreatedAt.ToString("O")),
+            new("needs_onboarding", user.NeedsOnboarding.ToString().ToLowerInvariant()),
             new("session_id", session.SessionId.ToString())
         };
 

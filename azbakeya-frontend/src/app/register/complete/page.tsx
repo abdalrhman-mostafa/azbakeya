@@ -1,0 +1,77 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { CompleteRegistration } from "@/components/CompleteRegistration";
+import { apiGetServer } from "@/lib/api-server";
+import { liveLocations } from "@/lib/live-locations";
+import { BookmarkIcon } from "@/components/icons";
+import { readParam } from "@/lib/browse";
+
+export const metadata: Metadata = {
+  title: "Finish your account",
+  description: "The last details of your Azbakeya account: your phone and where you sell from.",
+};
+
+interface SessionUser {
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  districtId: number | null;
+  accountType: string;
+  needsOnboarding?: boolean;
+}
+
+/**
+ * The rest of registration, for an account that signed up with Google.
+ *
+ * Google gives a name and a confirmed address and stops there, so this is where the phone and the
+ * governorate are asked for, with the same rules the email form uses. The step is shown once: an
+ * account that has finished it, or answered "later", goes straight on to where it was headed.
+ */
+export default async function CompleteRegistrationPage({
+  searchParams,
+}: PageProps<"/register/complete">) {
+  const sp = await searchParams;
+  const returnTo = safeReturnTo(readParam(sp.returnTo));
+
+  const me = await apiGetServer<{ user: SessionUser }>("/api/auth/me");
+  if (!me?.user) redirect(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+  if (!me.user.needsOnboarding) redirect(returnTo);
+
+  const locations = await liveLocations();
+
+  return (
+    <div className="mx-auto max-w-lg px-4 py-14 sm:py-16">
+      <div className="border border-rule bg-white p-7 sm:p-8">
+        <span className="flex size-11 items-center justify-center rounded-none bg-lavender/14">
+          <BookmarkIcon size={21} className="text-lavender" />
+        </span>
+        <h1 className="mt-4 text-[26px] font-bold tracking-[-0.02em] text-charcoal">
+          One more step, {firstName(me.user.fullName)}
+        </h1>
+        <p className="mt-1.5 text-[13.5px] leading-relaxed text-taupe">
+          Google gave us your name and your email. Two things are still missing: a phone number
+          buyers can reach you on, and the governorate you sell from.
+        </p>
+
+        <div className="mt-6">
+          <CompleteRegistration
+            locations={locations}
+            accountType={me.user.accountType}
+            returnTo={returnTo}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Only a path on this site is a legal place to land: never another host. */
+function safeReturnTo(value: string | undefined): string {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/dashboard";
+  if (value.includes("\\") || value.includes(":")) return "/dashboard";
+  return value;
+}
+
+function firstName(fullName: string): string {
+  return fullName.trim().split(/\s+/)[0] || "welcome";
+}

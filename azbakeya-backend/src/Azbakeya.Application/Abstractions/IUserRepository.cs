@@ -42,6 +42,22 @@ public interface IUserRepository
     Task<PublicUserProfile?> FindPublicProfileAsync(Guid id, CancellationToken ct);
 
     Task<bool> SetEmailVerifiedAsync(Guid userId, DateTimeOffset verifiedAt, CancellationToken ct);
+
+    /// <summary>
+    /// Finishes the registration details a Google sign-in never asks for: the phone a buyer reaches,
+    /// and the district the seller sells from. Stamps the row so the step is asked once.
+    /// </summary>
+    Task CompleteOnboardingAsync(Guid userId, string? phone, short? districtId, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>Records "later": the step was shown, and is not shown again on every sign-in.</summary>
+    Task SkipOnboardingAsync(Guid userId, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>
+    /// Changes how an account sells, and only while it has published nothing: a listing carries a
+    /// denormalised copy of the seller type, so switching afterwards would rewrite rows a person
+    /// already published. Returns false when the account has listings and was left alone.
+    /// </summary>
+    Task<bool> SetSellingAccountTypeAsync(Guid userId, AccountType accountType, CancellationToken ct);
     Task<bool> SetPasswordHashAsync(Guid userId, string passwordHash, CancellationToken ct);
 
     /// <summary>

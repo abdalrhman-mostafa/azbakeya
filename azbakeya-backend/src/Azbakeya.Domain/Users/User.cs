@@ -16,5 +16,16 @@ public sealed record User
     public DateTimeOffset? EmailVerifiedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 
+    /// <summary>When the person finished, or skipped, the details a Google sign-in never asks for.</summary>
+    public DateTimeOffset? OnboardingCompletedAt { get; init; }
+
     public bool CanSignIn => AccountStatus is AccountStatus.ACTIVE or AccountStatus.PENDING_VERIFICATION;
+
+    /// <summary>
+    /// True while the account still owes the registration details that only the email form asks for:
+    /// a phone a buyer can reach, and a district to sell from. Asked once: finishing the step or
+    /// answering "later" stamps the row, so nobody is nagged on every sign-in.
+    /// </summary>
+    public bool NeedsOnboarding =>
+        OnboardingCompletedAt is null && (Phone is null || DistrictId is null);
 }

@@ -1,0 +1,121 @@
+# Watch production, and say so when it is not well.
+#
+# There was no error visibility at all: an endpoint answered 500 for hours and the only witness was
+# a container log nobody reads. This is the free half of the fix. Every ten minutes it asks the site
+# three questions a broken deploy cannot lie about, and when the answer is bad it opens one GitHub
+# issue, which emails the owner. When the site is healthy again it closes that issue with a comment.
+#
+# Why here and not a paid service: the repository already exists, its notifications already reach
+# him, and nothing needs a card. What it cannot see is a bug that never throws, which is why the API
+# also counts its own 5xx responses and reports them at /health/report.
+#
+# One issue, never a new one per failure: `Production alert` is found by title and reused.
+
+name: Watch production
+
+on:
+  schedule:
+    # Every ten minutes. GitHub runs scheduled workflows from the default branch.
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: watch-production
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Probe the live site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ask the site how it is
+        id: probe
+        run: |
+          set -uo pipefail
+
+          fail=""
+          report_code=$(curl -sS -o /tmp/report.json -w '%{http_code}' --max-time 20 https://azbakeya.com/health/report || echo "000")
+          echo "/health/report -> $report_code"
+          cat /tmp/report.json 2>/dev/null || true
+          echo
+          if [ "$report_code" != "200" ]; then
+            detail=$(jq -r '"status=\(.status) database=\(.database) errors15m=\(.errorsLast15Minutes) errors1h=\(.errorsLastHour)"' /tmp/report.json 2>/dev/null || echo "no report body")
+            fail="${fail}health/report:$report_code ($detail);"
+          fi
+
+          for path in / /browse /login; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://azbakeya.com$path" || echo "000")
+            echo "$path -> $code"
+            if [ "$code" != "200" ]; then fail="${fail}$path:$code;"; fi
+          done
+
+          if [ -n "$fail" ]; then
+            echo "unhealthy: $fail"
+            {
+              echo "ok=false"
+              echo "detail<<EOF"
+              echo "$fail"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "healthy"
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "detail=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open the alert, or close it
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          PROBE_OK: ${{ steps.probe.outputs.ok }}
+          PROBE_DETAIL: ${{ steps.probe.outputs.detail }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          script: |
+            const title = 'Production alert';
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            const open = await github.rest.issues.listForRepo({
+              owner, repo, state: 'open', per_page: 100
+            });
+            const existing = open.data.find((issue) => issue.title === title);
+            const now = new Date().toISOString();
+
+            if (process.env.PROBE_OK !== 'true') {
+              const body = [
+                `The production watchdog found a problem at ${now}.`,
+                '',
+                '```',
+                (process.env.PROBE_DETAIL || 'no detail').trim(),
+                '```',
+                '',
+                `Run: ${process.env.RUN_URL}`,
+                '',
+                'What the checks mean: `health/report` answers 503 when the database is unreachable or',
+                'when the API has answered a 5xx in the last fifteen minutes, and the three page probes',
+                'are the pages a person lands on. Container logs on the host are capped at 50 MB per',
+                'service, so `docker logs` still has the failure when you look.'
+              ].join('\n');
+
+              if (existing) {
+                await github.rest.issues.createComment({
+                  owner, repo, issue_number: existing.number, body
+                });
+              } else {
+                await github.rest.issues.create({ owner, repo, title, body });
+              }
+            } else if (existing) {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: existing.number,
+                body: `Healthy again at ${now}. Run: ${process.env.RUN_URL}`
+              });
+              await github.rest.issues.update({
+                owner, repo, issue_number: existing.number, state: 'closed'
+              });
+            }

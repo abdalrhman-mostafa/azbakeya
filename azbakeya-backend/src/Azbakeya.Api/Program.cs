@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Azbakeya.Api.Auth;
 using Azbakeya.Api.Development;
 using Azbakeya.Api.Endpoints;
+using Azbakeya.Api.Health;
 using Azbakeya.Api.Middleware;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Infrastructure.Database;
@@ -58,7 +59,19 @@ else
 
 builder.Services.AddScoped<IEmailTokenRepository, EmailTokenRepository>();
 builder.Services.AddScoped<IOAuthLoginStateStore, OAuthLoginStateStore>();
-builder.Services.AddHttpClient<IGoogleOAuthClient, GoogleOAuthClient>();
+if (isDevelopment && config.GetValue("Google:UseFakeClient", false))
+{
+    // A local stack cannot complete a real Google round trip, so the two network calls are replaced
+    // and nothing else is. Development plus an explicit setting, and compose.prod.yml is Production.
+    builder.Services.AddSingleton<IGoogleOAuthClient, DevelopmentGoogleClient>();
+}
+else
+{
+    builder.Services.AddHttpClient<IGoogleOAuthClient, GoogleOAuthClient>();
+}
+
+// Every 5xx, counted so /health/report can answer for it. See ErrorSignal.
+builder.Services.AddSingleton<ErrorSignal>();
 builder.Services.AddScoped<EmailAuthService>();
 builder.Services.AddScoped<GoogleAuthService>();
 
@@ -300,6 +313,11 @@ if (args.Contains("--seed"))
 }
 
 app.UseForwardedHeaders();
+
+// Outermost, so it sees the status the client actually received: a handler returning 500 and an
+// exception the handler below catches both end up counted the same way.
+app.UseMiddleware<ErrorSignalMiddleware>();
+
 app.UseExceptionHandler();
 app.UseSecurityHeaders(isDevelopment);
 app.UseCors();
@@ -323,12 +341,45 @@ app.MapGet("/health/ready", async (IDbConnectionFactory factory, CancellationTok
     return ok ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503);
 }).WithTags("Health");
 
+// What a watchdog reads: is the database reachable, and has the site failed anybody recently. 503
+// when either answer is bad, so `curl -f` is the whole check. Counts and a timestamp only: never a
+// path, never a user, because this route is public by design.
+app.MapGet("/health/report", async (IDbConnectionFactory factory, ErrorSignal signal, CancellationToken ct) =>
+{
+    var database = "ok";
+    try
+    {
+        using var db = await factory.OpenAsync(ct);
+        if (!await db.ExecuteScalarAsync<bool>("select 1 = 1")) database = "error";
+    }
+    catch
+    {
+        database = "error";
+    }
+
+    var now = DateTimeOffset.UtcNow;
+    var (last15, lastHour, lastAt) = signal.Snapshot(now);
+    var healthy = database == "ok" && last15 == 0;
+
+    var report = new HealthReport(
+        healthy ? "ok" : "degraded",
+        buildCommit,
+        database,
+        last15,
+        lastHour,
+        lastAt,
+        (long)(now - System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalSeconds);
+
+    return Results.Json(report, statusCode: healthy ? 200 : 503);
+}).WithTags("Health");
+
 var authOptions = new AuthOptions { SecureCookies = !isDevelopment, AllowedOrigins = allowedOrigins };
 
 app.MapAuthEndpoints(authOptions);
 app.MapEmailAuthEndpoints();
 app.MapGoogleAuthEndpoints(authOptions);
 app.MapUsersEndpoints();
+app.MapOnboardingEndpoints();
 app.MapContactEndpoints();
 app.MapCatalogEndpoints();
 app.MapBulkImportEndpoints();

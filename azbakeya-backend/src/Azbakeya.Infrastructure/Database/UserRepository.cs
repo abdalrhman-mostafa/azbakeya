@@ -10,7 +10,8 @@ public sealed class UserRepository : IUserRepository
         id, full_name AS FullName, email, phone, password_hash AS PasswordHash,
         account_type AS AccountType, account_status AS AccountStatus, district_id AS DistrictId,
         avatar_url AS AvatarUrl, whatsapp_number AS WhatsappNumber, facebook_url AS FacebookUrl,
-        email_verified_at AS EmailVerifiedAt, created_at AS CreatedAt
+        email_verified_at AS EmailVerifiedAt, created_at AS CreatedAt,
+        onboarding_completed_at AS OnboardingCompletedAt
         """;
 
     private readonly IDbConnectionFactory _factory;
@@ -131,6 +132,45 @@ public sealed class UserRepository : IUserRepository
         return affected > 0;
     }
 
+    public async Task CompleteOnboardingAsync(Guid userId, string? phone, short? districtId, DateTimeOffset now, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        await db.ExecuteAsync("""
+            update auth.users
+               set phone = coalesce(@phone, phone),
+                   whatsapp_number = coalesce(whatsapp_number, @phone),
+                   district_id = coalesce(@districtId, district_id),
+                   onboarding_completed_at = coalesce(onboarding_completed_at, @now),
+                   updated_at = now()
+             where id = @userId
+            """, new { userId, phone, districtId, now });
+    }
+
+    public async Task SkipOnboardingAsync(Guid userId, DateTimeOffset now, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        await db.ExecuteAsync("""
+            update auth.users
+               set onboarding_completed_at = coalesce(onboarding_completed_at, @now),
+                   updated_at = now()
+             where id = @userId
+            """, new { userId, now });
+    }
+
+    public async Task<bool> SetSellingAccountTypeAsync(Guid userId, AccountType accountType, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var affected = await db.ExecuteAsync("""
+            update auth.users
+               set account_type = @accountType,
+                   updated_at = now()
+             where id = @userId
+               and account_type <> 'ADMIN'
+               and not exists (select 1 from catalog.listings l where l.seller_id = @userId)
+            """, new { userId, accountType = accountType.ToString() });
+        return affected > 0;
+    }
+
     public async Task<bool> SetPasswordHashAsync(Guid userId, string passwordHash, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
@@ -233,6 +273,7 @@ public sealed class UserRepository : IUserRepository
         public string? FacebookUrl { get; init; }
         public DateTimeOffset? EmailVerifiedAt { get; init; }
         public DateTimeOffset CreatedAt { get; init; }
+        public DateTimeOffset? OnboardingCompletedAt { get; init; }
 
         public User ToDomain() => new()
         {
@@ -248,7 +289,8 @@ public sealed class UserRepository : IUserRepository
             WhatsappNumber = WhatsappNumber,
             FacebookUrl = FacebookUrl,
             EmailVerifiedAt = EmailVerifiedAt,
-            CreatedAt = CreatedAt
+            CreatedAt = CreatedAt,
+            OnboardingCompletedAt = OnboardingCompletedAt
         };
     }
 
