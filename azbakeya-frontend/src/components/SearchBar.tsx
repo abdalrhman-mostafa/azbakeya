@@ -1,10 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { cx } from "@/lib/ui";
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { browseBase } from "@/lib/i18n/locales";
 
 /**
  * The search form, in the two shapes the archive uses. On a phone it is a bordered box with the
@@ -27,6 +28,7 @@ export function SearchBar({
   className?: string;
 }) {
   const locale = useLocale();
+  const pathname = usePathname();
   const [value, setValue] = useState(defaultValue);
   const router = useRouter();
   // The phone's box is narrower than the desk's rule, so it asks the question in fewer words. Set
@@ -44,7 +46,7 @@ export function SearchBar({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const q = value.trim();
-    router.push(q ? `/browse?q=${encodeURIComponent(q)}` : "/browse");
+    router.push(q ? `${browseBase(pathname)}?q=${encodeURIComponent(q)}` : browseBase(pathname));
   }
 
   return (
@@ -71,7 +73,7 @@ export function SearchBar({
           </span>
         )}
         <label htmlFor="azbakeya-search" className="sr-only">
-          Search books by title, author or ISBN
+          {t(locale, "search.label")}
         </label>
         <input
           id="azbakeya-search"
@@ -94,7 +96,7 @@ export function SearchBar({
           aria-hidden="true"
           className="hidden shrink-0 text-[8.5px] tracking-[0.2em] uppercase text-rule-2 sm:block"
         >
-          Title · Author · ISBN
+          {t(locale, "search.hint")}
         </span>
       </div>
       <button
@@ -103,7 +105,7 @@ export function SearchBar({
           "inline-flex shrink-0 items-center justify-center gap-2.5 self-stretch bg-brown px-4 text-[10px] font-medium tracking-[0.22em] uppercase text-cream-2 transition-colors duration-[140ms] ease-out hover:bg-brown-2 active:translate-y-px sm:self-auto sm:h-11 sm:px-5",
         )}
       >
-        Search
+        {t(locale, "search.button")}
         <span aria-hidden="true">→</span>
       </button>
     </form>

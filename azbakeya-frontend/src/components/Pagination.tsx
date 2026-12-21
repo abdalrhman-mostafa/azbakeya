@@ -6,6 +6,8 @@ import { buildQuery, pageWindow, type BrowseParams } from "@/lib/browse";
 import { cx } from "@/lib/ui";
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { browseBase } from "@/lib/i18n/locales";
+import { usePathname } from "next/navigation";
 
 export function Pagination({
   params,
@@ -17,6 +19,7 @@ export function Pagination({
   totalPages: number;
 }) {
   const locale = useLocale();
+  const pathname = usePathname();
   if (totalPages <= 1) return null;
 
   const pages = pageWindow(page, totalPages);
@@ -30,7 +33,7 @@ export function Pagination({
     >
       {page > 1 ? (
         <Link
-          href={`/browse${buildQuery(params, { page: String(page - 1) })}`}
+          href={`${browseBase(pathname)}${buildQuery(params, { page: String(page - 1) })}`}
           aria-label={t(locale, "browse.previous")}
           className={cx(linkClass, "text-brown-2 hover:text-brown")}
         >
@@ -54,7 +57,7 @@ export function Pagination({
         ) : (
           <Link
             key={number}
-            href={`/browse${buildQuery(params, { page: String(number) })}`}
+            href={`${browseBase(pathname)}${buildQuery(params, { page: String(number) })}`}
             aria-current={number === page ? "page" : undefined}
             className={cx(
               linkClass,
@@ -70,7 +73,7 @@ export function Pagination({
 
       {page < totalPages ? (
         <Link
-          href={`/browse${buildQuery(params, { page: String(page + 1) })}`}
+          href={`${browseBase(pathname)}${buildQuery(params, { page: String(page + 1) })}`}
           aria-label={t(locale, "browse.next")}
           className={cx(linkClass, "text-brown-2 hover:text-brown")}
         >

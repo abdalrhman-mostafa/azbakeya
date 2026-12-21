@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { ArabicHome } from "@/components/ArabicHome";
-import { LocaleDocument } from "@/components/LocaleDocument";
 import { liveListings } from "@/lib/live";
 
 export const metadata: Metadata = {
@@ -17,7 +16,6 @@ export default async function ArabicHomePage() {
   const live = await liveListings("pageSize=12&sort=newest");
   return (
     <>
-      <LocaleDocument locale="ar" />
       <ArabicHome books={live.listings} total={live.total} />
     </>
   );

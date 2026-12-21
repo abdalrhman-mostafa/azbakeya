@@ -1070,3 +1070,11 @@ a:focus-visible > .link-draw::after {
   font-family: var(--font-arabic-ui);
   font-weight: 500;
 }
+
+/* Arabic joins its letters, so the tracking and the capitals a control carries in English are
+   wrong for it wherever they are set: the size chips, the condition tag, the sort select. One
+   rule here beats a locale check on every class list, and it cannot reach an English page. */
+[lang="ar"] :is([class*="tracking-"], [class*="uppercase"]) {
+  letter-spacing: normal;
+  text-transform: none;
+}

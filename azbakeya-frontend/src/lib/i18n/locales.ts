@@ -50,11 +50,16 @@ export function pathWithoutLocale(pathname: string): { locale: Locale; path: str
  * The routes that exist in both languages today. The header switch only appears on these, so it
  * never sends anyone to the same page in a language that page does not have yet.
  */
-export const TRANSLATED_ROUTES = new Set(["/", "/ar"]);
+export const TRANSLATED_ROUTES = new Set(["/", "/ar", "/ar/browse"]);
 
 /** Arabic routes that have an English twin under the bare path. */
 export const TRANSLATED_PREFIXES = ["/ar/books/"];
 
 export function hasTranslation(pathname: string): boolean {
   return TRANSLATED_ROUTES.has(pathname) || TRANSLATED_PREFIXES.some((p) => pathname.startsWith(p));
+}
+
+/** The catalogue's path in the language of the page you are on. */
+export function browseBase(pathname: string): string {
+  return pathname.startsWith("/ar") ? "/ar/browse" : "/browse";
 }

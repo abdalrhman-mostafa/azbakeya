@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { LocaleDocument } from "@/components/LocaleDocument";
 import { SiteNav } from "@/components/SiteNav";
+import { SkipLink } from "@/components/SkipLink";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SessionProvider } from "@/components/session";
 import { FavoritesProvider } from "@/components/favorites-store";
@@ -48,12 +50,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SessionProvider>
           <NotificationsProvider>
           <FavoritesProvider>
-            <a
-              href="#main"
-              className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-100 focus:border focus:border-brown focus:bg-cream-2 focus:px-4 focus:py-3 focus:text-[11px] focus:tracking-[0.2em] focus:uppercase"
-            >
-              Skip to content
-            </a>
+            <LocaleDocument />
+            <SkipLink />
             <SiteNav />
             <main id="main" className="flex-1">
               {children}

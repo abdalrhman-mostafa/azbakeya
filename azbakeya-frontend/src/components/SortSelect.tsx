@@ -1,10 +1,22 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { SORT_OPTIONS, buildQuery, type BrowseParams } from "@/lib/browse";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { browseBase } from "@/lib/i18n/locales";
+import { useLocale } from "@/lib/i18n/use-locale";
+
+/** The sort values are the same in both languages; only the words differ. */
+const SORT_LABELS: Record<string, StringId> = {
+  recent: "sort.recent",
+  "price-asc": "sort.priceAsc",
+  "price-desc": "sort.priceDesc",
+};
 
 export function SortSelect({ params }: { params: BrowseParams }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const locale = useLocale();
 
   return (
     <div className="flex items-center gap-2">
@@ -12,7 +24,7 @@ export function SortSelect({ params }: { params: BrowseParams }) {
         htmlFor="sort"
         className="hidden text-[12.5px] font-medium text-taupe sm:block"
       >
-        Sort
+        {t(locale, "sort.label")}
       </label>
       <select
         id="sort"
@@ -20,7 +32,7 @@ export function SortSelect({ params }: { params: BrowseParams }) {
         value={params.sort ?? "recent"}
         onChange={(event) =>
           router.push(
-            `/browse${buildQuery(params, {
+            `${browseBase(pathname || "/browse")}${buildQuery(params, {
               sort: event.target.value,
               page: undefined,
             })}`,
@@ -31,7 +43,7 @@ export function SortSelect({ params }: { params: BrowseParams }) {
       >
         {SORT_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {t(locale, SORT_LABELS[option.value] ?? "sort.recent")}
           </option>
         ))}
       </select>

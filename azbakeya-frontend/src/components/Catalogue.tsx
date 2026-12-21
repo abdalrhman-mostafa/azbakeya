@@ -5,27 +5,43 @@ import { BookCover } from "@/components/BookCover";
 import { BookRow } from "@/components/BookRow";
 import { CatalogueViewToggle, useCatalogueView } from "@/components/CatalogueView";
 import type { BookListing } from "@/data/types";
+import { t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 /**
  * The catalogue, two ways. One control flips the same listings between the ruled rows and a cover
  * grid. The control itself lives in CatalogueView, because on a phone it sits on the count line
  * above and not in a row of its own here.
  */
-export function Catalogue({ books, startIndex }: { books: BookListing[]; startIndex: number }) {
+export function Catalogue({
+  books,
+  startIndex,
+  showViewToggle = true,
+  placeNames,
+}: {
+  books: BookListing[];
+  startIndex: number;
+  /** Arabic keeps the default rows only until the deck names the two views. */
+  showViewToggle?: boolean;
+  /** District names in the reader's language, when the catalogue stores one. */
+  placeNames?: Map<string, string>;
+}) {
   const { view } = useCatalogueView();
+  const locale = useLocale();
+  const base = locale === "ar" ? "/ar" : "";
 
   return (
     <div>
-      <CatalogueViewToggle />
+      {showViewToggle && <CatalogueViewToggle />}
 
       {view === "list" ? (
         <>
           <div className="row-head t-label text-muted">
             <span>№</span>
             <span aria-hidden="true" />
-            <span>Title</span>
-            <span className="hidden md:block">Condition</span>
-            <span className="hidden text-right md:block">Price</span>
+            <span>{t(locale, "catalogue.title")}</span>
+            <span className="hidden md:block">{t(locale, "catalogue.condition")}</span>
+            <span className="hidden text-right md:block">{t(locale, "catalogue.price")}</span>
           </div>
           {books.map((book, index) => (
             <BookRow
@@ -33,6 +49,7 @@ export function Catalogue({ books, startIndex }: { books: BookListing[]; startIn
               book={book}
               index={startIndex + index}
               viewId={`cover-${book.id}`}
+              placeNames={placeNames}
             />
           ))}
         </>
@@ -40,7 +57,7 @@ export function Catalogue({ books, startIndex }: { books: BookListing[]; startIn
         <ul className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-4">
           {books.map((book, index) => (
             <li key={book.id} className="flex">
-              <Link href={`/books/${book.id}`} className="group flex w-full flex-col">
+              <Link href={`${base}/books/${book.id}`} className="group flex w-full flex-col">
                 <div style={{ viewTransitionName: `cover-${book.id}` }}>
                   <BookCover
                     tone={book.plateTone}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDownIcon, XIcon } from "@/components/icons";
 import { districtsOf } from "@/components/use-locations";
@@ -11,6 +11,7 @@ import { buildQuery, type BrowseParams } from "@/lib/browse";
 import { chip, cx, pill, pillBase, pillSize } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { browseBase } from "@/lib/i18n/locales";
 
 const CONDITIONS: Condition[] = ["New", "Like New", "Good", "Acceptable"];
 const LISTING_TYPES: ListingType[] = [
@@ -23,6 +24,33 @@ const SELLER_TYPES = ["Individual", "Bookstore"] as const;
 /** How many genres show before See more. The rest are one press away. */
 const GENRE_PREVIEW = 6;
 
+/** A place's own name in the reader's language; the API stores both. */
+function placeName(locale: string, place: { name: string; nameAr?: string }): string {
+  return locale === "ar" && place.nameAr ? place.nameAr : place.name;
+}
+
+/**
+ * What the phone's Price chip says once a bound is set. Arabic reads "from 100" and "up to 400"
+ * because a bare "0–any" is English idiom; both forms are the deck's own.
+ */
+function priceChip(
+  locale: string,
+  tr: (id: StringId) => string,
+  params: BrowseParams,
+): string | undefined {
+  if (!params.min && !params.max) return undefined;
+  if (locale === "ar") {
+    if (params.min && params.max) {
+      return tr("browse.priceChipRange")
+        .replace("{from}", params.min)
+        .replace("{to}", params.max);
+    }
+    if (params.min) return tr("browse.priceChipFrom").replace("{n}", params.min);
+    return tr("browse.priceChipUpTo").replace("{n}", params.max as string);
+  }
+  return `${params.min ?? "0"}\u2013${params.max ?? "any"} EGP`;
+}
+
 export function Filters({
   params,
   resultCount,
@@ -34,12 +62,13 @@ export function Filters({
   resultCount: number;
   locations: Locations;
   /** The whole taxonomy, from GET /api/genres, already in the API's importance order. */
-  genres: { id: number; nameEn: string }[];
+  genres: { id: number; nameEn: string; nameAr?: string }[];
   genreCounts?: Map<number, number>;
 }) {
   const locale = useLocale();
   const tr = (id: StringId) => t(locale, id);
   const router = useRouter();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -62,7 +91,7 @@ export function Filters({
     if (patch.governorate !== undefined && patch.district === undefined) {
       next.district = undefined;
     }
-    router.push(`/browse${buildQuery(next)}`, { scroll: false });
+    router.push(`${browseBase(pathname)}${buildQuery(next)}`, { scroll: false });
   }
 
   useEffect(() => {
@@ -87,18 +116,15 @@ export function Filters({
   // opens the same drawer at its own section. One button called Filters hid the whole set behind a
   // word, and the count of what is set behind a second tap.
   const entries = [
-    { key: "genre", label: "Genre", value: params.genre },
-    { key: "condition", label: "Condition", value: params.condition },
+    { key: "genre", label: tr("browse.genre"), value: params.genre },
+    { key: "condition", label: tr("browse.condition"), value: params.condition },
+    { key: "price", label: tr("browse.price"), value: priceChip(locale, tr, params) },
     {
-      key: "price",
-      label: "Price",
-      value:
-        params.min || params.max
-          ? `${params.min ?? "0"}\u2013${params.max ?? "any"} EGP`
-          : undefined,
+      key: "area",
+      label: tr("browse.area"),
+      value: params.district ?? params.governorate,
     },
-    { key: "area", label: "Area", value: params.district ?? params.governorate },
-    { key: "language", label: "Language", value: params.language },
+    { key: "language", label: tr("browse.language"), value: params.language },
   ];
 
   return (
@@ -112,8 +138,8 @@ export function Filters({
                 onClick={() => openAt(entry.key)}
                 aria-label={
                   entry.value
-                    ? `${entry.label}: ${entry.value}. Open filters.`
-                    : `${entry.label}. Open filters.`
+                    ? `${entry.label}: ${entry.value}. ${tr("browse.openFilters")}.`
+                    : `${entry.label}. ${tr("browse.openFilters")}.`
                 }
                 className={cx(
                   "inline-flex h-[38px] items-center gap-2 border px-3 text-[10px] tracking-[0.14em] uppercase whitespace-nowrap transition-colors duration-[140ms] ease-out",
@@ -155,8 +181,9 @@ export function Filters({
         />
         <div
           className={cx(
-            "absolute inset-y-0 left-0 flex w-[min(21rem,92vw)] flex-col bg-ivory transition-transform duration-[240ms] [transition-timing-function:var(--ease-drawer)]",
-            open ? "translate-x-0" : "-translate-x-full",
+            // the panel leaves from the reader's own edge: right in Arabic, left in English
+            "absolute inset-y-0 start-0 flex w-[min(21rem,92vw)] flex-col bg-ivory transition-transform duration-[240ms] [transition-timing-function:var(--ease-drawer)]",
+            open ? "translate-x-0" : "-translate-x-full rtl:translate-x-full",
           )}
         >
           {/* the drawer slides; its controls settle in 40ms behind it, so the panel arrives first */}
@@ -181,7 +208,9 @@ export function Filters({
                 onClick={() => setOpen(false)}
                 className={cx(pillBase, pillSize.lg, pill.lavender, "w-full")}
               >
-                Show {resultCount} {resultCount === 1 ? "book" : "books"}
+                {resultCount === 1
+                  ? tr("browse.showBookOne").replace("{n}", String(resultCount))
+                  : tr("browse.showBooks").replace("{n}", String(resultCount))}
               </button>
             </div>
           </div>
@@ -203,7 +232,7 @@ function FilterControls({
   update: (patch: Partial<BrowseParams>) => void;
   resultCount: number;
   locations: Locations;
-  genres: { id: number; nameEn: string }[];
+  genres: { id: number; nameEn: string; nameAr?: string }[];
   genreCounts?: Map<number, number>;
 }) {
   const locale = useLocale();
@@ -226,7 +255,9 @@ function FilterControls({
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <p className="text-[13px] font-semibold text-charcoal tabular-nums">
-          {resultCount} {resultCount === 1 ? "result" : "results"}
+          {resultCount === 1
+            ? tr("browse.resultOne").replace("{n}", String(resultCount))
+            : tr("browse.results").replace("{n}", String(resultCount))}
         </p>
         {hasFilters && (
           <button
@@ -252,7 +283,7 @@ function FilterControls({
         )}
       </div>
 
-      <Field label="Genre" name="genre">
+      <Field label={tr("browse.genre")} name="genre">
         <GenreChips
           genres={genres}
           genreCounts={genreCounts}
@@ -261,7 +292,7 @@ function FilterControls({
         />
       </Field>
 
-      <Field label="Governorate" htmlFor="filter-governorate" name="area">
+      <Field label={tr("browse.governorate")} htmlFor="filter-governorate" name="area">
         <select
           id="filter-governorate"
           name="governorate"
@@ -271,16 +302,16 @@ function FilterControls({
           }
           className="h-11 w-full rounded-none bg-oatmeal px-3 text-[16px] sm:text-[13.5px] text-charcoal"
         >
-          <option value="">All governorates</option>
+          <option value="">{tr("browse.allGovernorates")}</option>
           {locations.governorates.map((g) => (
             <option key={g.id} value={g.name}>
-              {g.name}
+              {placeName(locale, g)}
             </option>
           ))}
         </select>
       </Field>
 
-      <Field label="District" htmlFor="filter-district" name="area-district">
+      <Field label={tr("browse.district")} htmlFor="filter-district" name="area-district">
         <select
           id="filter-district"
           name="district"
@@ -296,13 +327,13 @@ function FilterControls({
           </option>
           {districts.map((d) => (
             <option key={d.id} value={d.name}>
-              {d.name}
+              {placeName(locale, d)}
             </option>
           ))}
         </select>
       </Field>
 
-      <Field label="Price range (EGP)" name="price">
+      <Field label={tr("browse.priceRange")} name="price">
         <div className="flex items-center gap-2">
           <input
             type="number"
@@ -310,7 +341,7 @@ function FilterControls({
             min={0}
             name="min"
             aria-label={tr("browse.minPrice")}
-            placeholder="Min"
+            placeholder={tr("browse.priceFrom")}
             defaultValue={params.min ?? ""}
             onBlur={(event) => update({ min: event.target.value || undefined })}
             className="h-11 w-full rounded-none bg-oatmeal px-3 text-[16px] sm:text-[13.5px] text-charcoal tabular-nums"
@@ -322,7 +353,7 @@ function FilterControls({
             min={0}
             name="max"
             aria-label={tr("browse.maxPrice")}
-            placeholder="Max"
+            placeholder={tr("browse.priceTo")}
             defaultValue={params.max ?? ""}
             onBlur={(event) => update({ max: event.target.value || undefined })}
             className="h-11 w-full rounded-none bg-oatmeal px-3 text-[16px] sm:text-[13.5px] text-charcoal tabular-nums"
@@ -330,7 +361,7 @@ function FilterControls({
         </div>
       </Field>
 
-      <Field label="Condition" name="condition">
+      <Field label={tr("browse.condition")} name="condition">
         <div className="flex flex-wrap gap-1.5">
           {CONDITIONS.map((condition) => {
             const active = params.condition === condition;
@@ -349,14 +380,14 @@ function FilterControls({
                     : "bg-oatmeal text-charcoal hover:bg-sand",
                 )}
               >
-                {condition}
+                {tr(`cond.${condition}` as StringId)}
               </button>
             );
           })}
         </div>
       </Field>
 
-      <Field label="Language" htmlFor="filter-language" name="language">
+      <Field label={tr("browse.language")} htmlFor="filter-language" name="language">
         <select
           id="filter-language"
           name="language"
@@ -366,16 +397,16 @@ function FilterControls({
           }
           className="h-11 w-full rounded-none bg-oatmeal px-3 text-[16px] sm:text-[13.5px] text-charcoal"
         >
-          <option value="">Any language</option>
+          <option value="">{tr("browse.anyLanguage")}</option>
           {LANGUAGES.map((language) => (
             <option key={language} value={language}>
-              {language}
+              {tr(`lang.${language}` as StringId)}
             </option>
           ))}
         </select>
       </Field>
 
-      <Field label="Listing type" name="listing">
+      <Field label={tr("browse.listingType")} name="listing">
         <div className="flex flex-wrap gap-1.5">
           {LISTING_TYPES.map((type) => {
             const active = params.listingType === type;
@@ -394,14 +425,14 @@ function FilterControls({
                     : "bg-oatmeal text-charcoal hover:bg-sand",
                 )}
               >
-                {type}
+                {tr(`type.${type}` as StringId)}
               </button>
             );
           })}
         </div>
       </Field>
 
-      <Field label="Seller type" name="seller">
+      <Field label={tr("browse.sellerType")} name="seller">
         <div className="flex flex-wrap gap-1.5">
           {SELLER_TYPES.map((type) => {
             const active = params.sellerType === type;
@@ -420,7 +451,7 @@ function FilterControls({
                     : "bg-oatmeal text-charcoal hover:bg-sand",
                 )}
               >
-                {type}
+                {tr(`seller.${type}` as StringId)}
               </button>
             );
           })}
@@ -449,7 +480,7 @@ function GenreChips({
   selected,
   onSelect,
 }: {
-  genres: { id: number; nameEn: string }[];
+  genres: { id: number; nameEn: string; nameAr?: string }[];
   genreCounts?: Map<number, number>;
   selected?: string;
   onSelect: (name: string | undefined) => void;
@@ -491,6 +522,7 @@ function GenreChips({
       <div id={listId} className="flex flex-wrap gap-1.5">
         {visible.map((genre) => {
           const name = genre.nameEn;
+          const label = locale === "ar" && genre.nameAr ? genre.nameAr : name;
           const active = selected === name;
           return (
             <button
@@ -505,7 +537,7 @@ function GenreChips({
                   : "bg-oatmeal text-charcoal hover:bg-sand",
               )}
             >
-              {name}
+              {label}
               {genreCounts && (
                 <span className="ml-1.5 tabular-nums opacity-70">
                   {genreCounts.get(genre.id) ?? 0}

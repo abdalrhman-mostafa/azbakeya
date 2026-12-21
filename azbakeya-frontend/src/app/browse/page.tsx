@@ -155,7 +155,7 @@ export default async function BrowsePage({
 
           {!live.reachable && (
             <p className="t-body-sm mt-4 border border-rule bg-cream-2 px-4 py-3 text-brown-2">
-              The catalogue is unreachable right now. Check that the API is running, then reload.
+              The catalogue is unreachable right now. Reload the page in a moment.
             </p>
           )}
 
