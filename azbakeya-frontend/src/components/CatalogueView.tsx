@@ -3,6 +3,8 @@
 import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { cx } from "@/lib/ui";
+import { t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 /**
  * Which shape the catalogue is in: ruled rows, or a cover grid. The choice is stored per visitor in
@@ -76,16 +78,16 @@ export function CatalogueViewToggle({
   className?: string;
 }) {
   const { view, choose } = useCatalogueView();
+  const locale = useLocale();
+  const words = [
+    ["list", t(locale, "view.list")],
+    ["grid", t(locale, "view.grid")],
+  ] as const;
 
   if (size === "sm") {
     return (
       <span className={cx("inline-flex h-[26px] shrink-0 border border-rule-2", className)}>
-        {(
-          [
-            ["list", "List"],
-            ["grid", "Grid"],
-          ] as const
-        ).map(([value, label]) => (
+        {words.map(([value, label]) => (
           <button
             key={value}
             type="button"
@@ -110,12 +112,7 @@ export function CatalogueViewToggle({
         className,
       )}
     >
-      {(
-        [
-          ["list", "List"],
-          ["grid", "Grid"],
-        ] as const
-      ).map(([value, label]) => (
+      {words.map(([value, label]) => (
         <button
           key={value}
           type="button"

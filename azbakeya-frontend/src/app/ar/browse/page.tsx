@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Catalogue } from "@/components/Catalogue";
+import { CatalogueViewToggle } from "@/components/CatalogueView";
 import { EmptyState } from "@/components/EmptyState";
 import { Filters } from "@/components/Filters";
 import { Pagination } from "@/components/Pagination";
@@ -181,6 +182,8 @@ export default async function ArabicBrowsePage({
             </p>
             <div className="flex shrink-0 items-center gap-3">
               <SortSelect params={params} />
+              {/* the phone: the view control rides the count line instead of a row of its own */}
+              <CatalogueViewToggle size="sm" className="lg:hidden" />
             </div>
           </div>
 
@@ -215,7 +218,6 @@ export default async function ArabicBrowsePage({
               <Catalogue
                 books={live.listings}
                 startIndex={(page - 1) * PAGE_SIZE}
-                showViewToggle={false}
                 placeNames={arabicNames}
               />
               <Pagination params={params} page={page} totalPages={totalPages} />

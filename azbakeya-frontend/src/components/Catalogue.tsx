@@ -5,7 +5,7 @@ import { BookCover } from "@/components/BookCover";
 import { BookRow } from "@/components/BookRow";
 import { CatalogueViewToggle, useCatalogueView } from "@/components/CatalogueView";
 import type { BookListing } from "@/data/types";
-import { t } from "@/lib/i18n/dictionary";
+import { has, t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 
 /**
@@ -16,23 +16,25 @@ import { useLocale } from "@/lib/i18n/use-locale";
 export function Catalogue({
   books,
   startIndex,
-  showViewToggle = true,
   placeNames,
 }: {
   books: BookListing[];
   startIndex: number;
-  /** Arabic keeps the default rows only until the deck names the two views. */
-  showViewToggle?: boolean;
   /** District names in the reader's language, when the catalogue stores one. */
   placeNames?: Map<string, string>;
 }) {
   const { view } = useCatalogueView();
   const locale = useLocale();
   const base = locale === "ar" ? "/ar" : "";
+  const swap = t(locale, "book.exchangeOnly");
+  const conditionWord = (condition: string) =>
+    has(locale, `cond.${condition}` as StringId)
+      ? t(locale, `cond.${condition}` as StringId)
+      : condition;
 
   return (
     <div>
-      {showViewToggle && <CatalogueViewToggle />}
+      <CatalogueViewToggle />
 
       {view === "list" ? (
         <>
@@ -78,17 +80,17 @@ export function Catalogue({
                   <span className="link-draw">{book.title}</span>
                 </p>
                 <p className="t-meta mt-1 truncate text-muted">{book.author}</p>
-                {book.promoted && <p className="t-label mt-1 text-muted">Promoted</p>}
+                {book.promoted && <p className="t-label mt-1 text-muted">{t(locale, "book.promoted")}</p>}
                 <div className="mt-auto flex items-baseline justify-between gap-2 border-t border-rule pt-2">
                   {book.priceEgp === null ? (
-                    <p className="t-label text-brown-2">Swap</p>
+                    <p className="t-label text-brown-2">{swap}</p>
                   ) : (
                     <p className="t-price text-brown">
                       {book.priceAsEntered}
-                      <span className="t-label ml-1 align-baseline text-muted">EGP</span>
+                      <span className="t-label ml-1 align-baseline text-muted">{t(locale, "unit.egp")}</span>
                     </p>
                   )}
-                  <p className="t-label text-muted">{book.condition}</p>
+                  <p className="t-label text-muted">{conditionWord(book.condition)}</p>
                 </div>
               </Link>
             </li>
