@@ -78,9 +78,9 @@ s3_setup() {
     S3_BASE="https://s3.${S3_REGION}.amazonaws.com/$S3_BUCKET"
   fi
 
-  # Signing in curl rather than installing a CLI: --aws-sigv4 has been in curl since 7.75.
-  curl --version | grep -q aws-sigv4 \
-    || die "this host's curl has no --aws-sigv4 support; the photo archive cannot be signed"
+  # Signing with curl rather than installing a CLI: --aws-sigv4 has been in curl since 7.75. The
+  # capability is not advertised in `curl --version`, so the first request is what proves it: if the
+  # option is missing, curl says so on stderr and the listing below fails with that message.
 }
 
 s3_curl() { # s3_curl <url> [curl args...]
