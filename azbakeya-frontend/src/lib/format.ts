@@ -23,13 +23,24 @@ const MONTHS = [
   "Dec",
 ];
 
-/** Deterministic date label so server and client markup always match. */
+/**
+ * The date in Cairo, formatted the same on the server and in the browser.
+ *
+ * It used to read the UTC date, so anything published between midnight and 02:00 in Cairo carried
+ * the previous day's date, and a listing created at 00:30 on the 21st said the 20th.
+ */
 export function formatDate(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Cairo",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("day")} ${get("month")} ${get("year")}`;
 }
 
-export function relativeDays(iso: string, todayIso = "2026-12-16T00:00:00Z"): string {
+export function relativeDays(iso: string, todayIso = todayInCairo()): string {
   const then = new Date(iso).getTime();
   const now = new Date(todayIso).getTime();
   const days = Math.max(0, Math.round((now - then) / 86_400_000));
@@ -40,13 +51,35 @@ export function relativeDays(iso: string, todayIso = "2026-12-16T00:00:00Z"): st
   return `${Math.floor(days / 30)} months ago`;
 }
 
+/**
+ * The time in Cairo, not in UTC.
+ *
+ * This used to read getUTCHours(), so every message, notification and bell row showed a time two
+ * hours behind the clock on the wall, and because these components render on the server the wrong
+ * string was in the HTML before hydration. Intl with an explicit time zone gives the same answer on
+ * the server and in the browser, so there is nothing to hydrate differently.
+ */
+const CAIRO = "Africa/Cairo";
+
 export function formatTime(iso: string): string {
-  const d = new Date(iso);
-  const h = d.getUTCHours();
-  const m = d.getUTCMinutes().toString().padStart(2, "0");
-  const suffix = h >= 12 ? "PM" : "AM";
-  const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return `${hour12}:${m} ${suffix}`;
+  // en-US keeps the "11:05 PM" shape the site already had; en-GB would print "11:05 pm".
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: CAIRO,
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(new Date(iso));
+}
+
+/** Today's date in Cairo, as yyyy-mm-dd, so a day boundary is the reader's day boundary. */
+export function todayInCairo(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: CAIRO,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  return parts;
 }
 
 export function initials(name: string): string {

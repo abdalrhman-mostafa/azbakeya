@@ -445,9 +445,13 @@ public sealed class BulkImportService
         var value = NullIfBlank(raw);
         if (value is null) return null;
 
-        return governorates.FirstOrDefault(g =>
-                   string.Equals(g.NameEn, value, StringComparison.OrdinalIgnoreCase))
-               ?? governorates.FirstOrDefault(g => string.Equals(g.NameAr, value, StringComparison.Ordinal));
+        // English first when the name is Latin, Arabic first when it is Arabic, and either way the
+        // comparison tolerates the ways the same Arabic name can be written.
+        return LocationNames.LooksArabic(value)
+            ? LocationNames.Find(value, governorates, g => g.NameAr)
+              ?? LocationNames.Find(value, governorates, g => g.NameEn)
+            : LocationNames.Find(value, governorates, g => g.NameEn)
+              ?? LocationNames.Find(value, governorates, g => g.NameAr);
     }
 
     private static District? ResolveDistrict(string? raw, short governorateId, IReadOnlyList<District> districts)
@@ -456,8 +460,11 @@ public sealed class BulkImportService
         if (value is null) return null;
 
         var inGovernorate = districts.Where(d => d.GovernorateId == governorateId).ToList();
-        return inGovernorate.FirstOrDefault(d => string.Equals(d.NameEn, value, StringComparison.OrdinalIgnoreCase))
-               ?? inGovernorate.FirstOrDefault(d => string.Equals(d.NameAr, value, StringComparison.Ordinal));
+        return LocationNames.LooksArabic(value)
+            ? LocationNames.Find(value, inGovernorate, d => d.NameAr)
+              ?? LocationNames.Find(value, inGovernorate, d => d.NameEn)
+            : LocationNames.Find(value, inGovernorate, d => d.NameEn)
+              ?? LocationNames.Find(value, inGovernorate, d => d.NameAr);
     }
 
     private static string? ParseLanguage(string? raw)
