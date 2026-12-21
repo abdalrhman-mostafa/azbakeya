@@ -762,10 +762,7 @@ export function SellForm({
                 {lookup.status === "loading" ? tr("sell.lookingUp") : tr("sell.lookup")}
               </button>
             </div>
-            <p className="mt-1.5 text-[11.5px] text-muted">
-              Scan the barcode on the back cover and the title, author, publisher, language, pages and
-              cover fill in by themselves. You only add the price and the condition.
-            </p>
+            <p className="mt-1.5 text-[11.5px] text-muted">{tr("sell.isbnStep")}</p>
             {errors.isbn && (
               <p id="sell-isbn-error" role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
                 {errors.isbn}
@@ -892,7 +889,7 @@ export function SellForm({
               }}
               aria-invalid={Boolean(errors.description)}
               className={field}
-              placeholder="Condition details, edition, what is written inside, anything a buyer would ask."
+              placeholder={tr("sell.descriptionHint")}
             />
           </Field>
         </div>
@@ -976,7 +973,7 @@ export function SellForm({
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-taupe">{tr("sell.reachNote")}</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="sell-whatsapp" className={label}>WhatsApp number <span className="font-normal tracking-normal normal-case text-muted">(optional)</span>
+            <label htmlFor="sell-whatsapp" className={label}>{locale === "ar" ? "رقم واتساب " : "WhatsApp number "}<span className="font-normal tracking-normal normal-case text-muted">{locale === "ar" ? tr("sell.optional") : "(optional)"}</span>
             </label>
             <input
               id="sell-whatsapp"
@@ -1002,7 +999,7 @@ export function SellForm({
             )}
           </div>
           <div>
-            <label htmlFor="sell-facebook" className={label}>Facebook profile <span className="font-normal tracking-normal normal-case text-muted">(optional)</span>
+            <label htmlFor="sell-facebook" className={label}>{locale === "ar" ? "صفحة Facebook " : "Facebook profile "}<span className="font-normal tracking-normal normal-case text-muted">{locale === "ar" ? tr("sell.optional") : "(optional)"}</span>
             </label>
             <input
               id="sell-facebook"
