@@ -107,11 +107,17 @@ async function createDisposableListing(page, title, listingType = 'SALE') {
       priceEgp: listingType === 'SALE' ? 60 : undefined,
       quantity: 1,
       sourceMethod: 'PHOTO_MANUAL',
-      status: 'ACTIVE',
     },
   });
   if (response.status() !== 201) fail('could not create the disposable listing ' + title + ': ' + response.status());
-  return (await response.json()).listing.id;
+  const createdId = (await response.json()).listing.id;
+  // A listing is born a draft, so it is published the way the site publishes one.
+  const published = await page.request.post(BASE + '/api/listings/' + createdId + '/status', {
+    headers: { 'X-CSRF-Token': csrf },
+    data: { status: 'ACTIVE' },
+  });
+  if (published.status() !== 200) fail('could not publish the disposable listing ' + title + ': ' + published.status());
+  return createdId;
 }
 
 // Signing out the way a browser does it: drop the session cookie. The menu's own Sign out button
@@ -718,11 +724,15 @@ await flow('exchange-cancel-and-complete', async (page, rec, bag) => {
       condition: 'GOOD',
       quantity: 1,
       sourceMethod: 'PHOTO_MANUAL',
-      status: 'ACTIVE',
     },
   });
   if (created.status() !== 201) fail('could not create the shop listing to swap: ' + created.status());
   const shopBook = { id: (await created.json()).listing.id };
+  const shopPublished = await page.request.post(BASE + '/api/listings/' + shopBook.id + '/status', {
+    headers: { 'X-CSRF-Token': csrf },
+    data: { status: 'ACTIVE' },
+  });
+  if (shopPublished.status() !== 200) fail('could not publish the shop listing to swap: ' + shopPublished.status());
 
   await switchTo(page, 'karim.mostafa@azbakeya.test');
   await page.goto(BASE + '/books/' + shopBook.id, { waitUntil: 'domcontentloaded' });
