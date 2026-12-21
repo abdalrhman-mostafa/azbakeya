@@ -93,13 +93,13 @@ services:
       Email__Smtp__Password: ${EMAIL_SMTP_PASSWORD:-}
       Email__Smtp__Security: ${EMAIL_SMTP_SECURITY:-starttls}
       Storage__Endpoint: ${STORAGE_ENDPOINT:-}
+      # The region the client signs with. R2 wants "auto"; AWS S3 wants the bucket's own
+      # region, and signs nothing correctly without it. One key only: a YAML mapping cannot
+      # repeat a key, and compose refuses the whole file when it does.
       Storage__Region: ${STORAGE_REGION:-eu-north-1}
       Storage__Bucket: ${STORAGE_BUCKET:-}
       Storage__AccessKey: ${STORAGE_ACCESS_KEY:-}
       Storage__SecretKey: ${STORAGE_SECRET_KEY:-}
-      # The region the client signs with. R2 wants "auto"; AWS S3 wants the bucket's own
-      # region, and signs nothing correctly without it.
-      Storage__Region: ${STORAGE_REGION:-}
       Storage__PublicBaseUrl: ${STORAGE_PUBLIC_BASE_URL:-}
       Storage__MaxUploadBytes: ${STORAGE_MAX_UPLOAD_BYTES:-5242880}
       Vision__ApiKey: ${VISION_API_KEY:-}
@@ -132,13 +132,13 @@ services:
       DOTNET_ENVIRONMENT: Production
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-azbakeya};Username=${POSTGRES_USER:-azbakeya};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env};Maximum Pool Size=10;Timeout=15;Command Timeout=60
       Storage__Endpoint: ${STORAGE_ENDPOINT:-}
+      # The region the client signs with. R2 wants "auto"; AWS S3 wants the bucket's own
+      # region, and signs nothing correctly without it. One key only: a YAML mapping cannot
+      # repeat a key, and compose refuses the whole file when it does.
       Storage__Region: ${STORAGE_REGION:-eu-north-1}
       Storage__Bucket: ${STORAGE_BUCKET:-}
       Storage__AccessKey: ${STORAGE_ACCESS_KEY:-}
       Storage__SecretKey: ${STORAGE_SECRET_KEY:-}
-      # The region the client signs with. R2 wants "auto"; AWS S3 wants the bucket's own
-      # region, and signs nothing correctly without it.
-      Storage__Region: ${STORAGE_REGION:-}
     networks:
       - edge
 
