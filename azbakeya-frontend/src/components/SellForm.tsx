@@ -1078,7 +1078,7 @@ export function SellForm({
           <UploadIcon size={20} className="text-brown" />
           <span className="text-[13.5px] font-semibold">{tr("sell.addPhotos")}</span>
           <span className="text-[12px] text-taupe">
-            JPG, PNG or WebP, up to {MAX_PHOTOS}, 5 MB each
+            {tr("sell.photosFormats").replace("{n}", String(MAX_PHOTOS))}
           </span>
         </button>
         <input
@@ -1222,7 +1222,7 @@ export function SellForm({
             onClick={() => save("draft")}
             className={cx(pillBase, pillSize.lg, pill.oatmeal, "disabled:opacity-60")}
           >
-            Save Draft
+            {tr("sell.saveDraft")}
           </button>
         )}
         <button
@@ -1235,12 +1235,12 @@ export function SellForm({
             : existing
               ? existing.status === "Draft"
                 ? tr("sell.publish")
-                : "Save changes"
-              : "Publish Listing"}
+                : tr("sell.saveChanges")
+              : tr("sell.publish")}
         </button>
         {existing && (
           <Link href={`/books/${existing.id}`} className={cx(pillBase, pillSize.lg, pill.oatmeal)}>
-            View listing
+            {tr("sell.viewListing")}
           </Link>
         )}
       </div>
