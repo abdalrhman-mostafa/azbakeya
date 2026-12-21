@@ -100,7 +100,7 @@ export function Filters({
   return (
     <>
       <div className="min-w-0 lg:hidden">
-        <ul className="no-scrollbar flex gap-2 overflow-x-auto [mask-image:linear-gradient(to_right,#000_90%,transparent_100%)]">
+        <ul className="no-scrollbar flex snap-x gap-2 overflow-x-auto pr-10 [mask-image:linear-gradient(to_right,#000_72%,transparent_100%)]">
           {entries.map((entry) => (
             <li key={entry.key} className="shrink-0">
               <button

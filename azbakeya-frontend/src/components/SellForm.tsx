@@ -644,7 +644,9 @@ export function SellForm({
             <label htmlFor="sell-isbn" className={label}>
               ISBN <span className="font-normal tracking-normal normal-case text-muted">(optional)</span>
             </label>
-            <div className="flex gap-2">
+            {/* Stacked on a phone: side by side, the two buttons left the field about thirty pixels
+                wide and the barcode button sat on top of it. */}
+            <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 id="sell-isbn"
                 name="isbn"
@@ -662,7 +664,7 @@ export function SellForm({
               <button
                 type="button"
                 onClick={() => setScanOpen(true)}
-                className={cx(pillBase, pillSize.md, pill.lavender, "shrink-0")}
+                className={cx(pillBase, pillSize.md, pill.lavender, "w-full shrink-0 justify-center sm:w-auto")}
               >
                 <ScanIcon size={16} />
                 Scan barcode
@@ -671,7 +673,7 @@ export function SellForm({
                 type="button"
                 onClick={() => void lookupIsbn(form.isbn)}
                 disabled={lookup.status === "loading" || form.isbn.trim().length < 10}
-                className={cx(pillBase, pillSize.md, pill.oatmeal, "shrink-0")}
+                className={cx(pillBase, pillSize.md, pill.oatmeal, "w-full shrink-0 justify-center sm:w-auto")}
               >
                 {lookup.status === "loading" ? "Looking up…" : "Look up"}
               </button>
