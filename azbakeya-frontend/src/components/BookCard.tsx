@@ -63,7 +63,7 @@ export function BookCard({
   return (
     <article
       className={cx(
-        "group relative border-r border-rule pr-5 pb-5",
+        "group relative min-w-0 border-r border-rule pr-5 pb-5",
         className,
       )}
     >
@@ -84,7 +84,7 @@ export function BookCard({
           className="mt-1"
         />
 
-        <h3 className="mt-3.5 font-display text-[17px] leading-[1.2] font-semibold text-brown">
+        <h3 className="mt-3.5 font-display text-[17px] leading-[1.2] font-semibold break-words text-brown">
           {book.title}
         </h3>
         {book.titleAr && (
@@ -96,7 +96,7 @@ export function BookCard({
             {book.titleAr}
           </p>
         )}
-        <p className="mt-1.5 text-[11px] text-muted">{book.author}</p>
+        <p className="mt-1.5 text-[11px] break-words text-muted">{book.author}</p>
 
         <div className="mt-2.5 flex items-baseline justify-between gap-2 border-t border-rule pt-2">
           <p className="font-display text-[16px] leading-none text-brown tabular-nums">
@@ -110,7 +110,7 @@ export function BookCard({
           <ConditionBadge condition={book.condition} />
         </div>
 
-        <p className="mt-1.5 text-[9.5px] tracking-[0.06em] uppercase text-muted">
+        <p className="mt-1.5 text-[9.5px] tracking-[0.06em] uppercase break-words text-muted">
           {[book.district, book.governorate, book.sellerType].filter(Boolean).join(" · ")}
         </p>
         {/* Not a badge and not a colour of its own: one quiet line, so a promoted book is never

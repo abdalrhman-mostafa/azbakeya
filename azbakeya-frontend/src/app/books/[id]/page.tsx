@@ -82,13 +82,13 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
         <BookGallery book={book} />
 
         <div>
-          <h1 className="t-h1 text-brown">{book.title}</h1>
+          <h1 className="t-h1 break-words text-brown">{book.title}</h1>
           {book.titleAr && (
-            <p dir="auto" className="font-arabic mt-2 text-[19px] text-brown-2">
+            <p dir="auto" className="font-arabic mt-2 text-[19px] break-words text-brown-2">
               {book.titleAr}
             </p>
           )}
-          <p className="t-prose mt-3 text-muted">
+          <p className="t-prose mt-3 break-words text-muted">
             by {book.author}
             {book.authorAr ? (
               <span dir="auto" className="font-arabic">
@@ -164,7 +164,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
           {book.description && (
             <div className="mt-10">
               <p className="t-label text-muted">About this copy</p>
-              <p className="t-prose mt-3 text-brown-2">{book.description}</p>
+              <p className="t-prose mt-3 break-words text-brown-2">{book.description}</p>
             </div>
           )}
 
@@ -172,7 +172,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="t-label text-muted">Seller</p>
-                <p className="t-h3 mt-1 truncate text-brown">{seller.name}</p>
+                <p className="t-h3 mt-1 break-words text-brown">{seller.name}</p>
               </div>
               <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
                 <SellerTypePill type={seller.type} />
@@ -180,7 +180,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
               </div>
             </div>
 
-            {seller.bio && <p className="t-prose mt-3 text-brown-2">{seller.bio}</p>}
+            {seller.bio && <p className="t-prose mt-3 break-words text-brown-2">{seller.bio}</p>}
 
             <p className="t-meta mt-3 flex items-center gap-1.5 text-muted">
               <MapPinIcon size={14} />
@@ -193,7 +193,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
             {seller.branches && seller.branches.length > 0 && (
               <ul className="mt-3 border-t border-rule">
                 {seller.branches.map((branch) => (
-                  <li key={branch.id} className="t-meta border-b border-rule py-2 text-muted">
+                  <li key={branch.id} className="t-meta border-b border-rule py-2 break-words text-muted">
                     {branch.name} — {branch.street}, {branch.district}
                   </li>
                 ))}
@@ -228,7 +228,7 @@ function BiblioRow({
   return (
     <div className="biblio-row">
       <dt className="t-label text-muted">{label}</dt>
-      <dd className={cx("t-body-sm text-brown", mono && "tabular-nums")}>{value}</dd>
+      <dd className={cx("t-body-sm break-words text-brown", mono && "tabular-nums")}>{value}</dd>
     </div>
   );
 }

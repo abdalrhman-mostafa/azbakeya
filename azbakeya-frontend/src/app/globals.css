@@ -616,6 +616,13 @@ a:focus-visible > .link-draw::after {
   gap: 40px;
 }
 
+/* A grid item's default min-width is its content's min-content width, so one long unbroken word
+   inside the cover plate widened the whole page past the phone. The items shrink; the text inside
+   them wraps. */
+.spread > * {
+  min-width: 0;
+}
+
 @media (min-width: 1024px) {
   .spread {
     grid-template-columns: 1.02fr 0.98fr;

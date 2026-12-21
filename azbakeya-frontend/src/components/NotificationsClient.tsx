@@ -47,7 +47,7 @@ export function NotificationsClient() {
                 <p className="text-[14px] font-semibold text-charcoal">
                   {item.title}
                 </p>
-                <p className="mt-1 text-[13px] leading-relaxed text-taupe">
+                <p className="mt-1 text-[13px] leading-relaxed break-words text-taupe">
                   {item.body}
                 </p>
                 <p className="mt-1.5 text-[11.5px] text-taupe tabular-nums">

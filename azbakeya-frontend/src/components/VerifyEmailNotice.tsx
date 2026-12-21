@@ -96,11 +96,11 @@ export function VerifyEmailNotice({ className }: { className?: string }) {
           {state === "sent" ? <CheckIcon size={16} /> : <AlertIcon size={16} />}
         </span>
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-full sm:basis-0">
           <p className="text-[9.5px] font-medium tracking-[0.2em] uppercase text-accent">
             {state === "sent" ? "Confirmation sent" : "Email not confirmed"}
           </p>
-          <p className="mt-1.5 max-w-2xl text-[13.5px] leading-relaxed text-brown">
+          <p className="mt-1.5 max-w-2xl text-[13.5px] leading-relaxed break-words text-brown">
             {state === "sent" ? (
               <>
                 A new link is on its way to {email}. It is good for a day, and the address is

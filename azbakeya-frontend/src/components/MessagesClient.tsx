@@ -236,7 +236,7 @@ export function MessagesClient({
               </p>
               <Link
                 href={`/books/${active.listingId}`}
-                className="truncate text-[12px] text-taupe hover:underline"
+                className="block truncate text-[12px] text-taupe hover:underline"
               >
                 About {books.find((item) => item.id === active.listingId)?.title ?? "this listing"}
               </Link>
