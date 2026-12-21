@@ -74,8 +74,17 @@
   --font-sans: Archivo, ui-sans-serif, system-ui, sans-serif;
   --font-display: Fraunces, ui-serif, Georgia, "Times New Roman", serif;
   --font-arabic: Amiri, "Times New Roman", serif;
-  --font-arabic-ui: Cairo, ui-sans-serif, system-ui, sans-serif;
+  /* The Arabic interface face. Amiri and Cairo stay behind it as fallbacks, because both are
+     already self-hosted and a missing glyph should not drop to a system font. */
+  --font-arabic-ui: "IBM Plex Sans Arabic", Cairo, ui-sans-serif, system-ui, sans-serif;
+  --font-arabic-display: "Aref Ruqaa", "Amiri", serif;
   --font-ruqaa: "Aref Ruqaa", "Amiri", serif;
+  /* Arabic is a joined script: tracking pulls the letters apart and uppercase does not exist.
+     Aref Ruqaa also sits smaller and taller than Fraunces at the same size, so it needs a looser
+     line and one step up in size to hold the same weight on the page. */
+  --tracking-arabic: 0;
+  --leading-arabic-display: 1.5;
+  --scale-arabic-display: 1.08;
 
   --radius-card: 0px;
   --radius-panel: 0px;
@@ -277,9 +286,10 @@
   font-weight: 600;
 }
 
-/* 44 to 48px at -0.02em, 1.08 */
+/* 44 to 48px at -0.02em, 1.08. The scale token is 1 for English; Arabic raises it, because Aref
+   Ruqaa reads smaller than Fraunces at the same size. */
 .t-display {
-  font-size: clamp(2.75rem, 4vw, 3rem);
+  font-size: calc(clamp(2.75rem, 4vw, 3rem) * var(--display-scale, 1));
   line-height: 1.08;
   letter-spacing: var(--tracking-display);
 }
@@ -1022,4 +1032,41 @@ a:focus-visible > .link-draw::after {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* =====================================================================
+   ARABIC TYPE
+   One pair, set once: Aref Ruqaa for display (it already sets the wordmark, so the Arabic page
+   keeps the site's voice instead of looking translated) and IBM Plex Sans Arabic for interface
+   text. Everything here is scoped to [lang="ar"], so an English page is untouched: no rule in
+   this block can match a page that does not declare Arabic.
+
+   The :not(.font-arabic) is deliberate: a book's own Arabic title is set in Amiri by .font-arabic,
+   and the interface face must not take it over.
+   ===================================================================== */
+[lang="ar"]:not(.font-arabic) {
+  font-family: var(--font-arabic-ui);
+}
+
+[lang="ar"] {
+  --display-scale: var(--scale-arabic-display);
+}
+
+[lang="ar"] :is(.t-display, .font-display) {
+  font-family: var(--font-arabic-display);
+  letter-spacing: var(--tracking-arabic);
+  text-transform: none;
+  line-height: var(--leading-arabic-display);
+}
+
+[lang="ar"] :is(.t-label, .t-eyebrow) {
+  letter-spacing: var(--tracking-arabic);
+  text-transform: none;
+}
+
+/* The prose face is Fraunces at 600 for English, which has no Arabic companion; the interface
+   face carries it instead, at the weight the paragraph was meant to have. */
+[lang="ar"] .t-prose {
+  font-family: var(--font-arabic-ui);
+  font-weight: 500;
 }
