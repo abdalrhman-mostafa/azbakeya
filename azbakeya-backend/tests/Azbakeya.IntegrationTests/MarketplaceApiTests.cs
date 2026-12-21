@@ -38,7 +38,7 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
     }
 
     private static async Task<Guid> CreateListingAsync(HttpClient client, string? title = null, decimal? price = 120m,
-        string listingType = "SALE", int quantity = 2, string status = "ACTIVE")
+        string listingType = "SALE", int quantity = 2, bool publish = true)
     {
         var token = await CsrfAsync(client);
         var (governorateId, districtId) = await TestLocations.FirstAsync(client);
@@ -57,15 +57,17 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
                 description = "نسخة جيدة",
                 priceEgp = price,
                 quantity,
-                sourceMethod = "PHOTO_MANUAL",
-                status
+                sourceMethod = "PHOTO_MANUAL"
             })
         };
         request.Headers.Add("X-CSRF-Token", token);
         var response = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        return Guid.Parse(body.GetProperty("listing").GetProperty("id").GetString()!);
+        var id = Guid.Parse(body.GetProperty("listing").GetProperty("id").GetString()!);
+        // A listing is born a draft; a test that wants it on Browse publishes it like the site does.
+        if (publish) await ListingPublish.PublishAsync(client, id);
+        return id;
     }
 
     [Fact]
@@ -161,7 +163,7 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
     public async Task Status_Transitions_Are_Enforced()
     {
         var (client, _) = await SignedInAsync(_factory);
-        var id = await CreateListingAsync(client, status: "ACTIVE");
+        var id = await CreateListingAsync(client);
         var token = await CsrfAsync(client);
 
         async Task<HttpResponseMessage> SetStatus(string status)
@@ -195,8 +197,7 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
                 listingType = "SALE",
                 condition = "GOOD",
                 quantity = 1,
-                sourceMethod = "PHOTO_MANUAL",
-                status = "ACTIVE"
+                sourceMethod = "PHOTO_MANUAL"
             })
         };
         request.Headers.Add("X-CSRF-Token", token);

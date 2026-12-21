@@ -76,8 +76,7 @@ public class SevenFixesApiTests : IClassFixture<ApiFactory>
             coverUrl,
             priceEgp = 140m,
             quantity = 1,
-            sourceMethod = "ISBN_SCAN",
-            status = "ACTIVE"
+            sourceMethod = "ISBN_SCAN"
         };
     }
 
@@ -145,8 +144,12 @@ public class SevenFixesApiTests : IClassFixture<ApiFactory>
     {
         var client = await SignedInAsync(_factory);
         var title = $"Visible {Guid.NewGuid():N}";
-        Assert.Equal(HttpStatusCode.Created,
-            (await PostListingAsync(client, await BuildListingAsync(client, title))).StatusCode);
+        var created = await PostListingAsync(client, await BuildListingAsync(client, title));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        // A listing is born a draft, so it goes live the way the site publishes it.
+        var createdId = (await created.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("listing").GetProperty("id").GetString()!;
+        await ListingPublish.PublishAsync(client, Guid.Parse(createdId));
 
         // This is the exact query /browse sends: server-side filtering, page 1, the card page size.
         var page = await client.GetFromJsonAsync<JsonElement>(

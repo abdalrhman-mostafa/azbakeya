@@ -154,7 +154,8 @@ public static class CatalogEndpoints
                 PriceEgp = request.PriceEgp,
                 Quantity = request.Quantity,
                 SourceMethod = request.SourceMethod,
-                Status = request.Status ?? nameof(ListingStatus.DRAFT),
+                // Always a draft. Publishing is its own call, and the client cannot skip it.
+                Status = nameof(ListingStatus.DRAFT),
                 WhatsappNumber = NormalizeWhatsapp(request.WhatsappNumber),
                 FacebookUrl = NormalizeFacebook(request.FacebookUrl)
             };

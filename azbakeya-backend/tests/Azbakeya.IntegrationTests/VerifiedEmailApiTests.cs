@@ -67,8 +67,7 @@ public class VerifiedEmailApiTests : IClassFixture<ApiFactory>
                 description = "نسخة جيدة",
                 priceEgp = 120m,
                 quantity = 1,
-                sourceMethod = "PHOTO_MANUAL",
-                status = "ACTIVE"
+                sourceMethod = "PHOTO_MANUAL"
             })
         };
         request.Headers.Add("X-CSRF-Token", await CsrfAsync(client));
@@ -150,6 +149,7 @@ public class VerifiedEmailApiTests : IClassFixture<ApiFactory>
         var created = await PostListingAsync(seller, $"كتاب مقروء {Guid.NewGuid():N}");
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("listing").GetProperty("id").GetString();
+        await ListingPublish.PublishAsync(seller, Guid.Parse(id!));
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/listings/{id}")).StatusCode);
     }
 

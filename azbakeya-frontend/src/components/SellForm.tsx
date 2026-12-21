@@ -411,7 +411,6 @@ export function SellForm({
       priceEgp: exchangeOnly ? null : Number(form.price) || null,
       quantity: Number(form.quantity) || 1,
       sourceMethod: scanned ? "ISBN_SCAN" : "PHOTO_MANUAL",
-      status: action === "draft" ? "DRAFT" : "ACTIVE",
       // The listing keeps its own channels. The account PATCH below is only the default a new
       // listing starts from, so a second book cannot change the number on the first.
       whatsappNumber: reach.whatsapp.trim(),
@@ -433,17 +432,12 @@ export function SellForm({
       }
 
       let listingId = existing?.id;
+      const isNew = !existing;
       if (existing) {
         await apiMutate(`/api/listings/${existing.id}`, "PATCH", payload);
       } else {
         const created = await apiMutate<{ listing: { id: string } }>("/api/listings", "POST", payload);
         listingId = created.listing.id;
-      }
-
-      // A draft that is being published: the fields are saved, then the status moves. The API
-      // re-checks what a live listing needs (a price, stock) before it accepts this.
-      if (existing && action === "publish" && existing.status === "Draft" && listingId) {
-        await apiMutate(`/api/listings/${listingId}/status`, "POST", { status: "ACTIVE" });
       }
 
       // The photos go up once the listing has an id: the upload URL is signed for that listing, and
@@ -478,6 +472,13 @@ export function SellForm({
             );
           }
         }
+      }
+
+      // A listing is born a draft, so publishing is its own step: the fields are saved and the
+      // photos are up first, then the status moves and the API re-checks what a live listing needs.
+      const publishingNow = action === "publish" && listingId && (isNew || existing?.status === "Draft");
+      if (publishingNow) {
+        await apiMutate(`/api/listings/${listingId}/status`, "POST", { status: "ACTIVE" });
       }
 
       setPhotoFailures(failures);

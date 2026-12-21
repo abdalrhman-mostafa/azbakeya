@@ -61,12 +61,13 @@ public class NotificationAndAdsTests : IClassFixture<ApiFactory>
             condition = "GOOD",
             priceEgp = listingType == "EXCHANGE" ? (decimal?)null : 150m,
             quantity = 1,
-            sourceMethod = "PHOTO_MANUAL",
-            status = "ACTIVE"
+            sourceMethod = "PHOTO_MANUAL"
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return Guid.Parse((await response.Content.ReadFromJsonAsync<JsonElement>())
+        var id = Guid.Parse((await response.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("listing").GetProperty("id").GetString()!);
+        await ListingPublish.PublishAsync(client, id);
+        return id;
     }
 
     [Fact]

@@ -2,10 +2,15 @@ using Azbakeya.Domain.Catalog;
 
 namespace Azbakeya.Modules.Catalog;
 
+/// <summary>
+/// A new listing. There is deliberately no status here: a listing is always born a draft, and
+/// going live is its own authorised transition (POST /listings/{id}/status) that re-checks what a
+/// live listing needs. A client that sends a status has it ignored, not honoured.
+/// </summary>
 public sealed record CreateListingRequest(
     string? Title, string? AuthorText, string? Isbn13, string? Language, short GenreId,
     short GovernorateId, short DistrictId, string? ListingType, string? Condition, string? Description,
-    decimal? PriceEgp, int Quantity, string? SourceMethod, string? Status, Guid? BookEditionId,
+    decimal? PriceEgp, int Quantity, string? SourceMethod, Guid? BookEditionId,
     string? Publisher, string? CoverUrl, string? Edition, int? PageCount,
     string? WhatsappNumber = null, string? FacebookUrl = null);
 

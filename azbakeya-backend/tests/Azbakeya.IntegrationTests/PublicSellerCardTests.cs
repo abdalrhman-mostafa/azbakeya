@@ -70,15 +70,17 @@ public class PublicSellerCardTests : IClassFixture<ApiFactory>
                 description = "نسخة جيدة",
                 priceEgp = 120m,
                 quantity = 2,
-                sourceMethod = "PHOTO_MANUAL",
-                status
+                sourceMethod = "PHOTO_MANUAL"
             })
         };
         request.Headers.Add("X-CSRF-Token", csrf.GetProperty("csrfToken").GetString()!);
         var response = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        return Guid.Parse(body.GetProperty("listing").GetProperty("id").GetString()!);
+        var id = Guid.Parse(body.GetProperty("listing").GetProperty("id").GetString()!);
+        // A listing is born a draft; asking for an ACTIVE one publishes it the way the site does.
+        if (status == "ACTIVE") await ListingPublish.PublishAsync(client, id);
+        return id;
     }
 
     private async Task<JsonElement> PublicCardAsync(Guid userId)

@@ -88,8 +88,7 @@ public class AccountRoleTests : IClassFixture<ApiFactory>
             condition = "GOOD",
             priceEgp = 100m,
             quantity = 1,
-            sourceMethod = "PHOTO_MANUAL",
-            status = "ACTIVE"
+            sourceMethod = "PHOTO_MANUAL"
         });
     }
 
@@ -97,8 +96,10 @@ public class AccountRoleTests : IClassFixture<ApiFactory>
     {
         var response = await PostListingAsync(client, title);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return Guid.Parse((await response.Content.ReadFromJsonAsync<JsonElement>())
+        var id = Guid.Parse((await response.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("listing").GetProperty("id").GetString()!);
+        await ListingPublish.PublishAsync(client, id);
+        return id;
     }
 
     [Fact]
@@ -113,8 +114,11 @@ public class AccountRoleTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
         var listing = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("listing");
-        Assert.Equal("ACTIVE", listing.GetProperty("status").GetString());
+        // A listing is born a draft, so creating one proves the permission without publishing it.
+        Assert.Equal("DRAFT", listing.GetProperty("status").GetString());
         Assert.Equal(userId, Guid.Parse(listing.GetProperty("sellerId").GetString()!));
+
+        await ListingPublish.PublishAsync(client, Guid.Parse(listing.GetProperty("id").GetString()!));
 
         // And the storefront is told what it understands: a person selling a book, not a moderator.
         Assert.Equal("INDIVIDUAL", listing.GetProperty("sellerType").GetString());
