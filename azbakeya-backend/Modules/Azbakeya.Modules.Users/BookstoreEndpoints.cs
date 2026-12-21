@@ -34,8 +34,11 @@ public static class BookstoreEndpoints
                     b.Lat, b.Lng, b.WorkingHours))
                 .ToList();
 
+            var plan = await repo.GetActivePlanAsync(userId, ct);
+
             return Results.Ok(new PublicBookstore(profile.UserId, profile.StoreName, profile.Bio,
-                profile.VerifiedAt is not null, profile.VerifiedAt, active, publicBranches));
+                profile.VerifiedAt is not null, profile.VerifiedAt, active, publicBranches,
+                plan?.PlanName, plan?.EndsAt));
         }).WithName("GetBookstore");
 
         stores.MapGet("/me", async (HttpContext http, IBookstoreRepository repo, CancellationToken ct) =>
@@ -47,7 +50,9 @@ public static class BookstoreEndpoints
             var active = await repo.CountActiveListingsAsync(userId, ct);
             var cap = await repo.GetListingCapAsync(userId, ct);
 
-            return Results.Ok(new { profile, branches, activeListings = active, listingCap = cap });
+            var plan = await repo.GetActivePlanAsync(userId, ct);
+
+            return Results.Ok(new { profile, branches, activeListings = active, listingCap = cap, plan });
         }).RequireAuthorization().WithName("GetMyBookstore");
 
         stores.MapPut("/me", async (SaveStoreProfileRequest request, HttpContext http,

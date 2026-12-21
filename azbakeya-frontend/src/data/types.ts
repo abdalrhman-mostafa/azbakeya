@@ -60,6 +60,9 @@ export interface Seller {
   email?: string;
   phone?: string;
   branches?: Branch[];
+  /** The plan a shop is on, shown on its page the way a promoted book says it is promoted. */
+  planName?: string | null;
+  planEndsAt?: string | null;
 }
 
 /**

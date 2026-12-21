@@ -56,6 +56,12 @@ export default async function SellerPage({
             <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-charcoal/85">
               {seller.bio}
             </p>
+            {seller.planName && (
+              <p className="mt-2 text-[12.5px] text-taupe">
+                On the {seller.planName} plan
+                {seller.planEndsAt ? ` until ${formatDate(seller.planEndsAt)}` : ""}
+              </p>
+            )}
           </div>
 
           <div className="col-span-2 flex flex-wrap gap-2 sm:col-auto">
@@ -83,7 +89,9 @@ export default async function SellerPage({
 
         {listings.length === 0 ? (
           <p className="mt-4 rounded-none bg-oatmeal px-5 py-8 text-center text-[13.5px] text-taupe">
-            This seller has nothing listed right now.
+            {seller.type === "Bookstore"
+              ? "This shop has nothing listed right now."
+              : "This seller has nothing listed right now."}
           </p>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

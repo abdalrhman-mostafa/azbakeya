@@ -14,7 +14,9 @@ public sealed record PublicBranch(
 
 public sealed record PublicBookstore(
     Guid UserId, string StoreName, string? Bio, bool Verified, DateTimeOffset? VerifiedAt,
-    int ActiveListings, IReadOnlyList<PublicBranch> Branches);
+    int ActiveListings, IReadOnlyList<PublicBranch> Branches,
+    // The plan the shop is on, shown on its page the same way a promoted book says it is promoted.
+    string? PlanName = null, DateTimeOffset? PlanEndsAt = null);
 
 public interface IBookstoreRepository
 {

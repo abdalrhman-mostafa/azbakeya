@@ -264,6 +264,8 @@ export async function liveSeller(id: string): Promise<Seller | null> {
       bio: string | null;
       verified: boolean;
       activeListings: number;
+      planName?: string | null;
+      planEndsAt?: string | null;
       branches: {
         id: string;
         label: string | null;
@@ -297,8 +299,13 @@ export async function liveSeller(id: string): Promise<Seller | null> {
     governorate:
       ownDistrict === undefined ? "" : (places?.governorates.get(ownDistrict.governorateId) ?? ""),
     district: ownDistrict?.name ?? "",
-    bio: profile.bio ?? "",
+    // A shop's description is the shop's own, not the account's: they are different fields and
+    // the shop one is what the owner wrote on the store profile.
+    bio: (store?.bio ?? profile.bio) ?? "",
     joinedAt: profile.createdAt ? profile.createdAt.slice(0, 10) : "",
+    // Only a shop has a plan; a person's page never shows one.
+    planName: store?.planName ?? null,
+    planEndsAt: store?.planEndsAt ?? null,
     branches: branches.map((branch) => {
       const district = branch.districtId === null ? undefined : places?.districts.get(branch.districtId);
       return {

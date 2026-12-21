@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PlateTone } from "@/data/types";
 import { cx } from "@/lib/ui";
 
@@ -129,6 +129,17 @@ export function BookCover({
   const [attempt, setAttempt] = useState(0);
   const src = sources[attempt] ?? null;
   const showImage = src !== null;
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  // An image that failed before React attached its handler never fires onError, so a cover the
+  // server could not find stayed a broken image with the alt text showing. This asks the element
+  // itself once it is mounted and moves on to the next source, or to the plate.
+  useEffect(() => {
+    const image = imgRef.current;
+    if (image && image.complete && image.naturalWidth === 0) {
+      setAttempt((current) => current + 1);
+    }
+  }, [src]);
 
   return (
     <div className={cx("relative", className)}>
@@ -140,6 +151,7 @@ export function BookCover({
           <div className="relative h-full w-full">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              ref={imgRef}
               src={src}
               alt={`Cover of ${title}`}
               width={PIXELS[scaleKey].width}
