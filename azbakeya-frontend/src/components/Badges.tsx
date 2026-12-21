@@ -1,3 +1,5 @@
+"use client";
+
 import type {
   Condition,
   ExchangeStatus,
@@ -5,6 +7,8 @@ import type {
   ListingType,
 } from "@/data/types";
 import { cx } from "@/lib/ui";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 const BASE =
   "inline-flex items-center text-[8.5px] font-medium tracking-[0.18em] uppercase whitespace-nowrap";
@@ -25,7 +29,12 @@ export function ConditionBadge({
   condition: Condition;
   className?: string;
 }) {
-  return <span className={cx(BASE, CONDITION_STYLE[condition], className)}>{condition}</span>;
+  const locale = useLocale();
+  return (
+    <span className={cx(BASE, CONDITION_STYLE[condition], className)}>
+      {t(locale, `cond.${condition}` as StringId)}
+    </span>
+  );
 }
 
 const LISTING_STYLE: Record<ListingType, string> = {
@@ -35,7 +44,8 @@ const LISTING_STYLE: Record<ListingType, string> = {
 };
 
 export function ListingTypeBadge({ type }: { type: ListingType }) {
-  return <span className={cx(BASE, LISTING_STYLE[type])}>{type}</span>;
+  const locale = useLocale();
+  return <span className={cx(BASE, LISTING_STYLE[type])}>{t(locale, `type.${type}` as StringId)}</span>;
 }
 
 const STATUS_STYLE: Record<ListingStatus, string> = {
@@ -56,9 +66,10 @@ export function StatusBadge({
   /** The word a page shows for this status, when "Expired" is not what the person did. */
   label?: string;
 }) {
+  const locale = useLocale();
   return (
     <span className={cx(BASE, "border border-rule px-2 py-1", STATUS_STYLE[status])}>
-      {label ?? status}
+      {label ?? t(locale, `status.${status}` as StringId)}
     </span>
   );
 }
@@ -100,15 +111,19 @@ export function VerifiedPill({
     lavender: "text-brown-2",
     sage: "text-brown-2",
   } as const;
+  const locale = useLocale();
   return (
     <span className={cx(BASE, "border border-rule px-2 py-1", tones[tone])}>
-      Verified Bookstore
+      {t(locale, "seller.verified")}
     </span>
   );
 }
 
 export function SellerTypePill({ type }: { type: "Individual" | "Bookstore" }) {
+  const locale = useLocale();
   return (
-    <span className={cx(BASE, "border border-rule px-2 py-1 text-muted")}>{type}</span>
+    <span className={cx(BASE, "border border-rule px-2 py-1 text-muted")}>
+      {t(locale, `seller.${type}` as StringId)}
+    </span>
   );
 }

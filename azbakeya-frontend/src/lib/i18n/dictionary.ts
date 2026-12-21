@@ -11,6 +11,21 @@ import type { Locale } from "@/lib/i18n/locales";
  */
 export const dictionary = {
   en: {
+    "cond.New": "New",
+    "cond.Like New": "Like New",
+    "cond.Good": "Good",
+    "cond.Acceptable": "Acceptable",
+    "type.For Sale": "For Sale",
+    "type.Exchange": "Exchange",
+    "type.Sale or Exchange": "Sale or Exchange",
+    "status.Active": "Active",
+    "status.Sold": "Sold",
+    "status.Reserved": "Reserved",
+    "status.Expired": "Expired",
+    "status.Deleted": "Deleted",
+    "seller.Individual": "Individual",
+    "seller.Bookstore": "Bookstore",
+    "seller.verified": "Verified Bookstore",
     "strip.archive": "Azbakeya — Second-hand book archive",
     "strip.place": "Cairo · Egypt — Free to list",
 
@@ -50,6 +65,21 @@ export const dictionary = {
     "footer.colophon": "Set in Fraunces and Aref Ruqaa, Cairo.",
   },
   ar: {
+    "cond.New": "جديد",
+    "cond.Like New": "شبه جديد",
+    "cond.Good": "جيد",
+    "cond.Acceptable": "مقبول",
+    "type.For Sale": "للبيع",
+    "type.Exchange": "للتبادل",
+    "type.Sale or Exchange": "للبيع أو التبادل",
+    "status.Active": "متاح",
+    "status.Sold": "تم البيع",
+    "status.Reserved": "غير متاح الآن",
+    "status.Expired": "لم يعد هذا العرض موجودًا",
+    "status.Deleted": "لم يعد هذا العرض موجودًا",
+    "seller.Individual": "فرد",
+    "seller.Bookstore": "مكتبة",
+    "seller.verified": "مكتبة موثّقة",
     "strip.archive": "أزبكية — سوق الكتب المستعملة",
     "strip.place": "القاهرة · مصر — العرض مجاني",
 
