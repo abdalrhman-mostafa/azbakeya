@@ -37,6 +37,7 @@ export function MessagesClient({
       : seed[0]?.id ?? "",
   );
   const markedOpen = useRef(false);
+  const listRef = useRef<HTMLUListElement | null>(null);
   // The badge in the nav lives in the notifications store, so reading a thread refreshes it too.
   const { refresh: refreshCounters } = useNotifications();
   const threadsRef = useRef(threads);
@@ -63,6 +64,15 @@ export function MessagesClient({
       .then(refreshCounters)
       .catch(() => undefined);
   }, [openConversationId, seed, refreshCounters]);
+
+  // Opening a thread, or receiving a reply, lands on the newest message: on a wide screen the list
+  // scrolls itself, and on a phone the page scrolls so the last bubble sits above the composer.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!activeId || !list) return;
+    const last = list.lastElementChild as HTMLElement | null;
+    if (last) last.scrollIntoView({ block: "end", behavior: "auto" });
+  }, [activeId, active?.messages.length]);
 
   function open(id: string) {
     if (id !== activeId) {
@@ -216,7 +226,7 @@ export function MessagesClient({
       </div>
 
       {active ? (
-        <div className="flex h-[calc(100dvh-13rem)] min-h-[380px] min-w-0 flex-col rounded-none bg-white border border-rule lg:h-[calc(100dvh-16rem)] lg:min-h-[520px]">
+        <div className="flex min-h-[380px] min-w-0 flex-col rounded-none border border-rule bg-white lg:h-[calc(100dvh-16rem)] lg:min-h-[520px]">
           <div className="flex items-center gap-3 border-b border-sand/60 px-4 py-3">
             <button
               type="button"
@@ -243,7 +253,17 @@ export function MessagesClient({
             </div>
           </div>
 
-          <ul className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
+          <ul
+            ref={listRef}
+            className={cx(
+              // On a phone the thread has its own scroller, so a long conversation can be read
+              // without dragging the page. The card stays in normal flow, so when the list reaches
+              // its end the page keeps going to the footer. No overscroll-contain on the phone: that
+              // traps the gesture inside the pane, which is the thing he could not do.
+              "max-h-[min(62vh,520px)] space-y-3 overflow-y-auto px-4 py-4",
+              "lg:max-h-none lg:min-h-0 lg:flex-1 lg:overscroll-contain",
+            )}
+          >
             {error && (
           <p className="mb-2 text-[12px] text-coral">{error}</p>
         )}
@@ -280,7 +300,7 @@ export function MessagesClient({
           </ul>
 
           <form
-            className="flex items-end gap-2 border-t border-sand/60 p-3"
+            className="sticky bottom-0 z-10 flex items-end gap-2 border-t border-sand/60 bg-white p-3 lg:static"
             onSubmit={(event) => {
               event.preventDefault();
               send();

@@ -41,6 +41,9 @@ async function flow(name, fn) {
   page.on('pageerror', e => bag.pageerrors.push(String(e).slice(0, 200)));
   page.on('requestfailed', r => {
     if (/favicon|wa\.me|facebook\.com|instagram\.com|openlibrary|google\.com\/books/.test(r.url())) return;
+    // A request the browser cancelled because the journey navigated away is not a defect: a cover
+    // image still in flight when the page changes is exactly what ERR_ABORTED means.
+    if ((r.failure()?.errorText ?? '') === 'net::ERR_ABORTED') return;
     bag.failed.push(r.url().slice(0, 120));
   });
   page.on('response', r => {
