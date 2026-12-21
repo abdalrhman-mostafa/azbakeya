@@ -34,6 +34,16 @@ public class AuthApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Health_Names_The_Commit_So_A_Curl_Settles_What_Is_Live()
+    {
+        var client = _factory.CreateClient();
+        var body = JsonDocument.Parse(await client.GetStringAsync("/health")).RootElement;
+        Assert.Equal("ok", body.GetProperty("status").GetString());
+        // The deploy passes Build__Commit; a run with no deploy behind it says so rather than lying.
+        Assert.Equal("unknown", body.GetProperty("commit").GetString());
+    }
+
+    [Fact]
     public async Task Register_Then_Me_Returns_The_User()
     {
         var client = _factory.CreateClient();

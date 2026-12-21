@@ -292,7 +292,11 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapOpenApi();
-app.MapGet("/health", () => Results.Ok(new { status = "ok" })).WithTags("Health");
+// Which commit is serving. The deploy passes the commit it checked out into the container as
+// Build__Commit, so a plain curl answers the question the deploy log used to be the only witness
+// for. A local run has no deploy behind it and says so rather than inventing a commit.
+var buildCommit = app.Configuration["Build:Commit"] is { Length: > 0 } sha ? sha : "unknown";
+app.MapGet("/health", () => Results.Ok(new { status = "ok", commit = buildCommit })).WithTags("Health");
 app.MapGet("/health/ready", async (IDbConnectionFactory factory, CancellationToken ct) =>
 {
     using var db = await factory.OpenAsync(ct);

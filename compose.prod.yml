@@ -72,6 +72,8 @@ services:
       # Applies the migrations on boot and then serves. The migration runner is idempotent and the
       # image carries the scripts, so a fresh database comes up complete.
       Database__AutoMigrate: "true"
+      # The commit the deploy checked out. /health answers it, so what is live is one curl away.
+      Build__Commit: ${DEPLOY_SHA:-unknown}
       # The one proxy the API believes. See the note at the top of this file.
       Proxy__KnownProxies__0: ${PROXY_KNOWN_PROXIES:-172.28.0.254}
       Proxy__ForwardLimit: ${PROXY_FORWARD_LIMIT:-1}
