@@ -6,16 +6,18 @@
 # normal day. It does three things, and only the first runs on a schedule:
 #
 #   backup         pg_dump the live database in custom format, refuse a dump that is empty or
-#                  implausibly small, upload it as an asset on a private GitHub release, delete the
-#                  local copy, and keep the newest $RETENTION releases
+#                  implausibly small, archive the photo objects out of the bucket the site uploads
+#                  to, upload both as assets on one private GitHub release, delete the local copies,
+#                  and keep the newest $RETENTION releases
 #   restore-test   take a fresh dump, restore it into a throwaway database, compare the row count of
 #                  every table against the live database, then drop the throwaway and the dump
 #   restore-newest download the newest uploaded dump and restore that one, which is what proves the
 #                  artefact on GitHub is a backup and not just a file
 #
-# The dump holds real user data. It is only ever written to a 0700 directory as a 0600 file, it is
-# deleted as soon as it is uploaded (or, in a restore test, as soon as the comparison is printed),
-# and the script refuses to upload anything at all unless the repository is private.
+# The dump and the photo archive hold real user data. They are only ever written to a 0700 directory
+# as 0600 files, they are deleted as soon as they are uploaded (or, in a restore test, as soon as the
+# comparison is printed), and the script refuses to upload anything at all unless the repository is
+# private.
 #
 # Exit status: 0 everything the mode promised happened; 1 something did not, with the reason.
 
@@ -32,6 +34,11 @@ TAG_PREFIX="db-backup-"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DUMP_NAME="azbakeya-$STAMP.dump"
 DUMP_PATH="$WORK_DIR/$DUMP_NAME"
+PHOTOS_NAME="azbakeya-photos-$STAMP.tar.gz"
+PHOTOS_PATH="$WORK_DIR/$PHOTOS_NAME"
+# Past this, a tar of every object stops being the right shape and the next step is an incremental
+# sync. The run warns loudly and skips the photo archive rather than filling the host's disk.
+PHOTO_LIMIT_BYTES="${PHOTO_LIMIT_BYTES:-536870912}"
 API="https://api.github.com"
 
 cd "$DEPLOY_PATH"
@@ -39,7 +46,157 @@ cd "$DEPLOY_PATH"
 COMPOSE=(docker compose -f compose.prod.yml)
 
 log() { printf '%s  %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
+warn() { printf '%s  WARNING: %s\n' "$(date -u +%H:%M:%SZ)" "$*" >&2; }
 die() { printf '%s  FAILED: %s\n' "$(date -u +%H:%M:%SZ)" "$*" >&2; exit 1; }
+
+# --- the photo bucket --------------------------------------------------------------------------
+#
+# The site's photos are objects in an S3 bucket, not rows in the database, so the dump holds their
+# URLs and nothing else: restoring the database alone brings the site back with every picture
+# missing. They are small enough to archive whole for now, which is why they travel as a second
+# asset on the same release.
+
+env_value() { # env_value KEY -> the value of KEY in the deployment's .env, if it is there
+  [ -f "$DEPLOY_PATH/.env" ] || return 0
+  sed -n "s/^$1=//p" "$DEPLOY_PATH/.env" | tail -n1 | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
+}
+
+s3_setup() {
+  S3_BUCKET="$(env_value STORAGE_BUCKET)"
+  S3_REGION="$(env_value STORAGE_REGION)"; S3_REGION="${S3_REGION:-eu-north-1}"
+  S3_ENDPOINT="$(env_value STORAGE_ENDPOINT)"
+  S3_KEY="$(env_value STORAGE_ACCESS_KEY)"
+  S3_SECRET="$(env_value STORAGE_SECRET_KEY)"
+
+  [ -n "$S3_BUCKET" ] || die "STORAGE_BUCKET is not set in $DEPLOY_PATH/.env; cannot find the photo bucket"
+  [ -n "$S3_KEY" ] && [ -n "$S3_SECRET" ] \
+    || die "the storage credentials are not in $DEPLOY_PATH/.env; cannot read the photo bucket"
+
+  if [ -n "$S3_ENDPOINT" ]; then
+    S3_BASE="${S3_ENDPOINT%/}/$S3_BUCKET"
+  else
+    S3_BASE="https://s3.${S3_REGION}.amazonaws.com/$S3_BUCKET"
+  fi
+
+  # Signing in curl rather than installing a CLI: --aws-sigv4 has been in curl since 7.75.
+  curl --version | grep -q aws-sigv4 \
+    || die "this host's curl has no --aws-sigv4 support; the photo archive cannot be signed"
+}
+
+s3_curl() { # s3_curl <url> [curl args...]
+  curl -sS --aws-sigv4 "aws:amz:${S3_REGION}:s3" --user "${S3_KEY}:${S3_SECRET}" "$@"
+}
+
+photos_list() { # -> "key<TAB>size" per object in the bucket
+  local token="" page parsed next
+  while :; do
+    local url="${S3_BASE}?list-type=2&max-keys=1000"
+    if [ -n "$token" ]; then
+      url="${url}&continuation-token=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$token")"
+    fi
+    page="$(s3_curl "$url")" || die "listing s3://$S3_BUCKET failed"
+    case "$page" in
+      *"<ListBucketResult"*) ;;
+      *) printf '%s\n' "$page" | head -c 400 >&2; die "the bucket listing did not come back as S3 XML" ;;
+    esac
+    parsed="$(printf '%s' "$page" | python3 -c 'import sys,xml.etree.ElementTree as ET
+root = ET.fromstring(sys.stdin.read())
+def tag(e): return e.tag.split("}")[-1]
+for c in root.iter():
+    if tag(c) != "Contents": continue
+    key = size = None
+    for ch in c:
+        if tag(ch) == "Key": key = ch.text
+        elif tag(ch) == "Size": size = ch.text
+    if key is not None: print(key + "\t" + (size or "0"))
+for c in root.iter():
+    if tag(c) == "NextContinuationToken": print("__NEXT__\t" + (c.text or ""))')"
+    next="$(printf '%s\n' "$parsed" | sed -n 's/^__NEXT__\t//p' | tail -n1)"
+    printf '%s\n' "$parsed" | grep -v '^__NEXT__' || true
+    [ -n "$next" ] || break
+    token="$next"
+  done
+}
+
+build_photos_archive() {
+  s3_setup
+  local listing count bytes
+  listing="$(photos_list)"
+  count="$(printf '%s' "$listing" | grep -c . || true)"
+  bytes="$(printf '%s\n' "$listing" | awk -F'\t' 'NF==2 {s += $2} END {print s + 0}')"
+  PHOTO_COUNT="$count"
+  PHOTO_BYTES="$bytes"
+  log "photo bucket s3://$S3_BUCKET holds $count object(s), $bytes bytes"
+
+  if [ "$count" -eq 0 ]; then
+    log "the bucket is empty; there is no photo archive to take"
+    return 0
+  fi
+
+  if [ "$bytes" -gt "$PHOTO_LIMIT_BYTES" ]; then
+    warn "the photo bucket is $bytes bytes, over the $PHOTO_LIMIT_BYTES-byte limit: a nightly tar is no longer the right shape for it. Skipping the photo archive this run; the next step is an incremental sync into the same release. The database backup is unaffected."
+    return 0
+  fi
+
+  local free staging
+  free="$(df --output=avail -B1 "$WORK_DIR" | tail -n1 | tr -d ' ')"
+  if [ "$free" -lt $((bytes * 2 + 10485760)) ]; then
+    warn "only $free bytes free on the host and the photo archive needs about $((bytes * 2)) ; skipping the photo archive this run"
+    return 0
+  fi
+
+  umask 077
+  staging="$WORK_DIR/photos-$STAMP"
+  rm -rf "$staging"
+  mkdir -p "$staging"
+
+  local key size path url
+  while IFS=$'\t' read -r key size; do
+    [ -n "$key" ] || continue
+    path="$staging/$key"
+    mkdir -p "$(dirname "$path")"
+    url="$S3_BASE/$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe="/"))' "$key")"
+    s3_curl -o "$path" "$url" || die "downloading $key from the bucket failed"
+    local got
+    got="$(stat -c %s "$path")"
+    [ "$got" = "$size" ] || die "$key came back with $got bytes, the bucket says $size"
+    printf '%s\t%s\n' "$key" "$size" >>"$staging/manifest.tsv"
+  done <<<"$listing"
+
+  tar -czf "$PHOTOS_PATH" -C "$staging" .
+  chmod 600 "$PHOTOS_PATH"
+  rm -rf "$staging"
+  log "photo archive ready: $PHOTOS_NAME ($(stat -c %s "$PHOTOS_PATH") bytes for $count object(s))"
+}
+
+verify_photos_archive() { # verify_photos_archive <tar.gz> -> checks every object came back
+  local archive="$1" extract
+  extract="$WORK_DIR/photos-check-$STAMP"
+  rm -rf "$extract"
+  mkdir -p "$extract"
+  tar -xzf "$archive" -C "$extract" || die "the photo archive would not extract"
+
+  [ -f "$extract/manifest.tsv" ] || die "the photo archive has no manifest"
+
+  local count bytes bad=0
+  count="$(grep -c . "$extract/manifest.tsv" || true)"
+  bytes="$(awk -F'\t' '{s += $2} END {print s + 0}' "$extract/manifest.tsv")"
+  while IFS=$'\t' read -r key size; do
+    [ -n "$key" ] || continue
+    if [ ! -f "$extract/$key" ]; then
+      printf '  %-60s MISSING FROM THE ARCHIVE\n' "$key"
+      bad=$((bad + 1))
+      continue
+    fi
+    local got
+    got="$(stat -c %s "$extract/$key")"
+    [ "$got" = "$size" ] || { printf '  %-60s %s bytes, expected %s\n' "$key" "$got" "$size"; bad=$((bad + 1)); }
+  done <"$extract/manifest.tsv"
+
+  rm -rf "$extract"
+  [ "$bad" -eq 0 ] || die "$bad photo object(s) did not come back from the archive"
+  log "photo archive verified: $count object(s), $bytes bytes, every one back at its recorded size"
+}
 
 for tool in curl python3; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is missing on this host; the backup cannot run"
@@ -84,38 +241,45 @@ require_private_repo() {
   log "repository $REPO is private"
 }
 
+upload_asset() { # upload_asset <release-id> <path> <asset-name>
+  local release_id="$1" path="$2" name="$3" code
+  # Assets are uploaded to uploads.github.com, not api.github.com, which is what the API expects for
+  # binary bodies.
+  code="$(curl -sS -o "$WORK_DIR/upload-response.json" -w '%{http_code}' \
+    -X POST \
+    -H "Authorization: Bearer $GH_TOKEN" \
+    -H "Accept: application/vnd.github+json" \
+    -H "Content-Type: application/octet-stream" \
+    --data-binary "@$path" \
+    "https://uploads.github.com/repos/$REPO/releases/$release_id/assets?name=$name")"
+  if [ "$code" != "201" ]; then
+    cat "$WORK_DIR/upload-response.json" >&2 || true
+    rm -f "$WORK_DIR/upload-response.json"
+    die "uploading $name answered HTTP $code"
+  fi
+  rm -f "$WORK_DIR/upload-response.json"
+  log "uploaded $name ($(stat -c %s "$path") bytes) to the release"
+}
+
 upload_release() {
   require_private_repo
-  local tag="${TAG_PREFIX}${STAMP}" release_id upload_url
+  local tag="${TAG_PREFIX}${STAMP}" release_id
   local payload
   payload="$(python3 -c 'import json,sys
-print(json.dumps({"tag_name": sys.argv[1], "name": "Database backup " + sys.argv[2],
-  "body": "Automated pg_dump of the production database. Contains real user data. Do not share this release.",
+print(json.dumps({"tag_name": sys.argv[1], "name": "Backup " + sys.argv[2],
+  "body": "Automated backup of the production database and photo bucket. Contains real user data. Do not share this release.",
   "draft": False, "prerelease": False}))' "$tag" "$STAMP")"
 
   release_id="$(api POST "/repos/$REPO/releases" "$payload" | json_field id)"
   [ -n "$release_id" ] || die "could not create the release $tag"
   log "created the release $tag (id $release_id)"
 
-  # The asset is uploaded to uploads.github.com, not api.github.com, which is what the API expects
-  # for binary bodies.
-  local code
-  code="$(curl -sS -o "$WORK_DIR/upload-response.json" -w '%{http_code}' \
-    -X POST \
-    -H "Authorization: Bearer $GH_TOKEN" \
-    -H "Accept: application/vnd.github+json" \
-    -H "Content-Type: application/octet-stream" \
-    --data-binary "@$DUMP_PATH" \
-    "https://uploads.github.com/repos/$REPO/releases/$release_id/assets?name=$DUMP_NAME")"
-  if [ "$code" != "201" ]; then
-    cat "$WORK_DIR/upload-response.json" >&2 || true
-    rm -f "$WORK_DIR/upload-response.json"
-    die "asset upload answered HTTP $code"
+  upload_asset "$release_id" "$DUMP_PATH" "$DUMP_NAME"
+  if [ -f "$PHOTOS_PATH" ]; then
+    upload_asset "$release_id" "$PHOTOS_PATH" "$PHOTOS_NAME"
+  else
+    log "no photo archive on this run, so the release carries the database dump only"
   fi
-  rm -f "$WORK_DIR/upload-response.json"
-  local size
-  size="$(stat -c %s "$DUMP_PATH")"
-  log "uploaded $DUMP_NAME ($size bytes) to the release $tag"
 }
 
 prune_releases() {
@@ -148,37 +312,48 @@ print(len([r for r in json.load(sys.stdin) if r.get("tag_name","").startswith(sy
 
 download_newest() {
   require_private_repo
-  local listing asset_url asset_name
+  local listing release_json
   listing="$(api GET "/repos/$REPO/releases?per_page=100")"
-  asset_url="$(printf '%s' "$listing" | python3 -c 'import json,sys
+  release_json="$(printf '%s' "$listing" | python3 -c 'import json,sys
 prefix = sys.argv[1]
 releases = [r for r in json.load(sys.stdin) if r.get("tag_name", "").startswith(prefix)]
+releases = [r for r in releases if any(a["name"].endswith(".dump") for a in r.get("assets", []))]
 releases.sort(key=lambda r: r["tag_name"], reverse=True)
-for r in releases:
-    for a in r.get("assets", []):
-        if a["name"].endswith(".dump"):
-            print(a["url"]); raise SystemExit(0)
-print("")' "$TAG_PREFIX")"
-  [ -n "$asset_url" ] || die "no uploaded dump found in $REPO (no release with a .dump asset)"
+print(json.dumps(releases[0]) if releases else "")' "$TAG_PREFIX")"
+  [ -n "$release_json" ] || die "no uploaded dump found in $REPO (no release with a .dump asset)"
 
   mkdir -p "$WORK_DIR"
   chmod 700 "$WORK_DIR"
   umask 077
-  # The asset URL answers 302 to a short-lived signed blob URL. Take the redirect first, then fetch
-  # it without the Authorization header: the blob host rejects a request that carries both a signed
-  # URL and a bearer token.
-  local location
-  location="$(curl -sS -o /dev/null -w '%{redirect_url}' \
-    -H "Authorization: Bearer $GH_TOKEN" \
-    -H "Accept: application/octet-stream" \
-    "$asset_url")"
-  [ -n "$location" ] || die "the newest dump did not answer with a download redirect"
 
-  local code
-  code="$(curl -sS -o "$DUMP_PATH" -w '%{http_code}' "$location")"
-  [ "$code" = "200" ] || die "downloading the newest dump answered HTTP $code"
-  chmod 600 "$DUMP_PATH"
-  log "downloaded the newest uploaded dump: $(stat -c %s "$DUMP_PATH") bytes"
+  local name
+  for name in $(printf '%s' "$release_json" | python3 -c 'import json,sys
+r = json.load(sys.stdin)
+for a in r.get("assets", []):
+    if a["name"].endswith(".dump") or a["name"].endswith(".tar.gz"):
+        print(a["name"])'); do
+    local url path
+    url="$(printf '%s' "$release_json" | python3 -c 'import json,sys
+name = sys.argv[1]
+for a in json.load(sys.stdin).get("assets", []):
+    if a["name"] == name: print(a["url"]); break' "$name")"
+    case "$name" in
+      *.dump) path="$DUMP_PATH" ;;
+      *.tar.gz) path="$PHOTOS_PATH" ;;
+    esac
+    # The asset URL answers 302 to a short-lived signed blob URL. Take the redirect first, then fetch
+    # it without the Authorization header: the blob host rejects a request carrying both.
+    local location code
+    location="$(curl -sS -o /dev/null -w '%{redirect_url}' \
+      -H "Authorization: Bearer $GH_TOKEN" \
+      -H "Accept: application/octet-stream" \
+      "$url")"
+    [ -n "$location" ] || die "downloading $name did not answer with a redirect"
+    code="$(curl -sS -o "$path" -w '%{http_code}' "$location")"
+    [ "$code" = "200" ] || die "downloading $name answered HTTP $code"
+    chmod 600 "$path"
+    log "downloaded $name: $(stat -c %s "$path") bytes"
+  done
 }
 
 # --- the database ------------------------------------------------------------------------------
@@ -316,14 +491,24 @@ restore_and_compare() {
   [ "$missing" -eq 0 ] || die "$missing table(s) missing from the restore"
   [ "$failures" -eq 0 ] || die "$failures table(s) came back with fewer rows than the live database had"
   log "restore test passed: every table restored with at least as many rows as the live database had"
+
+  if [ -f "$PHOTOS_PATH" ]; then
+    verify_photos_archive "$PHOTOS_PATH"
+  else
+    warn "no photo archive in this run, so only the database was proved; the pictures were not"
+  fi
 }
 
 cleanup_dump() {
   if [ "${KEEP_DUMP:-0}" = "1" ]; then
-    log "keeping the dump at $DUMP_PATH (KEEP_DUMP=1)"
-  else
-    rm -f "$DUMP_PATH"
-    log "deleted the local copy at $DUMP_PATH"
+    log "keeping the local copies at $WORK_DIR (KEEP_DUMP=1)"
+    return 0
+  fi
+  rm -f "$DUMP_PATH"
+  log "deleted the local dump at $DUMP_PATH"
+  if [ -f "$PHOTOS_PATH" ]; then
+    rm -f "$PHOTOS_PATH"
+    log "deleted the local photo archive at $PHOTOS_PATH"
   fi
 }
 
@@ -335,12 +520,14 @@ read -r PG_USER PG_DB <<<"$(pg_env "$PG_ID")"
 case "$MODE" in
   backup)
     take_dump
+    build_photos_archive
     upload_release
     cleanup_dump
     prune_releases
     ;;
   restore-test)
     take_dump
+    build_photos_archive
     restore_and_compare
     cleanup_dump
     ;;

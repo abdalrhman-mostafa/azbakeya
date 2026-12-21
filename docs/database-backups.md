@@ -1,7 +1,11 @@
 # Database backups
 
-A dump of the production database, taken once a day, stored off AWS as an asset on a **private
-GitHub release** in this repository, with the newest 14 kept. `.github/workflows/backup.yml` reaches
+A dump of the production database and an archive of the photo bucket, taken once a day, stored off
+AWS as two assets on one **private GitHub release** in this repository, with the newest 14 kept.
+
+Both halves matter. The dump holds the rows; the photos are objects in S3 (`azbakeya-photos` in
+eu-north-1, the bucket the upload path writes to), and the database only stores their URLs. Restore
+the dump alone and the site comes back with every listing missing its picture. `.github/workflows/backup.yml` reaches
 the server the same way a deploy does (an SSM command, no SSH, no new port) and runs
 `deploy/backup-db.sh` there.
 
@@ -11,9 +15,13 @@ The dump contains real user data. That is the whole reason for the rules below.
 
 | Mode | What it does | When |
 | --- | --- | --- |
-| `backup` | `pg_dump` in custom format, sanity checks, upload as a release asset, delete the local copy, prune to the newest 14 | Nightly at 02:17 UTC (04:17 Cairo), once `BACKUP_ENABLED` is `true` |
-| `restore-test` | takes a fresh dump, restores it into a throwaway database, compares the row count of every table against live, then drops both | By hand, after any change to the script or the database |
-| `restore-newest` | downloads the newest uploaded dump and does the same comparison against it | By hand, to prove the artefact on GitHub is restorable |
+| `backup` | `pg_dump` in custom format plus a tar of every photo object, sanity checks on both, upload as two assets on one release, delete the local copies, prune to the newest 14 | Nightly at 02:17 UTC (04:17 Cairo) |
+| `restore-test` | takes a fresh dump and photo archive, restores the dump into a throwaway database and compares every table's row count against live, extracts the archive and checks every object against its recorded size, then drops and deletes both | By hand, after any change to the script or the database |
+| `restore-newest` | downloads both assets of the newest release and does the same two comparisons | By hand, to prove the artefact on GitHub is restorable |
+
+The photo archive carries a `manifest.tsv` of every key and its byte size, and the restore test checks
+the extracted files against it. The bucket's object count and total size are printed on every run, so
+its growth is visible in the log rather than a surprise.
 
 `BACKUP_ENABLED` is a kill switch. The nightly run happens unless that repository variable
 (**Settings → Secrets and variables → Actions → Variables**) is set to `false`. It was left off until
@@ -25,9 +33,11 @@ To run one by hand: **Actions → Database backup → Run workflow**, choosing t
 
 ## Where the dump lives at each step
 
-1. **On the server**, for a few seconds: `~/.azbakeya-backups/azbakeya-<timestamp>.dump`, in a
-   directory only the `ubuntu` user can read (`0700`), as a file only they can read (`0600`).
-2. **On GitHub**, as the only asset of a release tagged `db-backup-<timestamp>`, inside this private
+1. **On the server**, for a few seconds: `~/.azbakeya-backups/azbakeya-<timestamp>.dump` and
+   `azbakeya-photos-<timestamp>.tar.gz`, in a directory only the `ubuntu` user can read (`0700`), as
+   files only they can read (`0600`). The staging copy of the objects is deleted as soon as the tar
+   exists.
+2. **On GitHub**, as the assets of a release tagged `db-backup-<timestamp>`, inside this private
    repository. Only people who can already read the repository can see it.
 3. **Deleted** from the server as soon as the upload succeeds, or as soon as a restore test has
    printed its comparison. Nothing is kept on the host, and nothing is ever committed.
@@ -79,11 +89,26 @@ The newest `14` releases tagged `db-backup-` are kept; older ones are deleted, t
 end of every successful backup. Change the number in the workflow's `retention` input for a manual
 run, or the `RETENTION` default in `deploy/backup-db.sh`.
 
+## Putting the photos back
+
+The archive has been extracted and checked, but a sync back into the bucket has not been exercised;
+treat this as the documented shape of the step rather than a rehearsed one.
+
+```bash
+mkdir -p ~/photo-restore && tar -xzf azbakeya-photos-<timestamp>.tar.gz -C ~/photo-restore
+# then, with the STORAGE_* values from .env:
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
+  aws s3 sync ~/photo-restore/ s3://azbakeya-photos/ --exclude manifest.tsv
+```
+
+A restore that only adds missing objects is safe; one that deletes objects the archive does not have
+is not, so `--delete` belongs nowhere near this.
+
 ## What is not covered
 
-- **Uploaded photos** live in Cloudflare R2, not in Postgres. The dump holds their URLs, not their
-  bytes. R2 needs its own backup story if those files matter as much as the rows.
-- **`.env` and `compose.prod.yml` on the host** are not in the dump. They are in this repository's
-  deployment notes, not in the backup.
+- **`.env` and `compose.prod.yml` on the host** are not in either asset. They are in this
+  repository's deployment notes, not in the backup.
 - **Point-in-time recovery.** This is a daily snapshot, so the worst case is losing the day since the
   last dump. Continuous archiving would be a separate piece of work.
+- **A photo bucket past the size limit.** See above: past 512 MB the run warns and skips the archive
+  until it is replaced by an incremental sync.

@@ -16,9 +16,11 @@
 #     for the commit that added this file.
 #
 # What lives where:
-#   on the server   ~/.azbakeya-backups/<name>.dump, directory 0700, file 0600, deleted as soon as it
-#                   is uploaded, or as soon as a restore test has compared it
-#   on GitHub       the release asset itself, inside a private repository, kept for 14 days of runs
+#   on the server   ~/.azbakeya-backups/<name>.dump and <name>-photos.tar.gz, directory 0700, files
+#                   0600, deleted as soon as they are uploaded, or as soon as a restore test has
+#                   compared them
+#   on GitHub       both assets on one private release, inside a private repository, kept for the
+#                   newest 14 runs
 #   never           in the repository, in a message, or anywhere world readable
 
 name: Database backup
