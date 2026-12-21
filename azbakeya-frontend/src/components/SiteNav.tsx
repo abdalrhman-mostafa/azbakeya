@@ -21,6 +21,8 @@ import { UnreadBadge } from "@/components/UnreadBadge";
 import { useNotifications } from "@/components/notifications-store";
 import { Wordmark, WordmarkLatin } from "@/components/Wordmark";
 import { LOCALE_LABEL, TRANSLATED_ROUTES, otherLocale } from "@/lib/i18n/locales";
+import { t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 import { usePresence } from "@/lib/motion";
 import { useSession } from "@/components/session";import { cx } from "@/lib/ui";
 
@@ -43,14 +45,16 @@ function LocaleSwitch({ locale }: { locale: "ar" | "en" }) {
 }
 
 const LINKS = [
-  { href: "/", label: "Home" },
-  { href: "/browse", label: "Browse Books" },
-  { href: "/sell", label: "Sell a Book" },
-  { href: "/about", label: "About Us" },
-];
+  { href: "/", id: "nav.home" },
+  { href: "/browse", id: "nav.browse" },
+  { href: "/sell", id: "nav.sell" },
+  { href: "/about", id: "nav.about" },
+] as const;
 
 export function SiteNav() {
   const pathname = usePathname();
+  const locale = useLocale();
+  const tr = (id: Parameters<typeof t>[1]) => t(locale, id);
   // The switch only appears on pages that exist in both languages, and it always goes to the same
   // page in the other one, never to a home page.
   const switchLocale = TRANSLATED_ROUTES.has(pathname) ? otherLocale(pathname === "/ar" ? "ar" : "en") : null;
@@ -107,10 +111,14 @@ export function SiteNav() {
       <div className="border-b border-rule">
         <div className="mx-auto flex h-[38px] max-w-[var(--shell)] items-center justify-between px-4 text-[9px] tracking-[0.24em] uppercase text-muted sm:px-6">
           <p className="truncate">
-            Azbakeya — <span className="text-brown-2">Second-hand book archive</span>
+            {locale === "ar" ? "أزبكية — " : "Azbakeya — "}
+            <span className="text-brown-2">
+              {locale === "ar" ? "سوق الكتب المستعملة" : "Second-hand book archive"}
+            </span>
           </p>
           <p className="hidden shrink-0 sm:block">
-            Cairo · Egypt — <span className="text-brown-2">Free to list</span>
+            {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
+            <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
           </p>
         </div>
       </div>
@@ -132,13 +140,14 @@ export function SiteNav() {
                   href={link.href}
                   aria-current={active ? "page" : undefined}
                   className={cx(
-                    "flex h-11 items-center border-b text-[11px] tracking-[0.16em] uppercase transition-colors duration-[140ms] ease-out",
+                    "flex h-11 items-center border-b text-[11px] transition-colors duration-[140ms] ease-out",
+                    locale === "ar" ? "" : "tracking-[0.16em] uppercase",
                     active
                       ? "border-accent text-brown"
                       : "border-transparent text-brown-2 hover:border-rule-2 hover:text-brown",
                   )}
                 >
-                  {link.label}
+                  {tr(link.id)}
                 </Link>
               );
             })}
@@ -202,17 +211,17 @@ export function SiteNav() {
                         My Listings
                       </MenuLink>
                       <MenuLink href="/favorites" icon={<HeartIcon size={15} />}>
-                        Favorites
+                        {tr("nav.favorites")}
                       </MenuLink>
                       <MenuLink href="/messages" icon={<MessageIcon size={15} />}>
-                        Messages{unreadMessages > 0 ? ` (${unreadMessages})` : ""}
+                        {tr("nav.messages")}{unreadMessages > 0 ? ` (${unreadMessages})` : ""}
                       </MenuLink>
                       <MenuLink href="/exchanges" icon={<SwapIcon size={15} />}>
-                        Book exchanges
+                        {tr("nav.exchanges")}
                       </MenuLink>
                       {user.role === "admin" && (
                         <MenuLink href="/admin" icon={<ShieldIcon size={15} />}>
-                          Moderation
+                          {tr("nav.moderation")}
                         </MenuLink>
                       )}
                       <button
@@ -221,7 +230,7 @@ export function SiteNav() {
                         className="mt-1 flex w-full items-center gap-2.5 border-t border-rule px-3.5 py-3 text-start text-[10px] tracking-[0.18em] uppercase text-brown-2 transition-colors duration-[140ms] hover:bg-cream"
                       >
                         <LogOutIcon size={15} className="text-muted" />
-                        Sign out
+                        {tr("nav.signOut")}
                       </button>
                     </div>
                   )}
@@ -233,13 +242,13 @@ export function SiteNav() {
                   href="/login"
                   className="flex h-11 items-center px-1 text-[10px] tracking-[0.2em] uppercase text-brown-2 transition-colors duration-[140ms] hover:text-brown"
                 >
-                  Sign In
+                  {tr("nav.signIn")}
                 </Link>
                 <Link
                   href="/register"
                   className="flex h-11 items-center border border-brown px-4 text-[10px] tracking-[0.2em] uppercase text-brown transition-colors duration-[140ms] ease-out hover:bg-brown hover:text-cream-2"
                 >
-                  Sign Up
+                  {tr("nav.signUp")}
                 </Link>
               </div>
             )}
@@ -297,30 +306,34 @@ export function SiteNav() {
               onClick={() => setMobileOpen(false)}
               className="mt-4 flex min-h-12 items-center justify-between border-b border-rule text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown"
             >
-              <span className="tracking-[0.18em] uppercase">Language</span>
+              <span className={locale === "ar" ? "" : "tracking-[0.18em] uppercase"}>{tr("nav.language")}</span>
               <span>{LOCALE_LABEL[switchLocale]}</span>
             </Link>
           )}
 
           <nav aria-label="Mobile" className="mt-4 flex flex-col">
-            {[...LINKS, ...(user ? [
-              { href: "/favorites", label: "Favorites" },
+            {([...LINKS, ...(user ? [
+              { href: "/favorites", id: "nav.favorites" },
               {
                 href: "/messages",
-                label: unreadMessages > 0 ? `Messages (${unreadMessages})` : "Messages",
+                id: "nav.messages" as const,
+                count: unreadMessages,
               },
-              { href: "/exchanges", label: "Book exchanges" },
-              { href: "/notifications", label: "Notifications" },
-              { href: "/profile", label: "My Profile" },
-              { href: "/dashboard", label: "My Listings" },
-            ] : [])].map((link) => (
+              { href: "/exchanges", id: "nav.exchanges" },
+              { href: "/notifications", id: "nav.notifications" },
+              { href: "/profile", id: "nav.profile" },
+              { href: "/dashboard", id: "nav.dashboard" },
+            ] : [])] as { href: string; id: Parameters<typeof t>[1]; count?: number }[]).map((link) => (
               <Link
-                key={link.label}
+                key={link.href}
                 href={link.href}
                 onClick={() => setMobileOpen(false)}
-                className="flex min-h-12 items-center border-b border-rule text-[11px] tracking-[0.18em] uppercase text-brown-2 transition-colors duration-[140ms] hover:text-brown"
+                className={cx(
+                  "flex min-h-12 items-center border-b border-rule text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown",
+                  locale === "ar" ? "" : "tracking-[0.18em] uppercase",
+                )}
               >
-                {link.label}
+                {link.count ? `${tr(link.id)} (${link.count})` : tr(link.id)}
               </Link>
             ))}
           </nav>
@@ -344,14 +357,14 @@ export function SiteNav() {
                   onClick={() => setMobileOpen(false)}
                   className="flex h-12 items-center justify-center border border-rule-2 text-[10px] tracking-[0.2em] uppercase text-brown-2"
                 >
-                  Sign In
+                  {tr("nav.signIn")}
                 </Link>
                 <Link
                   href="/register"
                   onClick={() => setMobileOpen(false)}
                   className="flex h-12 items-center justify-center bg-brown text-[10px] tracking-[0.2em] uppercase text-cream-2"
                 >
-                  Sign Up
+                  {tr("nav.signUp")}
                 </Link>
               </>
             )}
