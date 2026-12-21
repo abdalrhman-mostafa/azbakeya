@@ -25,7 +25,7 @@ set -euo pipefail
 : "${MODE:?MODE must be set (backup, restore-test or restore-newest)}"
 
 RETENTION="${RETENTION:-14}"
-MIN_BYTES="${MIN_BYTES:-262144}"             # a real dump of this database is megabytes
+MIN_BYTES="${MIN_BYTES:-32768}"              # an empty custom-format dump is a couple of kilobytes
 WORK_DIR="${BACKUP_WORK_DIR:-$HOME/.azbakeya-backups}"
 REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY must be set}"
 TAG_PREFIX="db-backup-"
@@ -224,10 +224,18 @@ take_dump() {
   [ "$bytes" -ge "$MIN_BYTES" ] \
     || die "the dump is $bytes bytes, under the $MIN_BYTES-byte floor; refusing to treat it as a backup"
 
-  # A file of the right size is not the same as a readable archive: ask pg_restore to list it.
-  tables="$("${COMPOSE[@]}" exec -T postgres pg_restore -l <"$DUMP_PATH" | grep -c 'TABLE DATA' || true)"
+  # A file of the right size is not the same as a readable archive: ask pg_restore to list it, and
+  # require the two tables this site cannot exist without. Size alone would pass a dump of an empty
+  # database that happens to be padded; this would not.
+  local listing
+  listing="$("${COMPOSE[@]}" exec -T postgres pg_restore -l <"$DUMP_PATH")"
+  tables="$(printf '%s' "$listing" | grep -c 'TABLE DATA' || true)"
   [ "${tables:-0}" -ge 10 ] \
     || die "the archive lists $tables table-data entries; that is not this database, refusing"
+  for required in 'TABLE DATA auth users' 'TABLE DATA catalog listings'; do
+    printf '%s' "$listing" | grep -q "$required" \
+      || die "the archive has no data for '$required'; refusing to call it a backup of this database"
+  done
 
   chmod 600 "$DUMP_PATH"
   log "dump ready: $DUMP_NAME ($bytes bytes, $tables tables with data)"
