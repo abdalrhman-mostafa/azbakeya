@@ -1,0 +1,207 @@
+# Azbakeya database backup.
+#
+# A daily pg_dump of the production database, uploaded as an asset on a private GitHub release on
+# this repository, keeping the newest 14 and pruning the rest. It reaches the server the same way a
+# deploy does - an SSM command, no SSH and no new port - and runs deploy/backup-db.sh there.
+#
+# Two things about this file that are deliberate:
+#
+#   * The repository is private. A dump of this database contains real user data, so
+#     deploy/backup-db.sh asks the API whether the repository is private before it uploads anything
+#     and refuses if it is not. If the repository is ever made public, backups stop instead of
+#     publishing his users' data.
+#   * The schedule is gated on a repository variable. Set BACKUP_ENABLED to true (Settings ->
+#     Secrets and variables -> Actions -> Variables) once the restore test has passed; until then a
+#     scheduled run exits immediately. A manual run is never gated.
+#
+# What lives where:
+#   on the server   ~/.azbakeya-backups/<name>.dump, directory 0700, file 0600, deleted as soon as it
+#                   is uploaded, or as soon as a restore test has compared it
+#   on GitHub       the release asset itself, inside a private repository, kept for 14 days of runs
+#   never           in the repository, in a message, or anywhere world readable
+
+name: Database backup
+
+on:
+  schedule:
+    # 02:17 UTC, which is 04:17 in Cairo: after the quietest hour and before anyone is awake.
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'backup uploads a dump; restore-test dumps and restores locally; restore-newest restores the newest uploaded dump'
+        type: choice
+        options: [backup, restore-test, restore-newest]
+        default: backup
+      retention:
+        description: 'How many uploaded dumps to keep'
+        type: string
+        default: '14'
+
+# A backup run reads the database while a deploy may be recreating containers, so the two must not
+# overlap. The same group name as the deploy job in ci.yml serialises them across workflows.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Database backup through SSM
+    # A manual run always goes; the nightly one only once the restore test has passed.
+    if: github.event_name == 'workflow_dispatch' || vars.BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write        # creating the release and uploading the asset
+    env:
+      AWS_REGION: eu-north-1
+      EC2_INSTANCE_ID: i-02e762676660f5521
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      BACKUP_MODE: ${{ inputs.mode || 'backup' }}
+      BACKUP_RETENTION: ${{ inputs.retention || '14' }}
+      BACKUP_SHA: ${{ github.sha }}
+      REPOSITORY: ${{ github.repository }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Validate settings
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY DEPLOY_PATH; do
+            if [ -z "${!name:-}" ]; then
+              missing="$missing $name"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "Missing repository secret(s):$missing" >&2
+            exit 1
+          fi
+          echo "mode: $BACKUP_MODE, retention: $BACKUP_RETENTION"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-north-1
+
+      - name: Verify EC2 is managed by Systems Manager
+        run: |
+          set -euo pipefail
+          aws ssm describe-instance-information \
+            --filters "Key=InstanceIds,Values=$EC2_INSTANCE_ID" \
+            --query 'InstanceInformationList[0].PingStatus' \
+            --output text | grep -qx Online
+
+      - name: Send backup command through SSM
+        env:
+          # The run's own token, which expires with the run and can only write this repository's
+          # releases. It travels inside the SSM command parameters; nothing is stored on the host.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # Quote every value before passing it to the remote Bash process.
+          remote_command="sudo -u ubuntu -H env \
+            DEPLOY_PATH=$(printf '%q' "$DEPLOY_PATH") \
+            MODE=$(printf '%q' "$BACKUP_MODE") \
+            RETENTION=$(printf '%q' "$BACKUP_RETENTION") \
+            GITHUB_REPOSITORY=$(printf '%q' "$REPOSITORY") \
+            GH_TOKEN=$(printf '%q' "$GH_TOKEN") \
+            BACKUP_SHA=$(printf '%q' "$BACKUP_SHA") \
+            bash -c 'set -euo pipefail
+              cd \"\$DEPLOY_PATH\"
+              git fetch origin main
+              git checkout --force \"\$BACKUP_SHA\"
+              bash deploy/backup-db.sh'"
+
+          jq -n \
+            --arg command "$remote_command" \
+            '{
+              commands: [$command],
+              executionTimeout: ["1500"]
+            }' > "$RUNNER_TEMP/ssm-parameters.json"
+
+          command_id=$(aws ssm send-command \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Azbakeya database backup $BACKUP_MODE $BACKUP_SHA" \
+            --timeout-seconds 60 \
+            --parameters "file://$RUNNER_TEMP/ssm-parameters.json" \
+            --query 'Command.CommandId' \
+            --output text)
+
+          echo "SSM command ID: $command_id"
+
+          for attempt in $(seq 1 160); do
+            status=$(aws ssm get-command-invocation \
+              --command-id "$command_id" \
+              --instance-id "$EC2_INSTANCE_ID" \
+              --query 'Status' \
+              --output text 2>/dev/null || true)
+
+            case "$status" in
+              Success)
+                echo "===== Backup output ====="
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardOutputContent' \
+                  --output text
+                echo "Backup finished successfully."
+                exit 0
+                ;;
+
+              Failed|Cancelled|TimedOut|Cancelling|DeliveryTimedOut|ExecutionTimedOut)
+                echo "SSM backup ended with status: $status" >&2
+                echo "===== Standard output ====="
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardOutputContent' \
+                  --output text || true
+                echo "===== Standard error ====="
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardErrorContent' \
+                  --output text || true
+                exit 1
+                ;;
+            esac
+
+            echo "SSM status: ${status:-Pending} (attempt $attempt/160)"
+            sleep 10
+          done
+
+          echo "Timed out waiting for SSM after approximately 27 minutes." >&2
+          echo "Command ID: $command_id" >&2
+          exit 1
+
+      - name: If this failed
+        if: failure()
+        run: |
+          cat <<'EOF'
+          The backup failed. Check the steps above:
+
+          1. If AWS credentials failed, verify AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
+          2. If the instance is Offline, check amazon-ssm-agent and its IAM instance role.
+          3. If the dump was refused, the log says whether it was too small, unreadable, or missing
+             tables; the previous dumps in the releases are untouched.
+          4. If the upload failed, check that the repository is still private: the script refuses to
+             upload a dump into a public repository on purpose.
+          5. If a restore test failed, the log lists every table with its live and restored counts.
+
+          To inspect the host manually:
+            ssh ubuntu@13.63.243.54
+            ls -la ~/.azbakeya-backups
+            cd /srv/azbakeya && docker compose -f compose.prod.yml ps
+          EOF
