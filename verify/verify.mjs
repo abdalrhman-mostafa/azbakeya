@@ -821,10 +821,17 @@ await flow('dashboard-sold-hide-delete', async (page, rec, bag) => {
   await page.waitForTimeout(900);
   await page.getByRole('button', { name: /^Delete listing$/i }).first().click();
   await page.waitForTimeout(2600);
-  // Deleting takes the listing off the site (EXPIRED); it stays in the seller's own list with a way
-  // back, so the proof is the expired state and the Publish button, not the row disappearing.
+  // Deleting takes the listing off the site (EXPIRED under the hood); it stays in the seller's own
+  // list with a way back, so the proof is the Removed state and the Publish button, not the row
+  // disappearing. The row says Removed rather than Expired: "Expired" is what a clock does, not what
+  // pressing Delete did.
   const afterDelete = await cardFor(deleteTitle).innerText().catch(() => '');
-  if (!/EXPIRED/i.test(afterDelete)) rec.issues.push('deleting a listing does not take it off the site');
+  if (!/REMOVED/i.test(afterDelete)) rec.issues.push('deleting a listing does not take it off the site');
+
+  // A sold listing has no moves at all, so Delete there is a button the API refuses.
+  if (await cardFor(soldTitle).getByRole('button', { name: /^Delete$/i }).count()) {
+    rec.issues.push('a sold listing offers Delete, which the API refuses');
+  }
   if (!(await cardFor(deleteTitle).getByRole('button', { name: /^Publish$/i }).count())) {
     rec.issues.push('a listing taken down has no way back from the dashboard');
   }
