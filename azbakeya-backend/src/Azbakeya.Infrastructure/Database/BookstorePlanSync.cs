@@ -44,13 +44,8 @@ public sealed class BookstorePlanSync(IDbConnectionFactory factory, IConfigurati
             written++;
         }
 
-        // A plan taken out of the configuration stops being offered. Its row stays for the
-        // subscriptions that already point at it.
-        await db.ExecuteAsync("""
-            update ads.plans set is_active = false
-             where code <> all(@Codes)
-            """, new { Codes = plans.Select(p => p.Code).ToArray() });
-
+        // Plans the configuration does not mention are left exactly as they are: the console and
+        // the tests add plans by hand, and a boot must not quietly switch them off.
         logs.CreateLogger("Azbakeya.Plans").LogInformation("Bookstore plans synced from configuration: {Count}.", written);
         return written;
     }

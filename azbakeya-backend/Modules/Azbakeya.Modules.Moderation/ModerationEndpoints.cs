@@ -55,6 +55,29 @@ public static class ModerationEndpoints
 
         var admin = moderation.MapGroup("/admin").RequireAuthorization("Admin");
 
+        // Plans are granted by hand until there is a payment provider: the admin decides who is on
+        // one and for how long, and the store's own page says what it is on and until when.
+        admin.MapGet("/bookstores/plans", async (IBookstoreRepository stores, CancellationToken ct) =>
+            Results.Ok(new { items = await stores.ListStorePlansAsync(ct) })).WithName("ListStorePlans");
+
+        admin.MapPost("/bookstores/{userId:guid}/plan", async (Guid userId, GrantPlanRequest request,
+            IBookstoreRepository stores, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.PlanCode))
+                return Results.ValidationProblem(Problem("planCode", "Choose a plan."));
+            var days = request.Days is > 0 and <= 3650 ? request.Days!.Value : 30;
+
+            var granted = await stores.GrantPlanAsync(userId, request.PlanCode.Trim(), days, ct);
+            return granted is null
+                ? Results.ValidationProblem(Problem("planCode", "Unknown plan."))
+                : Results.Ok(new { plan = granted });
+        }).WithName("GrantStorePlan");
+
+        admin.MapDelete("/bookstores/{userId:guid}/plan", async (Guid userId, IBookstoreRepository stores,
+            CancellationToken ct) =>
+            await stores.RevokePlanAsync(userId, ct) ? Results.NoContent() : Results.NotFound())
+            .WithName("RevokeStorePlan");
+
         admin.MapGet("/reports", async (string? status, IModerationRepository repo, CancellationToken ct) =>
         {
             var filter = string.IsNullOrWhiteSpace(status) ? "OPEN" : status.ToUpperInvariant();
@@ -216,3 +239,6 @@ public static class ModerationEndpoints
     private static Dictionary<string, string[]> Problem(string field, string message) =>
         new() { [field] = new[] { message } };
 }
+
+/// <summary>A plan to put a store on, and how long for. Days defaults to thirty when omitted.</summary>
+public sealed record GrantPlanRequest(string? PlanCode, int? Days);

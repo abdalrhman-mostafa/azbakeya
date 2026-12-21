@@ -130,7 +130,7 @@ public class NotificationAndAdsTests : IClassFixture<ApiFactory>
             await using var command = new NpgsqlCommand("""
                 insert into ads.plans (code, name, price_egp, listing_cap, features)
                 values ('basic-test', 'Basic test plan', 250, 50, '{"promoted": false}')
-                on conflict (code) do nothing
+                on conflict (code) do update set is_active = true
                 """, connection);
             await command.ExecuteNonQueryAsync();
         }

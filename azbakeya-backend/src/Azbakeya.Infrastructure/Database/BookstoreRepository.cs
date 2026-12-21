@@ -91,6 +91,67 @@ public sealed class BookstoreRepository : IBookstoreRepository
             """, new { userId });
     }
 
+    public async Task<StorePlan?> GetActivePlanAsync(Guid userId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.QuerySingleOrDefaultAsync<StorePlan>("""
+            select p.id as PlanId, p.code as PlanCode, p.name as PlanName, p.price_egp as PriceEgp,
+                   p.listing_cap as ListingCap, s.starts_at as StartsAt, s.ends_at as EndsAt
+              from ads.subscriptions s
+              join ads.plans p on p.id = s.plan_id
+             where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now()
+             order by s.ends_at desc
+             limit 1
+            """, new { userId });
+    }
+
+    public async Task<StorePlan?> GrantPlanAsync(Guid userId, string planCode, int days, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var planId = await db.ExecuteScalarAsync<short?>(
+            "select id from ads.plans where code = @planCode and is_active", new { planCode });
+        if (planId is null) return null;
+
+        // One live plan per store: granting replaces whatever was running. A provider's checkout
+        // would write exactly this row after a successful charge; nothing else has to change.
+        await db.ExecuteAsync("""
+            update ads.subscriptions set status = 'CANCELLED'
+             where store_user_id = @userId and status = 'ACTIVE' and ends_at > now();
+            insert into ads.subscriptions (store_user_id, plan_id, starts_at, ends_at, status)
+            values (@userId, @planId, now(), now() + (@days || ' days')::interval, 'ACTIVE');
+            """, new { userId, planId = planId.Value, days });
+        return await GetActivePlanAsync(userId, ct);
+    }
+
+    public async Task<bool> RevokePlanAsync(Guid userId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var affected = await db.ExecuteAsync("""
+            update ads.subscriptions set status = 'CANCELLED', ends_at = now()
+             where store_user_id = @userId and status = 'ACTIVE' and ends_at > now()
+            """, new { userId });
+        return affected > 0;
+    }
+
+    public async Task<IReadOnlyList<StorePlanRow>> ListStorePlansAsync(CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var rows = await db.QueryAsync<StorePlanRow>("""
+            select b.user_id as StoreUserId, b.store_name as StoreName,
+                   p.code as PlanCode, p.name as PlanName,
+                   (select max(s.ends_at) from ads.subscriptions s
+                     where s.store_user_id = b.user_id and s.status = 'ACTIVE' and s.ends_at > now()) as EndsAt
+              from auth.bookstore_profiles b
+              left join lateral (
+                  select s.plan_id from ads.subscriptions s
+                   where s.store_user_id = b.user_id and s.status = 'ACTIVE' and s.ends_at > now()
+                   order by s.ends_at desc limit 1) live on true
+              left join ads.plans p on p.id = live.plan_id
+             order by b.store_name
+            """);
+        return rows.ToList();
+    }
+
     public async Task<int?> GetListingCapAsync(Guid userId, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
