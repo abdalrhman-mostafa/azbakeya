@@ -105,13 +105,13 @@ export function VerifiedPill({
   type: "Individual" | "Bookstore";
   tone?: "slate" | "lavender" | "sage";
 }) {
+  const locale = useLocale();
   if (!verified || type !== "Bookstore") return null;
   const tones = {
     slate: "text-brown-2",
     lavender: "text-brown-2",
     sage: "text-brown-2",
   } as const;
-  const locale = useLocale();
   return (
     <span className={cx(BASE, "border border-rule px-2 py-1", tones[tone])}>
       {t(locale, "seller.verified")}
