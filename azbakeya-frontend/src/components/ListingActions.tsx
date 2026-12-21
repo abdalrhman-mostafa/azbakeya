@@ -39,7 +39,7 @@ export function ListingActions({
         className={cx(pillBase, pillSize.lg, pill.accent, "w-full")}
       >
         Contact Seller
-        <ArrowRightIcon size={17} />
+        <ArrowRightIcon size={17} className="rtl:-scale-x-100" />
       </button>
 
       {book.listingType !== "For Sale" && !ownListing && (
@@ -206,7 +206,7 @@ function ContactDialog({
                   </span>
                   <span className="block truncate text-[12.5px] text-muted">{book.title}</span>
                 </span>
-                <ArrowRightIcon size={17} className="ml-auto text-muted" />
+                <ArrowRightIcon size={17} className="ml-auto text-muted rtl:-scale-x-100" />
               </button>
             ) : (
               <Link
@@ -224,7 +224,7 @@ function ContactDialog({
                     You come back to this listing
                   </span>
                 </span>
-                <ArrowRightIcon size={17} className="ml-auto text-muted" />
+                <ArrowRightIcon size={17} className="ml-auto text-muted rtl:-scale-x-100" />
               </Link>
             )}
           </li>
@@ -249,7 +249,7 @@ function ContactDialog({
                   {contact?.whatsappNumber}
                 </span>
               </span>
-              <ArrowRightIcon size={17} className="ml-auto text-muted" />
+              <ArrowRightIcon size={17} className="ml-auto text-muted rtl:-scale-x-100" />
             </a>
           </li>
         )}
@@ -273,7 +273,7 @@ function ContactDialog({
                   {seller.facebook?.replace(/^https:\/\/(www\.)?facebook\.com\//, "facebook.com/")}
                 </span>
               </span>
-              <ArrowRightIcon size={17} className="ml-auto text-muted" />
+              <ArrowRightIcon size={17} className="ml-auto text-muted rtl:-scale-x-100" />
             </a>
           </li>
         )}

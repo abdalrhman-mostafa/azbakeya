@@ -11,7 +11,7 @@ import {
 } from "@/components/Badges";
 import { FavoriteCount } from "@/components/FavoriteButton";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
-import { ChevronLeftIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
+import { ChevronRightIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
 import { liveListing, liveSeller } from "@/lib/live";
 import { formatCount, formatDate, todayInCairo } from "@/lib/format";
 import { cx } from "@/lib/ui";
@@ -97,7 +97,7 @@ export default async function ArabicBookPage({
         href="/ar/browse"
         className="t-label inline-flex items-center gap-1.5 py-1 text-muted transition-colors duration-[140ms] hover:text-brown"
       >
-        <ChevronLeftIcon size={15} />
+        <ChevronRightIcon size={15} />
         رجوع إلى التصفح
       </Link>
 

@@ -22,6 +22,7 @@ import { facebookHref, whatsAppHref } from "@/lib/contact";
 import type { ApiGenre } from "@/lib/live";
 import { BookCover } from "@/components/BookCover";
 import { IsbnScanner } from "@/components/IsbnScanner";
+import { useLocale } from "@/lib/i18n/use-locale";
 import { useShake } from "@/lib/motion";
 import type { Locations } from "@/lib/live-locations";
 import type {
@@ -115,6 +116,7 @@ export function SellForm({
   /** The district on the seller's own account, which is where most of their books are. */
   homeDistrictId?: number | null;
 }) {
+  const locale = useLocale();
   const router = useRouter();
   // Editing patches the listing that was loaded; a new listing is posted.
   const existing = initial;
@@ -1168,7 +1170,7 @@ export function SellForm({
                       aria-label={`Move ${photo.file?.name ?? "photo"} earlier`}
                       className="rounded-none px-1.5 text-[12px] text-taupe hover:text-charcoal"
                     >
-                      ←
+                      {locale === "ar" ? "→" : "←"}
                     </button>
                     <button
                       type="button"
@@ -1176,7 +1178,7 @@ export function SellForm({
                       aria-label={`Move ${photo.file?.name ?? "photo"} later`}
                       className="rounded-none px-1.5 text-[12px] text-taupe hover:text-charcoal"
                     >
-                      →
+                      {locale === "ar" ? "←" : "→"}
                     </button>
                   </span>
                 </div>

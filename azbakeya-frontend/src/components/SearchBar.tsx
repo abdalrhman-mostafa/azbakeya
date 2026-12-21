@@ -106,7 +106,7 @@ export function SearchBar({
         )}
       >
         {t(locale, "search.button")}
-        <span aria-hidden="true">→</span>
+        <span aria-hidden="true">{locale === "ar" ? "←" : "→"}</span>
       </button>
     </form>
   );

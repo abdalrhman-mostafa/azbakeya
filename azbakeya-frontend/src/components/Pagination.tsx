@@ -20,6 +20,9 @@ export function Pagination({
 }) {
   const locale = useLocale();
   const pathname = usePathname();
+  // The page reads right to left in Arabic, so "previous" points right and "next" points left.
+  const Back = locale === "ar" ? ChevronRightIcon : ChevronLeftIcon;
+  const Forward = locale === "ar" ? ChevronLeftIcon : ChevronRightIcon;
   if (totalPages <= 1) return null;
 
   const pages = pageWindow(page, totalPages);
@@ -37,11 +40,11 @@ export function Pagination({
           aria-label={t(locale, "browse.previous")}
           className={cx(linkClass, "text-brown-2 hover:text-brown")}
         >
-          <ChevronLeftIcon size={17} />
+          <Back size={17} />
         </Link>
       ) : (
         <span className={cx(linkClass, "text-muted/40")} aria-hidden="true">
-          <ChevronLeftIcon size={17} />
+          <Back size={17} />
         </span>
       )}
 
@@ -77,11 +80,11 @@ export function Pagination({
           aria-label={t(locale, "browse.next")}
           className={cx(linkClass, "text-brown-2 hover:text-brown")}
         >
-          <ChevronRightIcon size={17} />
+          <Forward size={17} />
         </Link>
       ) : (
         <span className={cx(linkClass, "text-muted/40")} aria-hidden="true">
-          <ChevronRightIcon size={17} />
+          <Forward size={17} />
         </span>
       )}
     </nav>
