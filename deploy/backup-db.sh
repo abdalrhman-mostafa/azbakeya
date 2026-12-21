@@ -164,11 +164,18 @@ print("")' "$TAG_PREFIX")"
   mkdir -p "$WORK_DIR"
   chmod 700 "$WORK_DIR"
   umask 077
-  local code
-  code="$(curl -sS -o "$DUMP_PATH" -w '%{http_code}' \
+  # The asset URL answers 302 to a short-lived signed blob URL. Take the redirect first, then fetch
+  # it without the Authorization header: the blob host rejects a request that carries both a signed
+  # URL and a bearer token.
+  local location
+  location="$(curl -sS -o /dev/null -w '%{redirect_url}' \
     -H "Authorization: Bearer $GH_TOKEN" \
     -H "Accept: application/octet-stream" \
     "$asset_url")"
+  [ -n "$location" ] || die "the newest dump did not answer with a download redirect"
+
+  local code
+  code="$(curl -sS -o "$DUMP_PATH" -w '%{http_code}' "$location")"
   [ "$code" = "200" ] || die "downloading the newest dump answered HTTP $code"
   chmod 600 "$DUMP_PATH"
   log "downloaded the newest uploaded dump: $(stat -c %s "$DUMP_PATH") bytes"
