@@ -221,6 +221,18 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0
         }));
 
+    // Everything a signed-in person can do in a loop: open a thread, send a message, save a book,
+    // report one. Per person and generous for an evening's use, so a script cannot flood a seller's
+    // inbox or a moderator's queue while a real buyer never notices it.
+    options.AddPolicy("member-write", context => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: RateLimitKeys.ForUser("member-write", context),
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = config.GetValue("RateLimiting:MemberWritePermitLimit", 40),
+            Window = TimeSpan.FromMinutes(config.GetValue("RateLimiting:MemberWriteWindowMinutes", 10)),
+            QueueLimit = 0
+        }));
+
     // One line per refusal, whoever was refused and whatever they asked for. A refusal is the
     // interesting event: it is what a harvest looks like from here.
     options.OnRejected = (context, _) =>

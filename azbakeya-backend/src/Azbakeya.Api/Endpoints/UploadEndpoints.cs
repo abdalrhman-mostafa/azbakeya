@@ -48,8 +48,10 @@ public static class UploadEndpoints
             if (buffer.Length == 0)
                 return Results.BadRequest(new { title = "The upload was empty." });
 
-            buffer.Position = 0;
-            await remote.WriteAsync(key, contentType, buffer.Length, buffer, ct);
+            // A phone photo carries where it was taken. The bytes are cleaned here, before they are
+            // stored, so the object the site serves never held the metadata in the first place.
+            var cleaned = ImageMetadata.Strip(buffer.ToArray(), contentType);
+            await remote.WriteAsync(key, contentType, cleaned.Length, new MemoryStream(cleaned), ct);
 
             return Results.NoContent();
         }).AllowAnonymous().WithName("UploadPhoto");
@@ -62,6 +64,9 @@ public static class UploadEndpoints
 
             // A key's bytes never change (a new upload gets a new key), so the browser may keep them.
             response.Headers.CacheControl = "public, max-age=300";
+            // Never let a browser second-guess the type: an HTML file served as an image is then
+            // an image that fails to load, not a page that runs.
+            response.Headers["X-Content-Type-Options"] = "nosniff";
             return Results.Stream(found.Stream, found.ContentType);
         }).AllowAnonymous().WithName("ReadUploadedPhoto");
 

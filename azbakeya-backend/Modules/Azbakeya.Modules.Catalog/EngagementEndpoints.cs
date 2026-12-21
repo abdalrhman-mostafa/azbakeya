@@ -48,13 +48,13 @@ public static class EngagementEndpoints
             if (!await repo.ListingExistsAsync(listingId, ct)) return Results.NotFound();
             var added = await repo.AddAsync(userId, listingId, ct);
             return added ? Results.NoContent() : Results.Ok(new { alreadyFavorite = true });
-        }).RequireAuthorization(Policies.VerifiedEmail).WithName("AddFavorite");
+        }).RequireAuthorization(Policies.VerifiedEmail).RequireRateLimiting("member-write").WithName("AddFavorite");
 
         favorites.MapDelete("/{listingId:guid}", async (Guid listingId, HttpContext http, IFavoriteRepository repo, CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             return await repo.RemoveAsync(userId, listingId, ct) ? Results.NoContent() : Results.NotFound();
-        }).RequireAuthorization(Policies.VerifiedEmail).WithName("RemoveFavorite");
+        }).RequireAuthorization(Policies.VerifiedEmail).RequireRateLimiting("member-write").WithName("RemoveFavorite");
     }
 
     private static void MapChat(IEndpointRouteBuilder app)
@@ -93,7 +93,7 @@ public static class EngagementEndpoints
 
             var conversation = await repo.GetOrCreateConversationAsync(listing.Id, userId, listing.SellerId, ct);
             return Results.Ok(new { conversationId = conversation.Id });
-        }).RequireAuthorization(Policies.VerifiedEmail).WithName("StartConversation");
+        }).RequireAuthorization(Policies.VerifiedEmail).RequireRateLimiting("member-write").WithName("StartConversation");
 
         chat.MapGet("/conversations/{id:guid}/messages", async (Guid id, HttpContext http, IChatRepository repo,
             DateTimeOffset? before, int? limit, CancellationToken ct) =>
@@ -135,7 +135,7 @@ public static class EngagementEndpoints
             return Results.Created($"/api/chat/conversations/{id}/messages",
                 new MessageResponse(message.Id, message.ConversationId, message.SenderId, message.MessageType,
                     message.Body, message.ReadAt, message.CreatedAt));
-        }).RequireAuthorization(Policies.VerifiedEmail).WithName("SendMessage");
+        }).RequireAuthorization(Policies.VerifiedEmail).RequireRateLimiting("member-write").WithName("SendMessage");
 
         chat.MapPost("/conversations/{id:guid}/read", async (Guid id, HttpContext http, IChatRepository repo, CancellationToken ct) =>
         {
