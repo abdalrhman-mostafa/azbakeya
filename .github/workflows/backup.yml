@@ -135,7 +135,7 @@ jobs:
             echo "===== 3/3 download that upload and restore it ====="
             MODE=restore-newest bash deploy/backup-db.sh
           else
-            # MODE and RETENTION are already in this shell's environment.
+            # MODE and RETENTION are already in the environment.
             bash deploy/backup-db.sh
           fi
           REMOTE_SCRIPT
@@ -146,13 +146,13 @@ jobs:
           # $'...' form that printf %q produces for anything with a newline. The remote script is
           # therefore pasted in literally between single quotes, newlines and all, which dash reads
           # as one argument for bash.
-          if grep -q "'" "$RUNNER_TEMP/remote.sh"; then
-            echo "the remote script must not contain a single quote" >&2
-            exit 1
-          fi
           # Comments are dropped because the whole script becomes one single-quoted argument, and a
           # # inside that argument would be part of the command rather than a comment.
           grep -v '^[[:space:]]*#' "$RUNNER_TEMP/remote.sh" > "$RUNNER_TEMP/remote-clean.sh"
+          if grep -q "'" "$RUNNER_TEMP/remote-clean.sh"; then
+            echo "the remote script must not contain a single quote" >&2
+            exit 1
+          fi
 
           {
             printf 'sudo -u ubuntu -H env'
