@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckIcon } from "@/components/icons";
 import { useSession } from "@/components/session";
 import { formatDate } from "@/lib/format";
 import { fieldErrors } from "@/components/AuthForms";
 import { districtsOf } from "@/components/use-locations";
-import { apiMutate } from "@/lib/api";
+import { apiGet, apiMutate } from "@/lib/api";
 import { facebookHref, whatsAppHref } from "@/lib/contact";
 import type { Locations } from "@/lib/live-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
@@ -49,7 +49,32 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
   const [verificationSent, setVerificationSent] = useState(false);
+  // Who this person has blocked, and the one action that matters here: lifting it.
+  const [blocked, setBlocked] = useState<{ id: string; name: string }[]>([]);
   const [verificationError, setVerificationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<{ items: { id: string; name: string }[] }>("/api/users/me/blocks")
+      .then((body) => {
+        if (!cancelled) setBlocked(body?.items ?? []);
+      })
+      .catch(() => {
+        // A list that cannot be read shows as empty rather than as an error on the profile.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function unblock(id: string) {
+    try {
+      await apiMutate(`/api/users/${id}/block`, "DELETE");
+      setBlocked((current) => current.filter((person) => person.id !== id));
+    } catch {
+      // Leaving the row in place is honest: the unblock did not happen.
+    }
+  }
 
   const districts = districtsOf(locations, form.governorate);
   // Cairo, the same on the server and in the browser. A bare toLocaleDateString read the
@@ -325,6 +350,34 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
             Profile saved
           </span>
         </div>
+      </div>
+
+      <div className="border border-rule bg-white p-5 sm:p-6">
+        <h2 className="font-display text-[20px] font-semibold text-brown">Blocked people</h2>
+        <p className="mt-1.5 text-[12.5px] text-taupe">
+          A blocked person cannot message you and cannot start a new conversation with you. The
+          threads you already have stay readable, and you can lift a block whenever you want.
+        </p>
+        {blocked.length === 0 ? (
+          <p className="mt-3 text-[13px] text-muted">Nobody is blocked.</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-rule border-y border-rule">
+            {blocked.map((person) => (
+              <li key={person.id} className="flex items-center gap-3 py-2.5">
+                <span className="min-w-0 flex-1 truncate text-[13.5px] text-brown">
+                  {person.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void unblock(person.id)}
+                  className={cx(pillBase, pillSize.md, pill.outline)}
+                >
+                  Unblock
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="border border-rule bg-white p-5 sm:p-6">

@@ -5,6 +5,7 @@ interface ApiConversation {
   id: string;
   listingId: string;
   listingTitle: string;
+  counterpartId: string;
   counterpartName: string | null;
   unread: number;
   lastMessageAt: string;
@@ -49,6 +50,7 @@ export async function liveConversationsFor(cookieHeader: string, meId: string): 
         id: conversation.id,
         listingId: conversation.listingId,
         sellerId: "",
+        counterpartId: conversation.counterpartId,
         buyerName: conversation.counterpartName ?? "Azbakeya user",
         unread: conversation.unread,
         messages: (messages?.items ?? []).map<Message>((message) => ({

@@ -25,6 +25,25 @@ export function MessagesClient({
   /** Whose messages these are, so a polled message knows which side of the thread it is on. */
   meId?: string;
 }) {
+  // Who this person has blocked. Loaded once, because a block is not something that changes while
+  // a thread is open except by this person's own hand.
+  const [blockedIds, setBlockedIds] = useState<string[]>([]);
+  const [blockPending, setBlockPending] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<{ items: { id: string; name: string }[] }>("/api/users/me/blocks")
+      .then((body) => {
+        if (!cancelled) setBlockedIds((body?.items ?? []).map((item) => item.id));
+      })
+      .catch(() => {
+        // A list that cannot be read leaves the button saying Block, which is the safe default.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const [threads, setThreads] = useState(() =>
     // A thread opened from a contact link is being read right now, so it starts with no unread.
     seed.map((thread) =>
@@ -141,6 +160,26 @@ export function MessagesClient({
     };
   }, [activeId, refreshCounters]);
 
+  // Blocking stops messages both ways on the server; this only reflects that in the thread.
+  async function toggleBlock() {
+    if (!active?.counterpartId || blockPending) return;
+    const id = active.counterpartId;
+    const wasBlocked = blockedIds.includes(id);
+
+    setBlockPending(true);
+    try {
+      await apiMutate(`/api/users/${id}/block`, wasBlocked ? "DELETE" : "POST");
+      setBlockedIds((current) =>
+        wasBlocked ? current.filter((item) => item !== id) : [...current, id],
+      );
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "That did not work. Try again.");
+    } finally {
+      setBlockPending(false);
+    }
+  }
+
   async function send() {
     const body = draft.trim();
     if (!body || !active) return;
@@ -251,6 +290,22 @@ export function MessagesClient({
                 About {books.find((item) => item.id === active.listingId)?.title ?? "this listing"}
               </Link>
             </div>
+            {active.counterpartId && (
+              <button
+                type="button"
+                onClick={() => void toggleBlock()}
+                disabled={blockPending}
+                className={cx(
+                  "ml-auto h-9 shrink-0 rounded-none border px-3 text-[12px] font-semibold transition-colors duration-[140ms] ease-out",
+                  blockedIds.includes(active.counterpartId)
+                    ? "border-rule bg-oatmeal text-charcoal hover:bg-sand"
+                    : "border-coral/40 text-coral hover:bg-coral/8",
+                  blockPending && "opacity-60",
+                )}
+              >
+                {blockedIds.includes(active.counterpartId) ? "Unblock" : "Block"}
+              </button>
+            )}
           </div>
 
           <ul
@@ -299,6 +354,22 @@ export function MessagesClient({
             ))}
           </ul>
 
+          {active.counterpartId && blockedIds.includes(active.counterpartId) ? (
+            <div className="sticky bottom-0 z-10 border-t border-sand/60 bg-white p-3 lg:static">
+              <p className="text-[12.5px] text-taupe">
+                You blocked this person, so neither of you can send a message. The thread stays
+                readable.
+              </p>
+              <button
+                type="button"
+                onClick={() => void toggleBlock()}
+                disabled={blockPending}
+                className="mt-2 h-9 rounded-none border border-rule bg-oatmeal px-3 text-[12px] font-semibold text-charcoal hover:bg-sand"
+              >
+                Unblock
+              </button>
+            </div>
+          ) : (
           <form
             className="sticky bottom-0 z-10 flex items-end gap-2 border-t border-sand/60 bg-white p-3 lg:static"
             onSubmit={(event) => {
@@ -331,6 +402,7 @@ export function MessagesClient({
               Send
             </button>
           </form>
+          )}
         </div>
       ) : (
         <div className="hidden flex-col items-center justify-center rounded-none bg-white p-10 text-center border border-rule lg:flex">

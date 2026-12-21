@@ -71,10 +71,23 @@ public static class UsersEndpoints
             return Results.NoContent();
         }).RequireAuthorization().WithName("UnblockUser");
 
-        users.MapGet("/me/blocks", async (HttpContext http, IChatRepository chat, CancellationToken ct) =>
+        // The blocked list, with the name each id belongs to: the profile shows a person, not a guid.
+        // A name comes from the same public profile every seller card uses, so nothing private is
+        // read out to build it.
+        users.MapGet("/me/blocks", async (HttpContext http, IChatRepository chat, IUserRepository repo,
+            CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
-            return Results.Ok(new { ids = await chat.BlockedIdsAsync(userId, ct) });
+
+            var ids = await chat.BlockedIdsAsync(userId, ct);
+            var items = new List<object>(ids.Count);
+            foreach (var id in ids)
+            {
+                var profile = await repo.FindPublicProfileAsync(id, ct);
+                items.Add(new { id, name = profile?.DisplayName ?? "Azbakeya user" });
+            }
+
+            return Results.Ok(new { items });
         }).RequireAuthorization().WithName("ListBlocks");
 
         users.MapPatch("/me", async (ProfileUpdateRequest request, HttpContext http,

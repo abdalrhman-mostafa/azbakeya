@@ -114,6 +114,8 @@ export interface Conversation {
   id: string;
   listingId: string;
   sellerId: string;
+  /** The other person in the thread: the one a block is aimed at. Absent in the demo data. */
+  counterpartId?: string;
   buyerName: string;
   unread: number;
   messages: Message[];
