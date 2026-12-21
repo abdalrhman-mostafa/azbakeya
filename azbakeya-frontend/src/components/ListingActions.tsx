@@ -10,6 +10,8 @@ import { Modal } from "@/components/Modal";
 import { FacebookMark, WhatsAppMark } from "@/components/brand-icons";
 import { ArrowRightIcon, CheckIcon, FlagIcon, MessageIcon, SwapIcon } from "@/components/icons";
 import { useSession } from "@/components/session";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 import type { BookListing, Seller } from "@/data/types";
 import type { ApiListing } from "@/lib/live";
 import { contactMessage, facebookHref, whatsAppHref } from "@/lib/contact";
@@ -100,6 +102,8 @@ function ContactDialog({
   seller: Seller;
   ownListing: boolean;
 }) {
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const { user, hydrated } = useSession();
   const router = useRouter();
   const [starting, setStarting] = useState(false);
@@ -159,7 +163,7 @@ function ContactDialog({
       setChatError(
         cause instanceof ApiError
           ? cause.message
-          : "The message thread could not start. Try again.",
+          : tr("listing.messageError"),
       );
     } finally {
       setStarting(false);
@@ -171,7 +175,7 @@ function ContactDialog({
       open={open}
       onClose={onClose}
       title={`Contact ${seller.name}`}
-      description="Azbakeya takes no payment and no commission. You agree the price and the handover directly with the seller."
+      description={tr("listing.messageNote")}
     >
       {!hasExternal && !ownListing && (
         <p className="t-body-sm mb-3 text-brown-2">
@@ -185,7 +189,7 @@ function ContactDialog({
         {!ownListing && (
           <li>
             {!hydrated ? (
-              <p className="t-body-sm px-4 py-4 text-taupe">Checking who is signed in…</p>
+              <p className="t-body-sm px-4 py-4 text-taupe">{tr("listing.checking")}</p>
             ) : user ? (
               <button
                 type="button"
@@ -198,7 +202,7 @@ function ContactDialog({
                 </span>
                 <span className="min-w-0">
                   <span className="block text-[14px] font-semibold text-brown">
-                    {starting ? "Opening a thread…" : "Message on Azbakeya"}
+                    {starting ? tr("listing.opening") : tr("listing.message")}
                   </span>
                   <span className="block truncate text-[12.5px] text-muted">{book.title}</span>
                 </span>
@@ -307,6 +311,8 @@ function ExchangeDialog({
   book: BookListing;
   seller: Seller;
 }) {
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const { user, hydrated } = useSession();
   const [mine, setMine] = useState<ApiListing[] | null>(null);
   const [offeredId, setOfferedId] = useState("");
@@ -338,13 +344,13 @@ function ExchangeDialog({
   async function send() {
     const offered = mine?.find((item) => item.id === offeredId);
     if (!offered) {
-      setError("Choose one of your books to offer.");
+      setError(tr("listing.chooseBook"));
       return;
     }
 
     const cash = difference.trim() ? Number(difference) : 0;
     if (!Number.isFinite(cash) || cash < 0) {
-      setError("Enter the cash difference as a number, or leave it empty.");
+      setError(tr("listing.diffNumber"));
       return;
     }
 
@@ -375,7 +381,7 @@ function ExchangeDialog({
       setError(
         cause instanceof ApiError
           ? cause.message
-          : "The proposal did not send. Try again in a moment.",
+          : tr("listing.exchangeError"),
       );
     } finally {
       setSending(false);
@@ -385,7 +391,7 @@ function ExchangeDialog({
   if (!hydrated) {
     return (
       <Modal open={open} onClose={onClose} title={`Propose an exchange with ${seller.name}`}>
-        <p className="t-body-sm text-taupe">Checking who is signed in…</p>
+        <p className="t-body-sm text-taupe">{tr("listing.checking")}</p>
       </Modal>
     );
   }
@@ -446,7 +452,7 @@ function ExchangeDialog({
           )}
 
           {mine === null ? (
-            <p className="t-body-sm text-taupe">Loading your listings…</p>
+            <p className="t-body-sm text-taupe">{tr("listing.loadingListings")}</p>
           ) : mine.length === 0 ? (
             <div>
               <p className="t-body-sm text-brown-2">
@@ -506,7 +512,7 @@ function ExchangeDialog({
                   rows={3}
                   value={message}
                   onChange={(event) => setMessage(event.target.value)}
-                  placeholder="Tell them about the copy you are offering"
+                  placeholder={tr("listing.exchangeNote")}
                   className={field}
                 />
               </div>
@@ -517,7 +523,7 @@ function ExchangeDialog({
                 disabled={sending}
                 className={cx(pillBase, pillSize.lg, pill.accent, "w-full")}
               >
-                {sending ? "Sending…" : "Send Exchange Proposal"}
+                {sending ? tr("listing.sending") : tr("listing.exchangeSend")}
               </button>
             </>
           )}
@@ -528,21 +534,24 @@ function ExchangeDialog({
 }
 
 export function ReportListingLink({ book }: { book: BookListing }) {
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState("Wrong price");
+  const [reason, setReason] = useState<StringId>("listing.reason.wrongPrice");
   const [detail, setDetail] = useState("");
   const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
   // The API takes a fixed set of reasons; the labels stay as the UI writes them.
-  const REASONS: Record<string, string> = {
-    "Wrong price": "FAKE_PRICE",
-    "Suspected counterfeit": "PIRATED_COPY",
-    "Duplicate listing": "SPAM",
-    "Book already sold": "ALREADY_SOLD",
-    "Prohibited item": "INAPPROPRIATE",
-    "Something else": "INAPPROPRIATE",
+  // The API takes a fixed set of codes; the labels are the dictionary's, in either language.
+  const REASONS: Partial<Record<StringId, string>> = {
+    "listing.reason.wrongPrice": "FAKE_PRICE",
+    "listing.reason.counterfeit": "PIRATED_COPY",
+    "listing.reason.duplicate": "SPAM",
+    "listing.reason.sold": "ALREADY_SOLD",
+    "listing.reason.prohibited": "INAPPROPRIATE",
+    "listing.reason.other": "INAPPROPRIATE",
   };
 
   async function submitReport() {
@@ -556,7 +565,7 @@ export function ReportListingLink({ book }: { book: BookListing }) {
       setSent(true);
       setFailure(null);
     } catch (cause) {
-      setFailure(cause instanceof Error ? cause.message : "The report did not send.");
+      setFailure(cause instanceof Error ? cause.message : tr("listing.reportError"));
     } finally {
       setSending(false);
     }
@@ -570,14 +579,14 @@ export function ReportListingLink({ book }: { book: BookListing }) {
         className="inline-flex items-center gap-1.5 text-[12.5px] text-taupe transition-colors duration-[140ms] ease-out hover:text-coral"
       >
         <FlagIcon size={14} />
-        Report Listing
+        {tr("listing.report")}
       </button>
 
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Report this listing"
-        description="Moderators review every report. The seller is not told who reported them."
+        title={tr("listing.report")}
+        description={tr("listing.reportNote")}
         size="sm"
       >
         {sent ? (
@@ -586,34 +595,34 @@ export function ReportListingLink({ book }: { book: BookListing }) {
               <CheckIcon size={22} />
             </span>
             <p className="mt-3 text-[14.5px] font-semibold text-charcoal">
-              Report filed
+              {tr("listing.reportFiled")}
             </p>
             <p className="mt-1.5 text-[13px] text-taupe">
-              {book.title} is now in the moderation queue.
+              {tr("listing.reportQueued").replace("{title}", book.title)}
             </p>
           </div>
         ) : (
           <div className="space-y-4">
             <div>
               <label htmlFor="report-reason" className={label}>
-                Reason
+                {tr("listing.reasonLabel")}
               </label>
               <select
                 id="report-reason"
                 value={reason}
-                onChange={(event) => setReason(event.target.value)}
+                onChange={(event) => setReason(event.target.value as StringId)}
                 className={field}
               >
                 {[
-                  "Wrong price",
-                  "Suspected counterfeit",
-                  "Duplicate listing",
-                  "Book already sold",
-                  "Prohibited item",
-                  "Something else",
+                  "listing.reason.wrongPrice",
+                  "listing.reason.counterfeit",
+                  "listing.reason.duplicate",
+                  "listing.reason.sold",
+                  "listing.reason.prohibited",
+                  "listing.reason.other",
                 ].map((option) => (
                   <option key={option} value={option}>
-                    {option}
+                    {tr(option as StringId)}
                   </option>
                 ))}
               </select>
@@ -627,7 +636,7 @@ export function ReportListingLink({ book }: { book: BookListing }) {
                 rows={3}
                 value={detail}
                 onChange={(event) => setDetail(event.target.value)}
-                placeholder="Add anything a moderator should know"
+                placeholder={tr("listing.reportPlaceholder")}
                 className={field}
               />
             </div>

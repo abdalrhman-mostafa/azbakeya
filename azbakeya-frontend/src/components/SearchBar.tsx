@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { cx } from "@/lib/ui";
+import { t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 /**
  * The search form, in the two shapes the archive uses. On a phone it is a bordered box with the
@@ -12,7 +14,7 @@ import { cx } from "@/lib/ui";
  */
 export function SearchBar({
   defaultValue = "",
-  placeholder = "Search by book title, author, or ISBN",
+  placeholder,
   size = "lg",
   label,
   className,
@@ -24,6 +26,7 @@ export function SearchBar({
   label?: string;
   className?: string;
 }) {
+  const locale = useLocale();
   const [value, setValue] = useState(defaultValue);
   const router = useRouter();
   // The phone's box is narrower than the desk's rule, so it asks the question in fewer words. Set
@@ -76,7 +79,7 @@ export function SearchBar({
           type="search"
           value={value}
           onChange={(event) => setValue(event.target.value)}
-          placeholder={compact ? "Title, author or ISBN" : placeholder}
+          placeholder={compact ? t(locale, "browse.searchPlaceholderShort") : (placeholder ?? t(locale, "browse.searchPlaceholder"))}
           autoComplete="off"
           spellCheck={false}
           className={cx(

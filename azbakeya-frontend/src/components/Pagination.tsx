@@ -1,7 +1,11 @@
+"use client";
+
 import Link from "next/link";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { buildQuery, pageWindow, type BrowseParams } from "@/lib/browse";
 import { cx } from "@/lib/ui";
+import { t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 export function Pagination({
   params,
@@ -12,6 +16,7 @@ export function Pagination({
   page: number;
   totalPages: number;
 }) {
+  const locale = useLocale();
   if (totalPages <= 1) return null;
 
   const pages = pageWindow(page, totalPages);
@@ -20,13 +25,13 @@ export function Pagination({
 
   return (
     <nav
-      aria-label="Pagination"
+      aria-label={t(locale, "browse.pagination")}
       className="mt-10 flex flex-wrap items-center justify-center gap-1.5"
     >
       {page > 1 ? (
         <Link
           href={`/browse${buildQuery(params, { page: String(page - 1) })}`}
-          aria-label="Previous page"
+          aria-label={t(locale, "browse.previous")}
           className={cx(linkClass, "text-brown-2 hover:text-brown")}
         >
           <ChevronLeftIcon size={17} />
@@ -66,7 +71,7 @@ export function Pagination({
       {page < totalPages ? (
         <Link
           href={`/browse${buildQuery(params, { page: String(page + 1) })}`}
-          aria-label="Next page"
+          aria-label={t(locale, "browse.next")}
           className={cx(linkClass, "text-brown-2 hover:text-brown")}
         >
           <ChevronRightIcon size={17} />

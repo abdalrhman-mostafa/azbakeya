@@ -9,6 +9,8 @@ import type { Condition, ListingType } from "@/data/types";
 import { LANGUAGES } from "@/data/user";
 import { buildQuery, type BrowseParams } from "@/lib/browse";
 import { chip, cx, pill, pillBase, pillSize } from "@/lib/ui";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 const CONDITIONS: Condition[] = ["New", "Like New", "Good", "Acceptable"];
 const LISTING_TYPES: ListingType[] = [
@@ -35,6 +37,8 @@ export function Filters({
   genres: { id: number; nameEn: string }[];
   genreCounts?: Map<number, number>;
 }) {
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -129,7 +133,7 @@ export function Filters({
         </ul>
       </div>
 
-      <aside className="hidden lg:block" aria-label="Filters">
+      <aside className="hidden lg:block" aria-label={tr("browse.filters")}>
         <div className="sticky top-24 rounded-none bg-white p-5 border border-rule">
           {controls}
         </div>
@@ -158,11 +162,11 @@ export function Filters({
           {/* the drawer slides; its controls settle in 40ms behind it, so the panel arrives first */}
           <div className="panel-reveal flex h-full min-h-0 flex-col" data-open={open}>
             <div className="flex items-center justify-between px-5 py-4">
-              <p className="text-[15px] font-bold text-charcoal">Filters</p>
+              <p className="text-[15px] font-bold text-charcoal">{tr("browse.filters")}</p>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                aria-label="Close filters"
+                aria-label={tr("browse.closeFilters")}
                 className="flex size-10 items-center justify-center rounded-none bg-oatmeal text-charcoal"
               >
                 <XIcon size={18} />
@@ -202,6 +206,8 @@ function FilterControls({
   genres: { id: number; nameEn: string }[];
   genreCounts?: Map<number, number>;
 }) {
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const districts = districtsOf(locations, params.governorate ?? "");
   const hasFilters = Boolean(
     params.q ||
@@ -241,7 +247,7 @@ function FilterControls({
             }
             className="rounded-none px-2 py-1 text-[12.5px] font-semibold text-coral transition-colors duration-[140ms] hover:bg-coral/10"
           >
-            Clear Filters
+            {tr("browse.clear")}
           </button>
         )}
       </div>
@@ -286,7 +292,7 @@ function FilterControls({
           className="h-11 w-full rounded-none bg-oatmeal px-3 text-[16px] sm:text-[13.5px] text-charcoal disabled:opacity-50"
         >
           <option value="">
-            {params.governorate ? "All districts" : "Choose a governorate first"}
+            {params.governorate ? tr("browse.allDistricts") : tr("browse.chooseGovernorate")}
           </option>
           {districts.map((d) => (
             <option key={d.id} value={d.name}>
@@ -303,7 +309,7 @@ function FilterControls({
             inputMode="numeric"
             min={0}
             name="min"
-            aria-label="Minimum price in EGP"
+            aria-label={tr("browse.minPrice")}
             placeholder="Min"
             defaultValue={params.min ?? ""}
             onBlur={(event) => update({ min: event.target.value || undefined })}
@@ -315,7 +321,7 @@ function FilterControls({
             inputMode="numeric"
             min={0}
             name="max"
-            aria-label="Maximum price in EGP"
+            aria-label={tr("browse.maxPrice")}
             placeholder="Max"
             defaultValue={params.max ?? ""}
             onBlur={(event) => update({ max: event.target.value || undefined })}
@@ -448,6 +454,8 @@ function GenreChips({
   selected?: string;
   onSelect: (name: string | undefined) => void;
 }) {
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
 
@@ -516,7 +524,7 @@ function GenreChips({
           aria-controls={listId}
           className="mt-2.5 inline-flex items-center gap-1.5 rounded-none border-b border-rule-2 px-0.5 pb-0.5 text-[11px] font-medium tracking-[0.14em] uppercase text-brown-2 transition-colors duration-[140ms] ease-out hover:border-brown hover:text-brown"
         >
-          {expanded ? "See less" : "See more"}
+          {expanded ? tr("browse.seeLess") : tr("browse.seeMore")}
           {!expanded && (
             <span aria-hidden="true" className="tabular-nums text-muted">
               {ranked.length - visible.length}
