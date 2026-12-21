@@ -96,6 +96,7 @@ builder.Services.AddSingleton<IObjectStorage>(services =>
 builder.Services.AddSingleton<IOutboxWriter, OutboxWriter>();
 // Login failures are counted per account, so guessing at one account cannot lock out its neighbours.
 builder.Services.AddSingleton<ILoginThrottle, Azbakeya.Infrastructure.Auth.InMemoryLoginThrottle>();
+builder.Services.AddSingleton<Azbakeya.Infrastructure.Database.BookstorePlanSync>();
 builder.Services.AddSingleton<INotificationWriter, NotificationWriter>();
 builder.Services.AddScoped<IExchangeRepository, ExchangeRepository>();
 builder.Services.AddScoped<IBookstoreRepository, BookstoreRepository>();
@@ -284,6 +285,10 @@ if (args.Contains("--migrate") || autoMigrate)
 
     if (args.Contains("--migrate")) return result.Successful ? 0 : 1;
     if (!result.Successful) throw new InvalidOperationException("Database migrations failed: " + result.Error);
+
+    // The bookstore plans are configuration, so the price he sets lives in configuration and is
+    // written into ads.plans here, where a subscription can point at it.
+    await app.Services.GetRequiredService<Azbakeya.Infrastructure.Database.BookstorePlanSync>().RunAsync();
 }
 
 // A development database full of believable data, written through the application's own services.
