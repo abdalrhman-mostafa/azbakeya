@@ -27,7 +27,7 @@ export const card = "border border-rule bg-cream-2";
 export const panel = "border border-rule-2 bg-cream-2";
 
 export const field =
-  "w-full border border-rule-2 bg-cream-2 px-3.5 py-2.5 text-[14px] text-brown transition-colors duration-[140ms] ease-out placeholder:text-muted focus:border-brown focus:outline-none focus-visible:outline-none";
+  "w-full border border-rule-2 bg-cream-2 px-3.5 py-2.5 text-[16px] sm:text-[14px] text-brown transition-colors duration-[140ms] ease-out placeholder:text-muted focus:border-brown focus:outline-none focus-visible:outline-none";
 
 export const label = "mb-2 block text-[9.5px] font-medium tracking-[0.2em] uppercase text-muted";
 

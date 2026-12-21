@@ -84,7 +84,7 @@ export function SearchBar({
             // 16px on a phone, so iOS does not zoom the page when the field takes focus
             size === "lg"
               ? "h-6 text-[16px] sm:h-8 sm:text-[13px]"
-              : "h-6 text-[15px] sm:h-7 sm:text-[12.5px]",
+              : "h-6 text-[16px] sm:h-7 sm:text-[12.5px]",
           )}
         />
         <span

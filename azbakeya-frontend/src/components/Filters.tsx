@@ -263,7 +263,7 @@ function FilterControls({
           onChange={(event) =>
             update({ governorate: event.target.value || undefined })
           }
-          className="h-11 w-full rounded-none bg-oatmeal px-3 text-[13.5px] text-charcoal"
+          className="h-11 w-full rounded-none bg-oatmeal px-3 text-[16px] sm:text-[13.5px] text-charcoal"
         >
           <option value="">All governorates</option>
           {locations.governorates.map((g) => (
@@ -283,7 +283,7 @@ function FilterControls({
           onChange={(event) =>
             update({ district: event.target.value || undefined })
           }
-          className="h-11 w-full rounded-none bg-oatmeal px-3 text-[13.5px] text-charcoal disabled:opacity-50"
+          className="h-11 w-full rounded-none bg-oatmeal px-3 text-[16px] sm:text-[13.5px] text-charcoal disabled:opacity-50"
         >
           <option value="">
             {params.governorate ? "All districts" : "Choose a governorate first"}
@@ -307,7 +307,7 @@ function FilterControls({
             placeholder="Min"
             defaultValue={params.min ?? ""}
             onBlur={(event) => update({ min: event.target.value || undefined })}
-            className="h-11 w-full rounded-none bg-oatmeal px-3 text-[13.5px] text-charcoal tabular-nums"
+            className="h-11 w-full rounded-none bg-oatmeal px-3 text-[16px] sm:text-[13.5px] text-charcoal tabular-nums"
           />
           <span className="text-taupe">–</span>
           <input
@@ -319,7 +319,7 @@ function FilterControls({
             placeholder="Max"
             defaultValue={params.max ?? ""}
             onBlur={(event) => update({ max: event.target.value || undefined })}
-            className="h-11 w-full rounded-none bg-oatmeal px-3 text-[13.5px] text-charcoal tabular-nums"
+            className="h-11 w-full rounded-none bg-oatmeal px-3 text-[16px] sm:text-[13.5px] text-charcoal tabular-nums"
           />
         </div>
       </Field>
@@ -358,7 +358,7 @@ function FilterControls({
           onChange={(event) =>
             update({ language: event.target.value || undefined })
           }
-          className="h-11 w-full rounded-none bg-oatmeal px-3 text-[13.5px] text-charcoal"
+          className="h-11 w-full rounded-none bg-oatmeal px-3 text-[16px] sm:text-[13.5px] text-charcoal"
         >
           <option value="">Any language</option>
           {LANGUAGES.map((language) => (

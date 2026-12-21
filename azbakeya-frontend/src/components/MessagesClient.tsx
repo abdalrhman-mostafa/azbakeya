@@ -216,7 +216,7 @@ export function MessagesClient({
       </div>
 
       {active ? (
-        <div className="flex h-[calc(100dvh-13rem)] min-h-[380px] flex-col rounded-none bg-white border border-rule lg:h-[calc(100dvh-16rem)] lg:min-h-[520px]">
+        <div className="flex h-[calc(100dvh-13rem)] min-h-[380px] min-w-0 flex-col rounded-none bg-white border border-rule lg:h-[calc(100dvh-16rem)] lg:min-h-[520px]">
           <div className="flex items-center gap-3 border-b border-sand/60 px-4 py-3">
             <button
               type="button"
@@ -255,10 +255,10 @@ export function MessagesClient({
                   message.from === "me" ? "justify-end" : "justify-start",
                 )}
               >
-                <div className="max-w-[78%]">
+                <div className="max-w-[78%] min-w-0">
                   <div
                     className={cx(
-                      "rounded-none px-4 py-2.5 text-[13.5px] leading-relaxed",
+                      "rounded-none px-4 py-2.5 text-[13.5px] leading-relaxed break-words [overflow-wrap:anywhere]",
                       message.from === "me"
                         ? "rounded-br-md bg-lavender text-white"
                         : "rounded-bl-md bg-oatmeal text-charcoal",
