@@ -38,6 +38,11 @@ export function parseCsv(input: string): ParsedSheet {
     const char = text[i];
 
     if (char === '"') {
+      // The quotes stay in the record. This pass only needs them to know whether a newline ends the
+      // record; splitRecord needs them to know whether a comma ends the cell. Stripping them here
+      // was the bug: "The Hobbit, or There and Back Again" became two cells because by the time the
+      // field pass ran, nothing marked the comma as quoted.
+      current += char;
       if (inQuotes && text[i + 1] === '"') {
         current += '"';
         i++;

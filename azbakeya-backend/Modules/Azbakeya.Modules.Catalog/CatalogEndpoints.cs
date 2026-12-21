@@ -154,7 +154,9 @@ public static class CatalogEndpoints
                 PriceEgp = request.PriceEgp,
                 Quantity = request.Quantity,
                 SourceMethod = request.SourceMethod,
-                Status = request.Status ?? nameof(ListingStatus.DRAFT)
+                Status = request.Status ?? nameof(ListingStatus.DRAFT),
+                WhatsappNumber = NormalizeWhatsapp(request.WhatsappNumber),
+                FacebookUrl = NormalizeFacebook(request.FacebookUrl)
             };
 
             var errors = ListingValidator.Validate(draft);
@@ -194,7 +196,9 @@ public static class CatalogEndpoints
                 PriceEgp = draft.PriceEgp,
                 Quantity = draft.Quantity,
                 SourceMethod = Enum.Parse<SourceMethod>(draft.SourceMethod!, true),
-                Status = Enum.Parse<ListingStatus>(draft.Status!, true)
+                Status = Enum.Parse<ListingStatus>(draft.Status!, true),
+                WhatsappNumber = draft.WhatsappNumber,
+                FacebookUrl = draft.FacebookUrl
             }, ct);
 
             return Results.Created($"/api/listings/{listing.Id}",
@@ -271,7 +275,9 @@ public static class CatalogEndpoints
                 PageCount = request.PageCount,
                 CoverUrl = request.CoverUrl?.Trim(),
                 PriceEgp = request.ListingType is not null ? merged.PriceEgp : request.PriceEgp,
-                Quantity = request.Quantity
+                Quantity = request.Quantity,
+                WhatsappNumber = NormalizeWhatsapp(request.WhatsappNumber),
+                FacebookUrl = NormalizeFacebook(request.FacebookUrl)
             };
 
             if (!await repo.UpdateAsync(id, userId, patch, ct))
@@ -433,6 +439,20 @@ public static class CatalogEndpoints
         var districts = await locations.GetDistrictsAsync(governorateId, ct);
         return districts.Any(district => district.Id == districtId);
     }
+
+    /// <summary>
+    /// A number typed for this listing, in the E.164 shape the rest of the app stores. Empty means
+    /// "no number of its own", which is not the same as the account's: the listing falls back to the
+    /// account only when it has none.
+    /// </summary>
+    private static string? NormalizeWhatsapp(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        return PhoneNumbers.TryNormalize(raw, out var normalized, out _) ? normalized : raw.Trim();
+    }
+
+    private static string? NormalizeFacebook(string? raw) =>
+        string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
 
     private static Dictionary<string, string[]> Problem(string field, string message) =>
         new() { [field] = new[] { message } };

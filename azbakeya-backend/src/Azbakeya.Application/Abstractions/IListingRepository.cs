@@ -27,6 +27,10 @@ public sealed record NewListing
     public Guid? BranchId { get; init; }
     public required SourceMethod SourceMethod { get; init; }
     public required ListingStatus Status { get; init; }
+
+    /// <summary>The channels buyers should use for this listing. Null falls back to the account's.</summary>
+    public string? WhatsappNumber { get; init; }
+    public string? FacebookUrl { get; init; }
 }
 
 public sealed record ListingPatch
@@ -47,6 +51,10 @@ public sealed record ListingPatch
     public decimal? PriceEgp { get; init; }
     public int? Quantity { get; init; }
     public string? CoverUrl { get; init; }
+
+    /// <summary>The contact channels for this listing. Null leaves the listing's own value alone.</summary>
+    public string? WhatsappNumber { get; init; }
+    public string? FacebookUrl { get; init; }
 }
 
 public sealed record ListingQuery

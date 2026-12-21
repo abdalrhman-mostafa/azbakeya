@@ -15,6 +15,11 @@ public sealed record Listing
     public int FavoriteCount { get; init; }
 
     public int ViewCount { get; init; }
+
+    /// <summary>The number this listing's buyers should use. Null falls back to the account's.</summary>
+    public string? WhatsappNumber { get; init; }
+
+    public string? FacebookUrl { get; init; }
     public Guid? BookEditionId { get; init; }
     public required string Title { get; init; }
     public string? AuthorText { get; init; }

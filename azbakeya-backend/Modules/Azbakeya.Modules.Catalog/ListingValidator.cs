@@ -31,6 +31,10 @@ public static class ListingValidator
         public int Quantity { get; init; }
         public string? SourceMethod { get; init; }
         public string? Status { get; init; }
+
+        /// <summary>This listing's own contact channels; null means it has none of its own.</summary>
+        public string? WhatsappNumber { get; init; }
+        public string? FacebookUrl { get; init; }
     }
 
     public static Dictionary<string, string[]> Validate(Draft draft)

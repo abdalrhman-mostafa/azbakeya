@@ -22,7 +22,8 @@ public sealed class ListingRepository : IListingRepository
         -- the listing id, so this is two index lookups per row.
         (select count(*) from catalog.favorites f where f.listing_id = l.id) AS FavoriteCount,
         (select coalesce(sum(v.views), 0) from catalog.listing_daily_views v where v.listing_id = l.id)
-            AS ViewCount
+            AS ViewCount,
+        l.whatsapp_number AS WhatsappNumber, l.facebook_url AS FacebookUrl
         """;
 
     private readonly IDbConnectionFactory _factory;
@@ -98,11 +99,13 @@ public sealed class ListingRepository : IListingRepository
             insert into catalog.listings
                 (seller_id, seller_type, book_edition_id, title, author_text, isbn_13, language, genre_id,
                  governorate_id, district_id, listing_type, condition, description, publisher, edition,
-                 page_count, price_egp, quantity, cover_url, branch_id, source_method, status)
+                 page_count, price_egp, quantity, cover_url, branch_id, source_method, status,
+                 whatsapp_number, facebook_url)
             values
                 (@SellerId, @SellerType, @BookEditionId, @Title, @AuthorText, @Isbn13, @Language, @GenreId,
                  @GovernorateId, @DistrictId, @ListingType, @Condition, @Description, @Publisher, @Edition,
-                 @PageCount, @PriceEgp, @Quantity, @CoverUrl, @BranchId, @SourceMethod, @Status)
+                 @PageCount, @PriceEgp, @Quantity, @CoverUrl, @BranchId, @SourceMethod, @Status,
+                 @WhatsappNumber, @FacebookUrl)
             returning id as Id, seller_id as SellerId, seller_type as SellerType, book_edition_id as BookEditionId,
                       title as Title, author_text as AuthorText, isbn_13 as Isbn13, language as Language,
                       genre_id as GenreId, governorate_id as GovernorateId, district_id as DistrictId,
@@ -110,6 +113,7 @@ public sealed class ListingRepository : IListingRepository
                       publisher as Publisher, edition as Edition, page_count as PageCount,
                       catalog_no as CatalogNo, cover_plate_tone as CoverPlateTone,
                       price_egp as PriceEgp, quantity as Quantity, cover_url as CoverUrl,
+                      whatsapp_number as WhatsappNumber, facebook_url as FacebookUrl,
                       branch_id as BranchId,
                       source_method as SourceMethod, status as Status, created_at as CreatedAt,
                       updated_at as UpdatedAt, expires_at as ExpiresAt, sold_at as SoldAt
@@ -158,11 +162,13 @@ public sealed class ListingRepository : IListingRepository
                 insert into catalog.listings
                     (seller_id, seller_type, title, author_text, isbn_13, language, genre_id,
                      governorate_id, district_id, listing_type, condition, description, publisher, edition,
-                     page_count, price_egp, quantity, cover_url, branch_id, source_method, status)
+                     page_count, price_egp, quantity, cover_url, branch_id, source_method, status,
+                 whatsapp_number, facebook_url)
                 values
                     (@SellerId, @SellerType, @Title, @AuthorText, @Isbn13, @Language, @GenreId,
                      @GovernorateId, @DistrictId, @ListingType, @Condition, @Description, @Publisher, @Edition,
-                     @PageCount, @PriceEgp, @Quantity, @CoverUrl, @BranchId, @SourceMethod, @Status)
+                     @PageCount, @PriceEgp, @Quantity, @CoverUrl, @BranchId, @SourceMethod, @Status,
+                 @WhatsappNumber, @FacebookUrl)
                 returning id
                 """, new
             {
@@ -246,6 +252,8 @@ public sealed class ListingRepository : IListingRepository
         if (patch.PriceEgp is not null) Add("price_egp", "priceEgp", patch.PriceEgp);
         if (patch.Quantity is not null) Add("quantity", "quantity", patch.Quantity);
         if (patch.CoverUrl is not null) Add("cover_url", "coverUrl", patch.CoverUrl);
+        if (patch.WhatsappNumber is not null) Add("whatsapp_number", "whatsappNumber", patch.WhatsappNumber);
+        if (patch.FacebookUrl is not null) Add("facebook_url", "facebookUrl", patch.FacebookUrl);
 
         if (sets.Count == 0) return false;
 
@@ -397,6 +405,8 @@ public sealed class ListingRepository : IListingRepository
         public DateTimeOffset UpdatedAt { get; init; }
         public DateTimeOffset? ExpiresAt { get; init; }
         public DateTimeOffset? SoldAt { get; init; }
+        public string? WhatsappNumber { get; init; }
+        public string? FacebookUrl { get; init; }
         public int FavoriteCount { get; init; }
         public int ViewCount { get; init; }
 
@@ -431,6 +441,8 @@ public sealed class ListingRepository : IListingRepository
             UpdatedAt = UpdatedAt,
             ExpiresAt = ExpiresAt,
             SoldAt = SoldAt,
+            WhatsappNumber = WhatsappNumber,
+            FacebookUrl = FacebookUrl,
             FavoriteCount = FavoriteCount,
             ViewCount = ViewCount
         };

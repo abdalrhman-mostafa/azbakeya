@@ -115,7 +115,9 @@ function ContactDialog({
   useEffect(() => {
     if (!open || !hydrated || !user) return;
     let live = true;
-    apiGet<{ whatsappNumber: string | null; facebookUrl: string | null }>(`/api/contact/sellers/${book.sellerId}`)
+    // Per listing, not per account: a seller who gives one number for a book in Cairo and another
+    // for one in Alexandria must not have the second overwrite the first for buyers.
+    apiGet<{ whatsappNumber: string | null; facebookUrl: string | null }>(`/api/contact/listings/${book.id}`)
       .then((value) => {
         if (live && value) setFetchedContact({ sellerId: book.sellerId, contact: value });
       });

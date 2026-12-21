@@ -399,6 +399,10 @@ export function SellForm({
       quantity: Number(form.quantity) || 1,
       sourceMethod: scanned ? "ISBN_SCAN" : "PHOTO_MANUAL",
       status: action === "draft" ? "DRAFT" : "ACTIVE",
+      // The listing keeps its own channels. The account PATCH below is only the default a new
+      // listing starts from, so a second book cannot change the number on the first.
+      whatsappNumber: reach.whatsapp.trim(),
+      facebookUrl: reach.facebook.trim(),
     };
 
     setPublishing(true);

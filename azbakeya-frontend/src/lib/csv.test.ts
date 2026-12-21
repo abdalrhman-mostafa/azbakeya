@@ -58,3 +58,42 @@ test("a sheet missing a required column says which one", () => {
   const { missing } = mapSheet(sheet);
   assert.deepEqual(missing, ["publisher"]);
 });
+
+/**
+ * The sheet the API actually hands out, imported untouched.
+ *
+ * GET /api/listings/bulk/template writes exactly these two rows (see
+ * Azbakeya.Modules.Catalog/BulkImportEndpoints.cs). The second title contains a comma inside quotes,
+ * and the old parser stripped the quotes in its first pass, so that one field became two cells and
+ * every column after it shifted by one: a price read as a genre, a governorate read as a district.
+ * This test is the shipped template, so the next parser change fails here instead of in a seller's
+ * import.
+ */
+const SHIPPED_TEMPLATE =
+  `${HEADER}\r\n` +
+  "مئة عام من العزلة,Márquez,دار التنوير,Good,120,Fiction,9789953891231,1,417,,القاهرة,مدينة نصر,ar,\r\n" +
+  '"The Hobbit, or There and Back Again",Tolkien,Allen & Unwin,Like New,250,fantasy,9780261102217,2,310,,Giza,Dokki,en,\r\n';
+
+test("the shipped template imports with nothing missing and nothing shifted", () => {
+  const sheet = parseCsv(SHIPPED_TEMPLATE);
+  const { rows, missing, ignored } = mapSheet(sheet);
+
+  assert.deepEqual(missing, [], "the template must supply every column the importer needs");
+  assert.deepEqual(ignored, [], "the template must not carry columns the importer ignores");
+  assert.equal(rows.length, 2);
+
+  assert.deepEqual(
+    [rows[0].title, rows[0].author, rows[0].price, rows[0].genre, rows[0].governorate, rows[0].district],
+    ["مئة عام من العزلة", "Márquez", "120", "Fiction", "القاهرة", "مدينة نصر"],
+  );
+
+  assert.deepEqual(
+    [rows[1].title, rows[1].author, rows[1].publisher, rows[1].price, rows[1].genre, rows[1].governorate, rows[1].district],
+    ["The Hobbit, or There and Back Again", "Tolkien", "Allen & Unwin", "250", "fantasy", "Giza", "Dokki"],
+  );
+
+  // The whole point: no row may end up with more cells than there are columns.
+  for (const row of sheet.rows) {
+    assert.equal(row.cells.length, SHEET_COLUMNS.length, `line ${row.line} has ${row.cells.length} cells`);
+  }
+});

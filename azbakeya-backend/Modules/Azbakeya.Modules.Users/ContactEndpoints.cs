@@ -23,6 +23,30 @@ public static class ContactEndpoints
     {
         var contact = app.MapGroup("/api/contact").WithTags("Contact");
 
+        // The channels for one listing. A listing may carry its own number, which is the one a buyer
+        // of that book should use; when it has none, the seller's account-wide number is the answer.
+        contact.MapGet("/listings/{id:guid}", async (Guid id, IUserRepository users, IListingRepository listings,
+            CancellationToken ct) =>
+        {
+            var listing = await listings.GetByIdAsync(id, ct);
+            if (listing is null) return Results.NotFound();
+
+            var profile = await users.FindPublicProfileAsync(listing.SellerId, ct);
+            if (profile is null) return Results.NotFound();
+
+            return Results.Ok(new
+            {
+                whatsappNumber = string.IsNullOrWhiteSpace(listing.WhatsappNumber)
+                    ? profile.WhatsappNumber
+                    : listing.WhatsappNumber,
+                facebookUrl = string.IsNullOrWhiteSpace(listing.FacebookUrl)
+                    ? profile.FacebookUrl
+                    : listing.FacebookUrl
+            });
+        }).RequireAuthorization(Policies.VerifiedEmail)
+          .RequireRateLimiting("seller-contact")
+          .WithName("ListingContact");
+
         contact.MapGet("/sellers/{id:guid}", async (Guid id, IUserRepository users,
             IListingRepository listings, IBookstoreRepository stores, CancellationToken ct) =>
         {
