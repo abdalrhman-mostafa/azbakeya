@@ -48,13 +48,13 @@ public static class EngagementEndpoints
             if (!await repo.ListingExistsAsync(listingId, ct)) return Results.NotFound();
             var added = await repo.AddAsync(userId, listingId, ct);
             return added ? Results.NoContent() : Results.Ok(new { alreadyFavorite = true });
-        }).WithName("AddFavorite");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("AddFavorite");
 
         favorites.MapDelete("/{listingId:guid}", async (Guid listingId, HttpContext http, IFavoriteRepository repo, CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             return await repo.RemoveAsync(userId, listingId, ct) ? Results.NoContent() : Results.NotFound();
-        }).WithName("RemoveFavorite");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("RemoveFavorite");
     }
 
     private static void MapChat(IEndpointRouteBuilder app)

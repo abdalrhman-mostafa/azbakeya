@@ -112,7 +112,10 @@ public static class ListingValidator
             }
         }
 
-        if (draft.PriceEgp is < 0) Fail("priceEgp", "Price cannot be negative.");
+        // A price is what a buyer reads first, so 0 is not a price: it either means the seller has
+        // not decided or it is a giveaway, and a giveaway is an EXCHANGE listing with no price at
+        // all. The floor keeps a free-looking card out of Browse until that is a deliberate feature.
+        if (draft.PriceEgp is < 1) Fail("priceEgp", "Price must be at least 1 EGP.");
         if (draft.PriceEgp is > 9_999_999.99m) Fail("priceEgp", "Price is too large.");
 
         if (draft.Quantity < 0) Fail("quantity", "Quantity cannot be negative.");

@@ -51,7 +51,7 @@ public static class ModerationEndpoints
             if (!created) return Results.Problem("You have already reported this listing.", statusCode: 409);
 
             return Results.Created($"/api/moderation/reports/{report!.Id}", new { report });
-        }).WithName("ReportListing");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("ReportListing");
 
         var admin = moderation.MapGroup("/admin").RequireAuthorization("Admin");
 

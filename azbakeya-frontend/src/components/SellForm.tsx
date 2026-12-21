@@ -877,7 +877,7 @@ export function SellForm({
             name="price"
             type="number"
             inputMode="numeric"
-            min={0}
+            min={1}
             disabled={exchangeOnly}
             value={form.price}
             onChange={(event) => {
