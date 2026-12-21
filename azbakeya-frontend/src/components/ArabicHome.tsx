@@ -39,7 +39,7 @@ export function ArabicHome({ books, total }: { books: BookListing[]; total: numb
         <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {books.map((book) => (
             <li key={book.id} className="border border-rule bg-white">
-              <Link href={`/books/${book.id}`} className="block p-3">
+              <Link href={`/ar/books/${book.id}`} className="block p-3">
               <BookCover
                 tone={book.plateTone}
                 title={book.title}

@@ -51,3 +51,10 @@ export function pathWithoutLocale(pathname: string): { locale: Locale; path: str
  * never sends anyone to the same page in a language that page does not have yet.
  */
 export const TRANSLATED_ROUTES = new Set(["/", "/ar"]);
+
+/** Arabic routes that have an English twin under the bare path. */
+export const TRANSLATED_PREFIXES = ["/ar/books/"];
+
+export function hasTranslation(pathname: string): boolean {
+  return TRANSLATED_ROUTES.has(pathname) || TRANSLATED_PREFIXES.some((p) => pathname.startsWith(p));
+}

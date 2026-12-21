@@ -20,7 +20,7 @@ import { NotificationMenu } from "@/components/NotificationMenu";
 import { UnreadBadge } from "@/components/UnreadBadge";
 import { useNotifications } from "@/components/notifications-store";
 import { Wordmark, WordmarkLatin } from "@/components/Wordmark";
-import { LOCALE_LABEL, TRANSLATED_ROUTES, otherLocale } from "@/lib/i18n/locales";
+import { LOCALE_LABEL, hasTranslation, otherLocale } from "@/lib/i18n/locales";
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { usePresence } from "@/lib/motion";
@@ -57,7 +57,7 @@ export function SiteNav() {
   const tr = (id: Parameters<typeof t>[1]) => t(locale, id);
   // The switch only appears on pages that exist in both languages, and it always goes to the same
   // page in the other one, never to a home page.
-  const switchLocale = TRANSLATED_ROUTES.has(pathname) ? otherLocale(pathname === "/ar" ? "ar" : "en") : null;
+  const switchLocale = hasTranslation(pathname) ? otherLocale(pathname.startsWith("/ar") ? "ar" : "en") : null;
   const { user, signOut } = useSession();
   // The count comes from the same poll that feeds the bell, so the two never disagree.
   const { messageUnread } = useNotifications();
@@ -300,7 +300,7 @@ export function SiteNav() {
 
           {switchLocale && (
             <Link
-              href={switchLocale === "ar" ? "/ar" : "/"}
+              href={switchLocale === "ar" ? "/ar" : pathname.startsWith("/ar/") ? pathname.slice(3) : "/"}
               hrefLang={switchLocale}
               lang={switchLocale}
               onClick={() => setMobileOpen(false)}
