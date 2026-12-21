@@ -73,3 +73,6 @@ Thumbs.db
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
+
+# Screenshots a journey run drops into verify/ - build output, not source.
+verify/*.png

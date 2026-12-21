@@ -94,6 +94,19 @@ public static class CatalogEndpoints
                 p, size, result.Total));
         }).RequireAuthorization().WithName("MyListings");
 
+        // What the seller's own listings have done. Authorised and scoped to the caller: a
+        // listing's view and contact numbers are the seller's business, not the catalogue's.
+        catalog.MapGet("/listings/mine/numbers", async (HttpContext http, IListingRepository repo,
+            CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
+            var rows = await repo.SellerNumbersAsync(userId, ct);
+            return Results.Ok(new SellerNumbersResponse(
+                rows.Sum(r => r.Views),
+                rows.Sum(r => r.Contacts),
+                rows.Select(r => new ListingNumbersResponse(r.ListingId, r.Title, r.Views, r.Contacts)).ToList()));
+        }).RequireAuthorization().WithName("MyListingNumbers");
+
         catalog.MapGet("/listings/{id:guid}", async (Guid id, HttpContext http, IListingRepository repo,
             CancellationToken ct) =>
         {

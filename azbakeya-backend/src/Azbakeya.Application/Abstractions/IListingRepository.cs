@@ -77,6 +77,12 @@ public sealed record ListingQuery
 
 public sealed record ListingPage(IReadOnlyList<Listing> Items, int Total);
 
+/// <summary>
+/// What one of a seller's listings has done: how many people opened it and how many of them
+/// asked to reach the seller. Both come from the rows that record the events.
+/// </summary>
+public sealed record ListingNumbers(Guid ListingId, string Title, int Views, int Contacts);
+
 public sealed record GenreCount(short GenreId, int Count);
 
 public interface IListingRepository
@@ -121,4 +127,10 @@ public interface IListingRepository
     /// </summary>
     Task<bool> TryRecordViewAsync(Guid listingId, string viewerKey, CancellationToken ct);
     Task RecordContactClickAsync(Guid listingId, Guid sellerId, Guid viewerId, string channel, CancellationToken ct);
+
+    /// <summary>
+    /// Views and contact clicks for every listing this seller has, including sold and draft ones.
+    /// A deleted listing is left out, the same as everywhere else.
+    /// </summary>
+    Task<IReadOnlyList<ListingNumbers>> SellerNumbersAsync(Guid sellerId, CancellationToken ct);
 }

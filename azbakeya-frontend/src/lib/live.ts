@@ -418,6 +418,30 @@ export async function liveFavoriteBooks(): Promise<BookListing[]> {
   return page.items.map((item) => toBookListing(item, names));
 }
 
+/**
+ * What the seller's own listings have done. One call for the whole store, because the dashboard
+ * shows a total per store and a number per listing and both come from the same rows.
+ */
+export interface SellerNumbers {
+  views: number;
+  contacts: number;
+  byListing: Record<string, { views: number; contacts: number }>;
+}
+
+export async function liveMyNumbers(): Promise<SellerNumbers> {
+  const { apiGetServer } = await import("@/lib/api-server");
+  const data = await apiGetServer<{
+    views: number;
+    contacts: number;
+    listings: { id: string; title: string; views: number; contacts: number }[];
+  }>("/api/listings/mine/numbers");
+  const byListing: Record<string, { views: number; contacts: number }> = {};
+  for (const item of data?.listings ?? []) {
+    byListing[item.id] = { views: item.views, contacts: item.contacts };
+  }
+  return { views: data?.views ?? 0, contacts: data?.contacts ?? 0, byListing };
+}
+
 export async function liveMyListings(): Promise<BookListing[]> {
   const { apiGetServer } = await import("@/lib/api-server");
   const page = await apiGetServer<PagedResponse<ApiListing>>("/api/listings/mine?pageSize=60");

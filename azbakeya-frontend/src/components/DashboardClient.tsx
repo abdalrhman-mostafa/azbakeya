@@ -10,6 +10,7 @@ import {
   BookIcon,
   EyeIcon,
   HeartIcon,
+  MessageIcon,
   PencilIcon,
   PlusIcon,
   TrashIcon,
@@ -18,6 +19,7 @@ import { apiMutate } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import type { BookListing, ListingStatus } from "@/data/types";
 import { formatCount, formatDate } from "@/lib/format";
+import type { SellerNumbers } from "@/lib/live";
 import { cx, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 
 // The moves the seller may actually make, matching ListingTransitions in the API. The dashboard used
@@ -38,7 +40,13 @@ const API_STATUS: Record<string, string> = {
   Expired: "EXPIRED",
 };
 
-export function DashboardClient({ seed }: { seed: BookListing[] }) {
+export function DashboardClient({
+  seed,
+  numbers,
+}: {
+  seed: BookListing[];
+  numbers: SellerNumbers;
+}) {
   const router = useRouter();
   const [items, setItems] = useState<BookListing[]>(seed);
   const [failure, setFailure] = useState<string | null>(null);
@@ -63,18 +71,25 @@ export function DashboardClient({ seed }: { seed: BookListing[] }) {
     const reserved = items.filter((item) => item.status === "Reserved").length;
     const sold = items.filter((item) => item.status === "Sold").length;
     const favorites = items.reduce((sum, item) => sum + item.favoriteCount, 0);
-    const views = items.reduce((sum, item) => sum + item.views, 0);
-    return { active, reserved, sold, favorites, views };
-  }, [items]);
+    // The store totals come from the numbers endpoint, which counts every listing the seller has;
+    // the page itself only holds the first 60, so adding up what is on screen would undercount.
+    const views = numbers.views || items.reduce((sum, item) => sum + item.views, 0);
+    return { active, reserved, sold, favorites, views, contacts: numbers.contacts };
+  }, [items, numbers]);
 
   return (
     <div>
-      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <Metric label="Active listings" value={metrics.active} icon={<BookIcon size={17} />} />
         <Metric label="Reserved" value={metrics.reserved} icon={<BookIcon size={17} />} />
         <Metric label="Sold" value={metrics.sold} icon={<BookIcon size={17} />} />
         <Metric label="Total favorites" value={metrics.favorites} icon={<HeartIcon size={17} />} />
         <Metric label="Listing views" value={metrics.views} icon={<EyeIcon size={17} />} />
+        <Metric
+          label="Contacts asked for"
+          value={metrics.contacts}
+          icon={<MessageIcon size={17} />}
+        />
       </ul>
 
       {failure && (
@@ -142,6 +157,13 @@ export function DashboardClient({ seed }: { seed: BookListing[] }) {
                       <span className="flex items-center gap-1">
                         <HeartIcon size={13} />
                         {formatCount(listing.favoriteCount)}
+                      </span>
+                      <span
+                        className="flex items-center gap-1"
+                        title="Buyers who opened your WhatsApp or Facebook contact from this listing"
+                      >
+                        <MessageIcon size={13} />
+                        {formatCount(numbers.byListing[listing.id]?.contacts ?? 0)}
                       </span>
                     </p>
                   </div>

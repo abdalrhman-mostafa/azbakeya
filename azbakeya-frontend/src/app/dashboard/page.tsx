@@ -5,7 +5,7 @@ import { DashboardClient } from "@/components/DashboardClient";
 import { VerifyEmailNotice } from "@/components/VerifyEmailNotice";
 import { StoreIcon, SwapIcon, UserIcon } from "@/components/icons";
 import { apiGetServer } from "@/lib/api-server";
-import { liveMyListings, liveProposals } from "@/lib/live";
+import { liveMyListings, liveMyNumbers, liveProposals } from "@/lib/live";
 import { cx, pageTitle, pill, pillBase, pillSize } from "@/lib/ui";
 
 export const metadata: Metadata = {
@@ -23,7 +23,7 @@ export default async function DashboardPage() {
   // landed on a page describing somebody else's shop.
   const isBookstore = me.user.accountType === "BOOKSTORE";
 
-  const listings = await liveMyListings();
+  const [listings, numbers] = await Promise.all([liveMyListings(), liveMyNumbers()]);
 
   // A proposal waiting on this seller is the one thing on this page that needs an answer, so the
   // link to the exchanges says how many there are instead of leaving the page undiscoverable.
@@ -77,7 +77,7 @@ export default async function DashboardPage() {
       <VerifyEmailNotice className="mt-8" />
 
       <div className="mt-8">
-        <DashboardClient seed={listings} />
+        <DashboardClient seed={listings} numbers={numbers} />
       </div>
     </div>
   );

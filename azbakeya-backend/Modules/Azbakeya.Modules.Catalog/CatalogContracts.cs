@@ -40,6 +40,15 @@ public sealed record ListingResponse(
     long CatalogNo, string? CoverPlateTone, Guid? BranchId, int FavoriteCount, int ViewCount,
     string? WhatsappNumber, string? FacebookUrl, bool Promoted = false);
 
+/// <summary>
+/// The seller's own numbers: totals for the whole store and a row per listing. Contacts are
+/// clicks on a listing's WhatsApp or Facebook channel by a signed-in viewer.
+/// </summary>
+public sealed record SellerNumbersResponse(
+    int Views, int Contacts, IReadOnlyList<ListingNumbersResponse> Listings);
+
+public sealed record ListingNumbersResponse(Guid Id, string Title, int Views, int Contacts);
+
 public sealed record PagedResponse<T>(IReadOnlyList<T> Items, int Page, int PageSize, int Total, int TotalPages)
 {
     public static PagedResponse<T> From(IReadOnlyList<T> items, int page, int pageSize, int total) =>

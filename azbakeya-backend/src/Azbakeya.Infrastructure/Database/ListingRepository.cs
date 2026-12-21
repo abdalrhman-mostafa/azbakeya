@@ -374,6 +374,22 @@ public sealed class ListingRepository : IListingRepository
             """, new { listingId });
     }
 
+    public async Task<IReadOnlyList<ListingNumbers>> SellerNumbersAsync(Guid sellerId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        // Two index lookups per listing, the same shape as the counts the catalogue already reads.
+        var rows = await db.QueryAsync<ListingNumbers>(@"
+            select l.id AS ListingId, l.title AS Title,
+                   (select coalesce(sum(v.views), 0) from catalog.listing_daily_views v
+                     where v.listing_id = l.id)::int AS Views,
+                   (select count(*) from chat.external_contact_clicks c
+                     where c.listing_id = l.id)::int AS Contacts
+              from catalog.listings l
+             where l.seller_id = @sellerId and l.deleted_at is null
+             order by Views desc, l.created_at desc", new { sellerId });
+        return rows.ToList();
+    }
+
     public async Task RecordContactClickAsync(Guid listingId, Guid sellerId, Guid viewerId, string channel,
         CancellationToken ct)
     {
