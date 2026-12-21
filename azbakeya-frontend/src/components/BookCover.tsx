@@ -172,7 +172,7 @@ export function BookCover({
           >
             <span
               aria-hidden="true"
-              className="absolute inset-y-0 left-0 w-[3px] bg-brown/20"
+              className="absolute inset-y-0 start-0 w-[3px] bg-brown/20"
             />
             <span
               aria-hidden="true"

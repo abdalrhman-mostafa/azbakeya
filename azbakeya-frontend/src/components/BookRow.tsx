@@ -28,7 +28,7 @@ export function BookRow({
     ) : (
       <p className="t-price text-brown">
         {book.priceAsEntered}
-        <span className="t-label ml-1 align-baseline text-muted">EGP</span>
+        <span className="t-label ms-1 align-baseline text-muted">EGP</span>
       </p>
     );
 
@@ -38,7 +38,7 @@ export function BookRow({
     ) : (
       <p className="font-display text-[18px] font-semibold leading-none text-brown tabular-nums">
         {book.priceAsEntered}
-        <span className="ml-1 align-baseline text-[9px] tracking-[0.14em] uppercase text-muted">
+        <span className="ms-1 align-baseline text-[9px] tracking-[0.14em] uppercase text-muted">
           EGP
         </span>
       </p>
@@ -89,7 +89,7 @@ export function BookRow({
 
       <p className="t-label hidden text-muted md:block">{book.condition}</p>
 
-      <div className="hidden whitespace-nowrap text-right md:block">
+      <div className="hidden whitespace-nowrap text-end md:block">
         {price}
         <p className="t-label mt-1 truncate text-muted">{book.district}</p>
       </div>

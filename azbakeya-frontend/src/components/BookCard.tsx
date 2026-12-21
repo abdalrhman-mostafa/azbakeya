@@ -63,7 +63,7 @@ export function BookCard({
   return (
     <article
       className={cx(
-        "group relative min-w-0 border-r border-rule pr-5 pb-5",
+        "group relative min-w-0 border-e border-rule pe-5 pb-5",
         className,
       )}
     >
@@ -102,7 +102,7 @@ export function BookCard({
           <p className="font-display text-[16px] leading-none text-brown tabular-nums">
             {price}
             {book.priceEgp !== null && (
-              <span className="ml-1 text-[8.5px] tracking-[0.2em] uppercase text-muted">
+              <span className="ms-1 text-[8.5px] tracking-[0.2em] uppercase text-muted">
                 EGP
               </span>
             )}

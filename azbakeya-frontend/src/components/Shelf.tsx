@@ -249,7 +249,7 @@ export function Shelf({
                       ) : (
                         <>
                           {book.priceAsEntered}
-                          <span className="ml-1 align-baseline text-[9px] font-normal tracking-[0.14em] uppercase text-muted">
+                          <span className="ms-1 align-baseline text-[9px] font-normal tracking-[0.14em] uppercase text-muted">
                             EGP
                           </span>
                         </>

@@ -184,7 +184,7 @@ export function SiteNav() {
                       id="account-panel"
                       data-origin="top-right"
                       data-state={account.state}
-                      className="menu-pop absolute right-0 z-50 mt-1 w-60 border border-rule-2 bg-cream-2 py-1"
+                      className="menu-pop absolute end-0 z-50 mt-1 w-60 border border-rule-2 bg-cream-2 py-1"
                     >
                       <div className="border-b border-rule px-3.5 pt-2 pb-2.5">
                         <p className="truncate text-[12px] font-medium text-brown">{user.name}</p>
@@ -213,7 +213,7 @@ export function SiteNav() {
                       <button
                         type="button"
                         onClick={signOut}
-                        className="mt-1 flex w-full items-center gap-2.5 border-t border-rule px-3.5 py-3 text-left text-[10px] tracking-[0.18em] uppercase text-brown-2 transition-colors duration-[140ms] hover:bg-cream"
+                        className="mt-1 flex w-full items-center gap-2.5 border-t border-rule px-3.5 py-3 text-start text-[10px] tracking-[0.18em] uppercase text-brown-2 transition-colors duration-[140ms] hover:bg-cream"
                       >
                         <LogOutIcon size={15} className="text-muted" />
                         Sign out
