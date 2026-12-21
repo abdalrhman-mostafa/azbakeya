@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ArabicHomePage() {
-  const live = await liveListings("pageSize=6&sort=newest");
+  const live = await liveListings("pageSize=12&sort=newest");
   return (
     <>
       <LocaleDocument locale="ar" />

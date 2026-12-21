@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { BookCover } from "@/components/BookCover";
 import type { BookListing } from "@/data/types";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
@@ -37,7 +38,8 @@ export function ArabicHome({ books, total }: { books: BookListing[]; total: numb
         <h2 className="font-display text-[26px] font-semibold text-brown">أُضيف حديثًا</h2>
         <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {books.map((book) => (
-            <li key={book.id} className="border border-rule bg-white p-3">
+            <li key={book.id} className="border border-rule bg-white">
+              <Link href={`/books/${book.id}`} className="block p-3">
               <BookCover
                 tone={book.plateTone}
                 title={book.title}
@@ -53,6 +55,7 @@ export function ArabicHome({ books, total }: { books: BookListing[]; total: numb
               <p className="mt-2 text-[12.5px] text-brown tabular-nums">
                 {book.priceAsEntered} ج.م
               </p>
+              </Link>
             </li>
           ))}
         </ul>
