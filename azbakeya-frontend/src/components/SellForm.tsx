@@ -1095,8 +1095,9 @@ export function SellForm({
           }}
         />
         <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-          The photos are uploaded when you press Publish or Save Draft, and they show on the listing
-          as soon as it is saved.
+          {locale === "ar"
+            ? tr("sell.photoUploadNote")
+            : "The photos are uploaded when you press Publish or Save Draft, and they show on the listing as soon as it is saved."}
         </p>
 
         {photos.length > 0 && (
@@ -1196,13 +1197,27 @@ export function SellForm({
             </div>
           ) : (
             <p className="text-[12px] leading-relaxed text-taupe">
-              No cover image yet. Scan or look up the ISBN and one is fetched when the book exists;
-              otherwise the card shows the colour below.
+              {locale === "ar"
+                ? tr("sell.noCoverNote")
+                : "No cover image yet. Scan or look up the ISBN and one is fetched when the book exists; otherwise the card shows the colour below."}
             </p>
           )}
           <p className="mt-3 text-[12px] leading-relaxed text-taupe">
-            The plate behind the cover takes its tone from the condition you choose:{" "}
-            <span className="text-charcoal">{form.condition}</span>. There is nothing else to pick.
+            {locale === "ar" ? (
+              <>
+                {tr("sell.plateTone").split("{condition}")[0]}
+                <span className="text-charcoal">
+                  {tr(`cond.${form.condition}` as StringId)}
+                </span>
+                {tr("sell.plateTone").split("{condition}")[1]}
+              </>
+            ) : (
+              <>
+                The plate behind the cover takes its tone from the condition you choose:{" "}
+                <span className="text-charcoal">{form.condition}</span>. There is nothing else to
+                pick.
+              </>
+            )}
           </p>
         </fieldset>
       </div>
@@ -1231,7 +1246,7 @@ export function SellForm({
           className={cx(pillBase, pillSize.lg, pill.coral, "disabled:opacity-60")}
         >
           {publishing
-            ? "Saving…"
+            ? (locale === "ar" ? tr("sell.saving") : "Saving…")
             : existing
               ? existing.status === "Draft"
                 ? tr("sell.publish")
