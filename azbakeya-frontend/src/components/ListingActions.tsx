@@ -25,6 +25,8 @@ export function ListingActions({
   seller: Seller;
 }) {
   const { user } = useSession();
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const [contactOpen, setContactOpen] = useState(false);
   const [exchangeOpen, setExchangeOpen] = useState(false);
 
@@ -38,7 +40,7 @@ export function ListingActions({
         onClick={() => setContactOpen(true)}
         className={cx(pillBase, pillSize.lg, pill.accent, "w-full")}
       >
-        Contact Seller
+        {tr("listing.contactSeller")}
         <ArrowRightIcon size={17} className="rtl:-scale-x-100" />
       </button>
 
@@ -53,7 +55,7 @@ export function ListingActions({
           )}
         >
           <SwapIcon size={17} />
-          Propose an Exchange
+          {tr("listing.proposeExchange")}
         </button>
       )}
 

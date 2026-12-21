@@ -3,6 +3,8 @@
 import { useFavorites } from "@/components/favorites-store";
 import { HeartIcon } from "@/components/icons";
 import { cx } from "@/lib/ui";
+import { t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 /**
  * The heart: an outline and a filled heart share one grid cell, so saving swaps one for the other
@@ -22,6 +24,7 @@ export function FavoriteButton({
   variant?: "circle" | "pill";
 }) {
   const { isFavorite, toggle } = useFavorites();
+  const locale = useLocale();
   const active = isFavorite(listingId);
 
   const heart = (
@@ -51,7 +54,7 @@ export function FavoriteButton({
         )}
       >
         {heart}
-        {active ? "Saved" : "Add to Favorites"}
+        {active ? t(locale, "fav.saved") : t(locale, "fav.add")}
       </button>
     );
   }
