@@ -139,6 +139,8 @@ public sealed class ListingRepository : IListingRepository
             listing.Quantity,
             listing.CoverUrl,
             listing.BranchId,
+            listing.WhatsappNumber,
+            listing.FacebookUrl,
             SourceMethod = listing.SourceMethod.ToString(),
             Status = listing.Status.ToString()
         });
@@ -191,6 +193,8 @@ public sealed class ListingRepository : IListingRepository
                 listing.Quantity,
                 listing.CoverUrl,
                 listing.BranchId,
+                listing.WhatsappNumber,
+                listing.FacebookUrl,
                 SourceMethod = listing.SourceMethod.ToString(),
                 Status = listing.Status.ToString()
             }, tx);
