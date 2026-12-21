@@ -61,6 +61,7 @@ export function Catalogue({ books, startIndex }: { books: BookListing[]; startIn
                   <span className="link-draw">{book.title}</span>
                 </p>
                 <p className="t-meta mt-1 truncate text-muted">{book.author}</p>
+                {book.promoted && <p className="t-label mt-1 text-muted">Promoted</p>}
                 <div className="mt-auto flex items-baseline justify-between gap-2 border-t border-rule pt-2">
                   {book.priceEgp === null ? (
                     <p className="t-label text-brown-2">Swap</p>

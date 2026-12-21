@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
-import { buildQuery, type BrowseParams } from "@/lib/browse";
+import { buildQuery, pageWindow, type BrowseParams } from "@/lib/browse";
 import { cx } from "@/lib/ui";
 
 export function Pagination({
@@ -14,14 +14,14 @@ export function Pagination({
 }) {
   if (totalPages <= 1) return null;
 
-  const pages = Array.from({ length: totalPages }, (_, index) => index + 1);
+  const pages = pageWindow(page, totalPages);
   const linkClass =
     "flex size-10 items-center justify-center text-[12.5px] tabular-nums transition-colors duration-[140ms] ease-out";
 
   return (
     <nav
       aria-label="Pagination"
-      className="mt-10 flex items-center justify-center gap-1.5"
+      className="mt-10 flex flex-wrap items-center justify-center gap-1.5"
     >
       {page > 1 ? (
         <Link
@@ -37,21 +37,31 @@ export function Pagination({
         </span>
       )}
 
-      {pages.map((number) => (
-        <Link
-          key={number}
-          href={`/browse${buildQuery(params, { page: String(number) })}`}
-          aria-current={number === page ? "page" : undefined}
-          className={cx(
-            linkClass,
-            number === page
-              ? "border-b border-accent font-semibold text-accent"
-              : "text-brown-2 hover:text-brown",
-          )}
-        >
-          {number}
-        </Link>
-      ))}
+      {pages.map((number, index) =>
+        number === "gap" ? (
+          <span
+            key={`gap-${index}`}
+            aria-hidden="true"
+            className={cx(linkClass, "text-muted")}
+          >
+            …
+          </span>
+        ) : (
+          <Link
+            key={number}
+            href={`/browse${buildQuery(params, { page: String(number) })}`}
+            aria-current={number === page ? "page" : undefined}
+            className={cx(
+              linkClass,
+              number === page
+                ? "border-b border-accent font-semibold text-accent"
+                : "text-brown-2 hover:text-brown",
+            )}
+          >
+            {number}
+          </Link>
+        ),
+      )}
 
       {page < totalPages ? (
         <Link

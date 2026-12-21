@@ -69,6 +69,9 @@ export function BookRow({
           {book.author}
           {book.publisher ? ` · ${book.publisher}` : ""}
         </p>
+        {/* The list is what a phone shows by default, so the marking lives here as well: one
+            quiet line, never a badge that shouts. */}
+        {book.promoted && <p className="t-label mt-1 text-muted">Promoted</p>}
         <div className="mt-2 flex items-baseline justify-between gap-2 md:hidden">
           <div className="flex min-w-0 items-center gap-2">
             <span className="inline-flex h-[19px] shrink-0 items-center border border-rule-2 px-1.5 text-[9px] tracking-[0.13em] uppercase whitespace-nowrap text-brown-2">

@@ -37,6 +37,8 @@ export interface ApiListing {
   status: string;
   createdAt: string;
   photos: { id: string; imageUrl: string; sortOrder: number }[];
+  /** Derived by the API from the seller's live plan, not stored on the listing. */
+  promoted?: boolean;
   /** Counted by the API from the favourite and view rows, not stored on the listing. */
   favoriteCount: number;
   viewCount: number;
@@ -186,6 +188,7 @@ export function toBookListing(listing: ApiListing, names: ReferenceData): BookLi
     // which is why a listing could be loved and opened and still read 0 - 0 on every page.
     favoriteCount: listing.favoriteCount ?? 0,
     views: listing.viewCount ?? 0,
+    promoted: listing.promoted === true,
     status: STATUSES[listing.status] ?? "Active",
     photoCount: listing.photos?.length ?? (listing.coverUrl ? 1 : 0),
   };

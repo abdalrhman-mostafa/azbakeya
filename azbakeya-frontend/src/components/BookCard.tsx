@@ -49,6 +49,12 @@ export function BookCard({
           <p className="mt-1 font-display text-[13px] text-brown tabular-nums">
             {price} {book.priceEgp === null ? "" : "EGP"}
           </p>
+          {/* The list view is the phone's default, so the marking has to be here too. */}
+          {book.promoted && (
+            <p className="mt-0.5 text-[9.5px] tracking-[0.06em] uppercase text-muted">
+              Promoted
+            </p>
+          )}
         </div>
       </Link>
     );
@@ -107,6 +113,13 @@ export function BookCard({
         <p className="mt-1.5 text-[9.5px] tracking-[0.06em] uppercase text-muted">
           {[book.district, book.governorate, book.sellerType].filter(Boolean).join(" · ")}
         </p>
+        {/* Not a badge and not a colour of its own: one quiet line, so a promoted book is never
+            mistaken for an ordinary one and never shouts over it either. */}
+        {book.promoted && (
+          <p className="mt-1 text-[9.5px] tracking-[0.06em] uppercase text-muted">
+            Promoted
+          </p>
+        )}
       </Link>
     </article>
   );

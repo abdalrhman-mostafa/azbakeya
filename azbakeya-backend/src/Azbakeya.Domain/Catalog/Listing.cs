@@ -16,6 +16,12 @@ public sealed record Listing
 
     public int ViewCount { get; init; }
 
+    /// <summary>
+    /// Whether the seller is a shop on a plan that puts its books first. Derived from the live
+    /// subscription, never stored on the listing, so a plan that ends stops promoting at once.
+    /// </summary>
+    public bool Promoted { get; init; }
+
     /// <summary>The number this listing's buyers should use. Null falls back to the account's.</summary>
     public string? WhatsappNumber { get; init; }
 

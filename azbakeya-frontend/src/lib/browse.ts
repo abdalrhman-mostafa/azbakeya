@@ -158,3 +158,27 @@ export function readParam(
   if (Array.isArray(value)) return value[0];
   return value;
 }
+
+/**
+ * The page numbers worth showing: the first, the last, and a window around the page you are on.
+ *
+ * Every page used to be rendered, so a catalogue with eighty pages put eighty links in a row that
+ * never wrapped: on a phone that row was wider than the screen and dragged the whole page with it.
+ * A gap is one ellipsis, not a link.
+ */
+export function pageWindow(page: number, totalPages: number, span = 2): (number | "gap")[] {
+  const wanted = new Set<number>([1, totalPages]);
+  for (let candidate = page - span; candidate <= page + span; candidate += 1) {
+    if (candidate >= 1 && candidate <= totalPages) wanted.add(candidate);
+  }
+
+  const sorted = [...wanted].sort((a, b) => a - b);
+  const out: (number | "gap")[] = [];
+  let previous = 0;
+  for (const number of sorted) {
+    if (previous !== 0 && number - previous > 1) out.push("gap");
+    out.push(number);
+    previous = number;
+  }
+  return out;
+}

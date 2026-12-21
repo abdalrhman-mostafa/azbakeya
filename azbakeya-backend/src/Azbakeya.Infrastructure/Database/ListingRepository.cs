@@ -23,7 +23,18 @@ public sealed class ListingRepository : IListingRepository
         (select count(*) from catalog.favorites f where f.listing_id = l.id) AS FavoriteCount,
         (select coalesce(sum(v.views), 0) from catalog.listing_daily_views v where v.listing_id = l.id)
             AS ViewCount,
-        l.whatsapp_number AS WhatsappNumber, l.facebook_url AS FacebookUrl
+        l.whatsapp_number AS WhatsappNumber, l.facebook_url AS FacebookUrl,
+        -- A shop on a live plan that includes promotion. Read from the subscription, so it stops
+        -- the moment the plan ends rather than needing anything to switch it off.
+        exists (
+            select 1
+              from ads.subscriptions s
+              join ads.plans p on p.id = s.plan_id
+             where s.store_user_id = l.seller_id
+               and s.status = 'ACTIVE'
+               and s.ends_at > now()
+               and coalesce((p.features ->> 'promoted')::boolean, false)
+        ) AS Promoted
         """;
 
     private readonly IDbConnectionFactory _factory;
@@ -50,6 +61,10 @@ public sealed class ListingRepository : IListingRepository
             SortOrder.PRICE_DESC => "l.price_egp desc nulls last, l.created_at desc",
             _ => "l.created_at desc"
         };
+
+        // Promoted books come first, and only that: nothing is added, nothing is hidden, and the
+        // order inside each group is the order the reader asked for.
+        orderBy = $"Promoted desc, {orderBy}";
 
         using var db = await _factory.OpenAsync(ct);
         var total = await db.ExecuteScalarAsync<int>($"select count(*) from catalog.listings l where {where}", parameters);
@@ -434,6 +449,7 @@ public sealed class ListingRepository : IListingRepository
         public string? FacebookUrl { get; init; }
         public int FavoriteCount { get; init; }
         public int ViewCount { get; init; }
+        public bool Promoted { get; init; }
 
         public Listing ToDomain() => new()
         {
@@ -469,7 +485,8 @@ public sealed class ListingRepository : IListingRepository
             WhatsappNumber = WhatsappNumber,
             FacebookUrl = FacebookUrl,
             FavoriteCount = FavoriteCount,
-            ViewCount = ViewCount
+            ViewCount = ViewCount,
+            Promoted = Promoted
         };
     }
 }

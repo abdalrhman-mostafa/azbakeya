@@ -106,6 +106,8 @@ export interface BookListing {
   views: number;
   status: ListingStatus;
   photoCount: number;
+  /** True when the seller is a shop on a live plan that puts its books first. */
+  promoted?: boolean;
 }
 
 export interface Conversation {
