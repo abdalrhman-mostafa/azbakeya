@@ -154,6 +154,38 @@ async function firstListing(page, kind = 'any') {
   return pick;
 }
 
+await flow('covers-fit-and-read-the-right-way', async (page, rec) => {
+  // A cover plate carries the book's own title, which can be Arabic, Latin, or Arabic with a
+  // number or an ISBN inside it. Two things must hold for every plate on the page: the text stays
+  // inside the plate, and a title that starts in Arabic is laid out right to left.
+  await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1800);
+
+  const report = await page.evaluate(() => {
+    const overflow = [];
+    const direction = [];
+    for (const plate of document.querySelectorAll('.plate')) {
+      const box = plate.getBoundingClientRect();
+      for (const el of plate.querySelectorAll('p')) {
+        const text = (el.textContent ?? '').trim();
+        if (!text) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && (r.right > box.right + 1 || r.left < box.left - 1)) {
+          overflow.push(text.slice(0, 28));
+        }
+        if (/[\u0600-\u06FF]/.test(text[0] ?? '') && getComputedStyle(el).direction !== 'rtl') {
+          direction.push(text.slice(0, 28));
+        }
+      }
+    }
+    return { overflow: overflow.slice(0, 4), direction: direction.slice(0, 4) };
+  });
+
+  report.overflow.forEach((title) => rec.issues.push(`a cover title runs outside its plate: ${title}`));
+  report.direction.forEach((title) => rec.issues.push(`an Arabic cover title is laid out left to right: ${title}`));
+  rec.notes.push('every cover plate keeps its title inside the plate, and Arabic titles read right to left');
+});
+
 await flow('home', async (page, rec, bag) => {
   bag.anon = true;
   await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });

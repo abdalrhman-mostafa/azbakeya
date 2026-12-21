@@ -179,13 +179,18 @@ export function BookCover({
               className={cx("absolute border border-brown/25", FRAME[size])}
             />
 
+            {/* The direction comes from the title itself, not from whether a separate Arabic
+                field was filled in: a seller who types an Arabic title in the one title box is the
+                normal case, and forcing ltr on it reordered its digits and any Latin token inside
+                it. break-words keeps one long unbreakable token (an ISBN pasted as a title, say)
+                inside the plate instead of running past its edge. */}
             <p
-              dir={titleAr ? "rtl" : "ltr"}
+              dir="auto"
               lang={titleAr ? "ar" : undefined}
               className={cx(
                 titleAr ? "font-arabic" : "font-display font-semibold",
-                "relative mt-1 line-clamp-3 leading-[1.25] tracking-[-0.01em]",
-                titleAr ? "text-right" : "text-left",
+                "relative mt-1 line-clamp-3 leading-[1.25] tracking-[-0.01em] break-words",
+                "text-start",
                 TITLE[size],
               )}
             >
