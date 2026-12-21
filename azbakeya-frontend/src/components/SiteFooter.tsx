@@ -8,6 +8,7 @@ const COLUMNS = [
       { label: "Browse Books", href: "/browse" },
       { label: "Sell a Book", href: "/sell" },
       { label: "Bookstores", href: "/browse?sellerType=Bookstore" },
+      { label: "Plans for bookstores", href: "/plans" },
       { label: "Book exchanges", href: "/exchanges" },
     ],
   },
