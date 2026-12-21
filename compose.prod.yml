@@ -93,6 +93,7 @@ services:
       Email__Smtp__Password: ${EMAIL_SMTP_PASSWORD:-}
       Email__Smtp__Security: ${EMAIL_SMTP_SECURITY:-starttls}
       Storage__Endpoint: ${STORAGE_ENDPOINT:-}
+      Storage__Region: ${STORAGE_REGION:-eu-north-1}
       Storage__Bucket: ${STORAGE_BUCKET:-}
       Storage__AccessKey: ${STORAGE_ACCESS_KEY:-}
       Storage__SecretKey: ${STORAGE_SECRET_KEY:-}
@@ -131,6 +132,7 @@ services:
       DOTNET_ENVIRONMENT: Production
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-azbakeya};Username=${POSTGRES_USER:-azbakeya};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env};Maximum Pool Size=10;Timeout=15;Command Timeout=60
       Storage__Endpoint: ${STORAGE_ENDPOINT:-}
+      Storage__Region: ${STORAGE_REGION:-eu-north-1}
       Storage__Bucket: ${STORAGE_BUCKET:-}
       Storage__AccessKey: ${STORAGE_ACCESS_KEY:-}
       Storage__SecretKey: ${STORAGE_SECRET_KEY:-}

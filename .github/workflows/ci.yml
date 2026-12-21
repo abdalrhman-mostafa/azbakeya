@@ -626,115 +626,157 @@ jobs:
   # for the site to answer. Runs only on main, only after publish, one at a time, and never
   # cancelled halfway.
   deploy:
-    name: Deploy to production
+    name: Deploy to production through SSM
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: publish
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     concurrency:
       group: deploy-production
       cancel-in-progress: false
     permissions:
       contents: read
     env:
+      AWS_REGION: eu-north-1
+      EC2_INSTANCE_ID: i-02e762676660f5521
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
       API_IMAGE: ${{ needs.publish.outputs.api }}
       WORKER_IMAGE: ${{ needs.publish.outputs.worker }}
       FRONTEND_IMAGE: ${{ needs.publish.outputs.frontend }}
       DEPLOY_SHA: ${{ github.sha }}
+
     steps:
       - uses: actions/checkout@v4
 
-      - name: The deploy settings are all there
+      - name: Validate deployment settings
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         run: |
           set -euo pipefail
           missing=""
-          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_PATH DEPLOY_SSH_KEY; do
-            if [ -z "${!name:-}" ]; then missing="$missing $name"; fi
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY DEPLOY_PATH; do
+            if [ -z "${!name:-}" ]; then
+              missing="$missing $name"
+            fi
           done
           if [ -n "$missing" ]; then
             echo "Missing repository secret(s):$missing" >&2
-            echo "deploy/README.md says what each one holds. Nothing was deployed and the site was not touched." >&2
             exit 1
           fi
 
-      - name: Set up the SSH key
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-        run: |
-          set -euo pipefail
-          install -m 700 -d "$HOME/.ssh"
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
-          chmod 600 "$HOME/.ssh/deploy_key"
-          if [ -n "${DEPLOY_KNOWN_HOSTS:-}" ]; then
-            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          else
-            # A first-use key is better than no check at all, but it is not a pin: anyone who can
-            # answer on that address before the first deploy is trusted by it. deploy/README.md has
-            # the one command that fills DEPLOY_KNOWN_HOSTS instead.
-            echo "DEPLOY_KNOWN_HOSTS is not set; trusting the host key on first use" >&2
-            ssh-keyscan -H "$DEPLOY_HOST" >> "$HOME/.ssh/known_hosts" 2>/dev/null
-          fi
-          chmod 600 "$HOME/.ssh/known_hosts"
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-north-1
 
-      - name: Send the stack files to the server
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      - name: Verify EC2 is managed by Systems Manager
         run: |
           set -euo pipefail
-          opts=(-i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
-                -o "UserKnownHostsFile=$HOME/.ssh/known_hosts" -o ConnectTimeout=20)
-          target="$DEPLOY_USER@$DEPLOY_HOST"
-          # The compose file, the proxy config and the manual rollback script travel with the
-          # release, so the host's copy always matches the commit being deployed and can never
-          # disagree with it about which images to run. .env stays on the host and is never sent,
-          # read or overwritten.
-          # %q quotes the path for the shell on the other side; the expansion here is deliberate,
-          # which is what shellcheck's SC2029 is warning about.
-          # shellcheck disable=SC2029
-          ssh "${opts[@]}" "$target" "mkdir -p $(printf %q "$DEPLOY_PATH")"
-          scp -q -i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o "UserKnownHostsFile=$HOME/.ssh/known_hosts" \
-            compose.prod.yml Caddyfile deploy/rollback.sh "$target:$DEPLOY_PATH/"
+          aws ssm describe-instance-information \
+            --filters "Key=InstanceIds,Values=$EC2_INSTANCE_ID" \
+            --query 'InstanceInformationList[0].PingStatus' \
+            --output text | grep -qx Online
 
-      - name: Pull, recreate what changed, wait for /health
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      - name: Send deployment command through SSM
         run: |
           set -euo pipefail
-          opts=(-i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
-                -o "UserKnownHostsFile=$HOME/.ssh/known_hosts" -o ConnectTimeout=20)
-          remote="env DEPLOY_PATH=$(printf %q "$DEPLOY_PATH") API_IMAGE=$(printf %q "$API_IMAGE") \
-            WORKER_IMAGE=$(printf %q "$WORKER_IMAGE") FRONTEND_IMAGE=$(printf %q "$FRONTEND_IMAGE") \
-            DEPLOY_SHA=$(printf %q "$DEPLOY_SHA") bash -s"
-          # The script on the other end is deploy/deploy-remote.sh, unmodified, piped in on stdin. It
-          # pulls, recreates only the services whose image or settings changed, waits for /health and
-          # /health/ready through Caddy, and puts the previous images back itself if that fails.
-          # shellcheck disable=SC2029
-          ssh "${opts[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "$remote" < deploy/deploy-remote.sh
+
+          # Quote every value before passing it to the remote Bash process.
+          remote_command="sudo -u ubuntu -H env \
+            DEPLOY_PATH=$(printf '%q' "$DEPLOY_PATH") \
+            API_IMAGE=$(printf '%q' "$API_IMAGE") \
+            WORKER_IMAGE=$(printf '%q' "$WORKER_IMAGE") \
+            FRONTEND_IMAGE=$(printf '%q' "$FRONTEND_IMAGE") \
+            DEPLOY_SHA=$(printf '%q' "$DEPLOY_SHA") \
+            bash -c 'set -euo pipefail
+              cd \"\$DEPLOY_PATH\"
+              git fetch origin main
+              git checkout --force \"\$DEPLOY_SHA\"
+              bash deploy/deploy-remote.sh'"
+
+          jq -n \
+            --arg command "$remote_command" \
+            '{
+              commands: [$command],
+              executionTimeout: ["1800"]
+            }' > "$RUNNER_TEMP/ssm-parameters.json"
+
+          command_id=$(aws ssm send-command \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Azbakeya deployment $DEPLOY_SHA" \
+            --timeout-seconds 60 \
+            --parameters "file://$RUNNER_TEMP/ssm-parameters.json" \
+            --query 'Command.CommandId' \
+            --output text)
+
+          echo "SSM command ID: $command_id"
+          echo "Deployment commit: $DEPLOY_SHA"
+
+          for attempt in $(seq 1 190); do
+            status=$(aws ssm get-command-invocation \
+              --command-id "$command_id" \
+              --instance-id "$EC2_INSTANCE_ID" \
+              --query 'Status' \
+              --output text 2>/dev/null || true)
+
+            case "$status" in
+              Success)
+                echo "===== Deployment output ====="
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardOutputContent' \
+                  --output text
+                echo "SSM deployment completed successfully."
+                exit 0
+                ;;
+
+              Failed|Cancelled|TimedOut|Cancelling|DeliveryTimedOut|ExecutionTimedOut)
+                echo "SSM deployment ended with status: $status" >&2
+                echo "===== Standard output ====="
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardOutputContent' \
+                  --output text || true
+                echo "===== Standard error ====="
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardErrorContent' \
+                  --output text || true
+                exit 1
+                ;;
+            esac
+
+            echo "SSM status: ${status:-Pending} (attempt $attempt/190)"
+            sleep 10
+          done
+
+          echo "Timed out waiting for SSM after approximately 32 minutes." >&2
+          echo "Command ID: $command_id" >&2
+          exit 1
 
       - name: If this failed
         if: failure()
         run: |
           cat <<'EOF'
-          The deploy job failed. What to look at, in order:
+          The deployment failed. Check the steps above:
 
-          1. Read the job log above: deploy-remote.sh prints one line per service saying whether it
-             was recreated, and whether it rolled back.
-          2. If it says "rolled back", the site is on the previous release and nothing more is needed
-             tonight. Push a fix.
-          3. If it says the rollback also failed, or the pull failed, the site may be down. On the
-             host:  cd /srv/azbakeya && ./rollback.sh   (and if that is missing: DEPLOY.md step 7).
-          4. A deploy that started the API may have applied migrations. They are forward-only, so the
-             rolled-back code runs against the newer schema. If the schema is the problem, restore a
-             dump rather than deploying again.
+          1. If AWS credentials failed, verify AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
+          2. If SendCommand was denied, check the Azbakeya-GitHub-SSM-Deploy IAM policy.
+          3. If the instance is Offline, check amazon-ssm-agent and its IAM instance role.
+          4. If git fetch failed, check the EC2 GitHub deploy key.
+          5. If GHCR pull failed, check the ubuntu user's Docker login on EC2.
+          6. If health checks failed, deploy-remote.sh attempts to restore the previous images.
+
+          To inspect the host manually:
+            ssh ubuntu@13.63.243.54
+            cd /srv/azbakeya
+            docker compose -f compose.prod.yml ps
+            docker compose -f compose.prod.yml logs --tail 100 api frontend worker
           EOF
