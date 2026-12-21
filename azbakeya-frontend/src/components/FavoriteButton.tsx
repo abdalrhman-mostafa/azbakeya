@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef } from "react";
 import { useFavorites } from "@/components/favorites-store";
 import { HeartIcon } from "@/components/icons";
 import { cx } from "@/lib/ui";
@@ -82,13 +81,10 @@ export function FavoriteButton({
  * right before the favourites arrive, after they arrive, and after a toggle.
  */
 export function FavoriteCount({ listingId, base }: { listingId: string; base: number }) {
-  const { isFavorite, ready } = useFavorites();
-  const initial = useRef<boolean | null>(null);
-
-  if (ready && initial.current === null) initial.current = isFavorite(listingId);
-
-  const now = ready ? isFavorite(listingId) : (initial.current ?? false);
-  const delta = initial.current === null ? 0 : Number(now) - Number(initial.current);
+  const { isFavorite, initialIds, ready } = useFavorites();
+  const delta = ready
+    ? Number(isFavorite(listingId)) - Number(initialIds.includes(listingId))
+    : 0;
 
   return <>{Math.max(0, base + delta)}</>;
 }
