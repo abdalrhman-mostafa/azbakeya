@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Azbakeya.Application.Abstractions;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
@@ -115,7 +116,7 @@ public static class ModerationEndpoints
 
         // ---- the three destructive powers, and the two read models the console needs ----------
 
-        admin.MapDelete("/listings/{id:guid}", async (Guid id, AdminDeleteRequest? request, HttpContext http,
+        admin.MapDelete("/listings/{id:guid}", async (Guid id, [FromBody] AdminDeleteRequest? request, HttpContext http,
             IModerationRepository repo, CancellationToken ct) =>
         {
             if (UserId(http) is not { } adminId) return Results.Unauthorized();
@@ -128,7 +129,7 @@ public static class ModerationEndpoints
                 : Results.Problem("That listing does not exist or has already been deleted.", statusCode: 404);
         }).WithName("AdminDeleteListing");
 
-        admin.MapDelete("/users/{id:guid}", async (Guid id, AdminDeleteRequest? request, HttpContext http,
+        admin.MapDelete("/users/{id:guid}", async (Guid id, [FromBody] AdminDeleteRequest? request, HttpContext http,
             IModerationRepository repo, CancellationToken ct) =>
         {
             if (UserId(http) is not { } adminId) return Results.Unauthorized();
