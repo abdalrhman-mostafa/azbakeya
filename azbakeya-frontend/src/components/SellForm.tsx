@@ -22,6 +22,7 @@ import { facebookHref, whatsAppHref } from "@/lib/contact";
 import type { ApiGenre } from "@/lib/live";
 import { BookCover } from "@/components/BookCover";
 import { IsbnScanner } from "@/components/IsbnScanner";
+import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { useShake } from "@/lib/motion";
 import type { Locations } from "@/lib/live-locations";
@@ -117,6 +118,7 @@ export function SellForm({
   homeDistrictId?: number | null;
 }) {
   const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const router = useRouter();
   // Editing patches the listing that was loaded; a new listing is posted.
   const existing = initial;
@@ -281,11 +283,11 @@ export function SellForm({
     // the lookup or the form sees it.
     const isbn = isbn13From(raw);
     if (!isbn) {
-      setLookup({ status: "missing", message: "That is not a valid ISBN. It has 13 digits." });
+      setLookup({ status: "missing", message: tr("sell.isbnInvalid") });
       return;
     }
 
-    setLookup({ status: "loading", message: "Looking the ISBN up…" });
+    setLookup({ status: "loading", message: tr("sell.isbnLookingUp") });
     try {
       const response = await fetch(`/isbn/${isbn}`);
       const body = (await response.json()) as {
@@ -305,7 +307,7 @@ export function SellForm({
           status: "missing",
           message:
             body.error ??
-            "No book found for this ISBN. Type the title, author and publisher yourself.",
+            tr("sell.isbnNotFound"),
         });
         return;
       }
@@ -333,7 +335,7 @@ export function SellForm({
     } catch {
       setLookup({
         status: "error",
-        message: "The book lookup did not answer. Type the details, or try the scan again.",
+        message: tr("sell.isbnNoAnswer"),
       });
     }
   }
@@ -359,7 +361,7 @@ export function SellForm({
       try {
         await apiMutate(`/api/listings/${existing.id}/photos/${photo.remoteId}`, "DELETE");
       } catch (cause) {
-        const message = cause instanceof Error ? cause.message : "The photo was not removed.";
+        const message = cause instanceof Error ? cause.message : tr("sell.photoNotRemoved");
         setPhotos((current) =>
           current.map((item) => (item.id === photo.id ? { ...item, error: message } : item)),
         );
@@ -386,9 +388,9 @@ export function SellForm({
   function contactErrors(): FieldErrors {
     const next: FieldErrors = {};
     if (reach.whatsapp.trim() && !whatsAppHref(reach.whatsapp))
-      next.whatsapp = "Enter a number that works internationally, for example +20 100 123 4567.";
+      next.whatsapp = tr("sell.whatsappExample");
     if (reach.facebook.trim() && !facebookHref(reach.facebook))
-      next.facebook = "Paste your profile link (facebook.com/your.name) or just your username.";
+      next.facebook = tr("sell.facebookNote");
     return next;
   }
 
@@ -458,7 +460,7 @@ export function SellForm({
     const district = districts.find((item) => item.name === form.district);
 
     if (!governorate || !district) {
-      showErrors({ district: "Choose a governorate and district from the list." });
+      showErrors({ district: tr("sell.chooseLocation") });
       return;
     }
 
@@ -532,7 +534,7 @@ export function SellForm({
               ),
             );
           } catch (cause) {
-            const message = cause instanceof Error ? cause.message : "The photo was not uploaded.";
+            const message = cause instanceof Error ? cause.message : tr("sell.photoNotUploaded");
             failures.push(`${photo.file?.name ?? "Photo"}: ${message}`);
             setPhotos((current) =>
               current.map((item) =>
@@ -566,7 +568,7 @@ export function SellForm({
         const mapped = mapApiFieldErrors(cause.fieldErrors, cause.message);
         showErrors(mapped.fieldErrors, mapped.formLevel);
       } else {
-        showErrors({}, ["The listing was not saved."]);
+        showErrors({}, [tr("sell.notSaved")]);
       }
     } finally {
       setPublishing(false);
@@ -583,9 +585,9 @@ export function SellForm({
         </span>
         <h2 className="mt-3 text-[20px] font-bold text-charcoal">
           {published === "saved"
-            ? "Changes saved"
+            ? tr("sell.changesSaved")
             : published === "live"
-              ? "Listing published"
+              ? tr("sell.published")
               : "Draft saved"}
         </h2>
         <p className="mx-auto mt-2 max-w-sm text-[13.5px] leading-relaxed text-taupe">
@@ -593,14 +595,14 @@ export function SellForm({
             ? "The listing on Browse is the one you just edited."
             : published === "live"
               ? "Your book is on Browse now. Buyers contact you directly on WhatsApp, and your price stays exactly as you entered it."
-              : "Only you can see a draft. Publish it from your dashboard when the photos are ready."}
+              : tr("sell.draftNote")}
         </p>
 
         {photoFailures.length > 0 && (
           <div role="alert" className="mx-auto mt-4 max-w-md border border-coral/50 bg-coral/8 px-4 py-3 text-left">
             <p className="text-[12.5px] font-semibold text-coral">
               {photoFailures.length === 1
-                ? "One photo was not added to the listing."
+                ? tr("sell.photoMissing")
                 : `${photoFailures.length} photos were not added to the listing.`}
             </p>
             <ul className="mt-1.5 space-y-1">
@@ -610,9 +612,7 @@ export function SellForm({
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-[12px] leading-relaxed text-taupe">
-              The listing itself was saved. You can add the photos again from the listing.
-            </p>
+            <p className="mt-2 text-[12px] leading-relaxed text-taupe">{tr("sell.savedPhotosAgain")}</p>
           </div>
         )}
 
@@ -621,16 +621,12 @@ export function SellForm({
             <Link
               href={`/books/${savedListingId}`}
               className={cx(pillBase, pillSize.md, pill.accent)}
-            >
-              View listing
-            </Link>
+            >{tr("sell.viewListing")}</Link>
           )}
           <Link
             href="/dashboard"
             className={cx(pillBase, pillSize.md, pill.lavender)}
-          >
-            Go to dashboard
-          </Link>
+          >{tr("sell.goDashboard")}</Link>
           <button
             type="button"
             onClick={() => {
@@ -641,9 +637,7 @@ export function SellForm({
               setForm({ ...form, title: "", author: "", isbn: "", description: "", price: "" });
             }}
             className={cx(pillBase, pillSize.md, pill.oatmeal)}
-          >
-            List another book
-          </button>
+          >{tr("sell.listAnother")}</button>
         </div>
       </div>
     );
@@ -668,7 +662,7 @@ export function SellForm({
         >
           <p className="text-[13px] font-semibold text-coral">
             {issues.length + formLevel.length === 1
-              ? "One thing needs fixing before this listing can be published."
+              ? tr("sell.needFix")
               : `${issues.length + formLevel.length} things need fixing before this listing can be published.`}
           </p>
           {issues.length > 0 && (
@@ -699,10 +693,10 @@ export function SellForm({
       )}
 
       <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
-        <h2 className={cx(sectionTitle, "text-[20px]")}>Book information</h2>
+        <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.bookInfo")}</h2>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Field id="sell-title" label="Title" error={errors.title}>
+          <Field id="sell-title" label={tr("sell.title")} error={errors.title}>
             <input
               id="sell-title"
               name="title"
@@ -716,7 +710,7 @@ export function SellForm({
               placeholder="The Alchemist"
             />
           </Field>
-          <Field id="sell-author" label="Author" error={errors.author}>
+          <Field id="sell-author" label={tr("sell.author")} error={errors.author}>
             <input
               id="sell-author"
               name="author"
@@ -732,7 +726,7 @@ export function SellForm({
           </Field>
           <div className="sm:col-span-2">
             <label htmlFor="sell-isbn" className={label}>
-              ISBN <span className="font-normal tracking-normal normal-case text-muted">(optional)</span>
+              ISBN <span className="font-normal tracking-normal normal-case text-muted">{tr("sell.optional")}</span>
             </label>
             {/* Stacked on a phone: side by side, the two buttons left the field about thirty pixels
                 wide and the barcode button sat on top of it. */}
@@ -757,7 +751,7 @@ export function SellForm({
                 className={cx(pillBase, pillSize.md, pill.lavender, "w-full shrink-0 justify-center sm:w-auto")}
               >
                 <ScanIcon size={16} />
-                Scan barcode
+                {tr("sell.scanBarcode")}
               </button>
               <button
                 type="button"
@@ -765,7 +759,7 @@ export function SellForm({
                 disabled={lookup.status === "loading" || form.isbn.trim().length < 10}
                 className={cx(pillBase, pillSize.md, pill.oatmeal, "w-full shrink-0 justify-center sm:w-auto")}
               >
-                {lookup.status === "loading" ? "Looking up…" : "Look up"}
+                {lookup.status === "loading" ? tr("sell.lookingUp") : tr("sell.lookup")}
               </button>
             </div>
             <p className="mt-1.5 text-[11.5px] text-muted">
@@ -792,7 +786,7 @@ export function SellForm({
             )}
           </div>
 
-          <Field id="sell-publisher" label="Publisher (optional)" error={errors.publisher}>
+          <Field id="sell-publisher" label={tr("sell.publisher")} error={errors.publisher}>
             <input
               id="sell-publisher"
               name="publisher"
@@ -806,7 +800,7 @@ export function SellForm({
               placeholder="HarperOne"
             />
           </Field>
-          <Field id="sell-edition" label="Edition (optional)" error={errors.edition}>
+          <Field id="sell-edition" label={tr("sell.edition")} error={errors.edition}>
             <input
               id="sell-edition"
               name="edition"
@@ -820,7 +814,7 @@ export function SellForm({
               placeholder="2nd edition, 2019"
             />
           </Field>
-          <Field id="sell-pages" label="Pages (optional)" error={errors.pageCount}>
+          <Field id="sell-pages" label={tr("sell.pages")} error={errors.pageCount}>
             <input
               id="sell-pages"
               name="pageCount"
@@ -835,7 +829,7 @@ export function SellForm({
               placeholder="208"
             />
           </Field>
-          <Field id="sell-language" label="Language">
+          <Field id="sell-language" label={tr("sell.language")}>
             <select
               id="sell-language"
               name="language"
@@ -847,12 +841,12 @@ export function SellForm({
             >
               {LANGUAGES.map((language) => (
                 <option key={language} value={language}>
-                  {language}
+                  {tr(`lang.${language}` as StringId)}
                 </option>
               ))}
             </select>
           </Field>
-          <Field id="sell-genre" label="Genre">
+          <Field id="sell-genre" label={tr("browse.genre")}>
             <select
               id="sell-genre"
               name="genre"
@@ -862,12 +856,12 @@ export function SellForm({
             >
               {genres.map((genre) => (
                 <option key={genre.id} value={genre.nameEn}>
-                  {genre.nameEn}
+                  {locale === "ar" && genre.nameAr ? genre.nameAr : genre.nameEn}
                 </option>
               ))}
             </select>
           </Field>
-          <Field id="sell-quantity" label="Available copies" error={errors.quantity}>
+          <Field id="sell-quantity" label={tr("sell.copies")} error={errors.quantity}>
             <input
               id="sell-quantity"
               name="quantity"
@@ -886,7 +880,7 @@ export function SellForm({
         </div>
 
         <div className="mt-4">
-          <Field id="sell-description" label="Description" error={errors.description}>
+          <Field id="sell-description" label={tr("sell.description")} error={errors.description}>
             <textarea
               id="sell-description"
               name="description"
@@ -905,7 +899,7 @@ export function SellForm({
       </div>
 
       <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
-        <h2 className={cx(sectionTitle, "text-[20px]")}>Condition</h2>
+        <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.condition")}</h2>
         <div id="sell-condition" tabIndex={-1} className="mt-3 flex flex-wrap gap-2 outline-none">
           {CONDITIONS.map((condition) => (
             <button
@@ -920,12 +914,12 @@ export function SellForm({
                   : "bg-oatmeal text-charcoal hover:bg-sand",
               )}
             >
-              {condition}
+              {tr(`cond.${condition}` as StringId)}
             </button>
           ))}
         </div>
 
-        <h2 className={cx(sectionTitle, "mt-6 text-[20px]")}>Listing type</h2>
+        <h2 className={cx(sectionTitle, "mt-6 text-[20px]")}>{tr("sell.listingType")}</h2>
         <div id="sell-listing-type" tabIndex={-1} className="mt-3 flex flex-wrap gap-2 outline-none">
           {LISTING_TYPES.map((type) => (
             <button
@@ -940,14 +934,14 @@ export function SellForm({
                   : "bg-oatmeal text-charcoal hover:bg-sand",
               )}
             >
-              {type}
+              {tr(`type.${type}` as StringId)}
             </button>
           ))}
         </div>
 
         <div className="mt-5 max-w-xs">
           <label htmlFor="sell-price" className={label}>
-            Your price in EGP {exchangeOnly ? "(not needed for exchange)" : ""}
+            {tr("sell.price")} {exchangeOnly ? tr("sell.priceExchangeOnly") : ""}
           </label>
           <input
             id="sell-price"
@@ -970,29 +964,19 @@ export function SellForm({
               {errors.price}
             </p>
           )}
-          <p className="mt-1.5 text-[12px] leading-relaxed text-taupe">
-            This number is what buyers see. Azbakeya never adds a fee or changes
-            it.
-          </p>
+          <p className="mt-1.5 text-[12px] leading-relaxed text-taupe">{tr("sell.priceNote")}</p>
         </div>
 
         <p className="mt-4 flex items-start gap-2 rounded-none bg-sage/12 px-4 py-3 text-[12.5px] leading-relaxed text-[#3f6b46]">
-          <CheckIcon size={15} className="mt-0.5 shrink-0" />
-          Listing is free. There is no listing fee and no commission when the
-          book sells.
-        </p>
+          <CheckIcon size={15} className="mt-0.5 shrink-0" />{tr("sell.freeNote")}</p>
       </div>
 
       <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
-        <h2 className={cx(sectionTitle, "text-[20px]")}>How buyers reach you</h2>
-        <p className="mt-1.5 text-[12.5px] leading-relaxed text-taupe">
-          Buyers can always message you here on Azbakeya, so both of these are optional. If you add
-          one, it is saved on your account and appears on every book you list.
-        </p>
+        <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.reachHeading")}</h2>
+        <p className="mt-1.5 text-[12.5px] leading-relaxed text-taupe">{tr("sell.reachNote")}</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="sell-whatsapp" className={label}>
-              WhatsApp number <span className="font-normal tracking-normal normal-case text-muted">(optional)</span>
+            <label htmlFor="sell-whatsapp" className={label}>WhatsApp number <span className="font-normal tracking-normal normal-case text-muted">(optional)</span>
             </label>
             <input
               id="sell-whatsapp"
@@ -1014,12 +998,11 @@ export function SellForm({
               </p>
             )}
             {whatsAppHref(reach.whatsapp) && !errors.whatsapp && (
-              <p className="mt-1.5 text-[11.5px] text-muted">Buyers will open wa.me with this number.</p>
+              <p className="mt-1.5 text-[11.5px] text-muted">{tr("sell.whatsappNote")}</p>
             )}
           </div>
           <div>
-            <label htmlFor="sell-facebook" className={label}>
-              Facebook profile <span className="font-normal tracking-normal normal-case text-muted">(optional)</span>
+            <label htmlFor="sell-facebook" className={label}>Facebook profile <span className="font-normal tracking-normal normal-case text-muted">(optional)</span>
             </label>
             <input
               id="sell-facebook"
@@ -1048,9 +1031,9 @@ export function SellForm({
       </div>
 
       <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
-        <h2 className={cx(sectionTitle, "text-[20px]")}>Location</h2>
+        <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.location")}</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Field id="sell-governorate" label="Governorate">
+          <Field id="sell-governorate" label={tr("sell.governorate")}>
             <select
               id="sell-governorate"
               name="governorate"
@@ -1068,7 +1051,7 @@ export function SellForm({
               ))}
             </select>
           </Field>
-          <Field id="sell-district" label="District">
+          <Field id="sell-district" label={tr("sell.district")}>
             <select
               id="sell-district"
               name="district"
@@ -1087,11 +1070,8 @@ export function SellForm({
       </div>
 
       <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
-        <h2 className={cx(sectionTitle, "text-[20px]")}>Photos</h2>
-        <p className="mt-1.5 text-[12.5px] text-taupe">
-          Front cover, spine and the page edge sell a copy faster. Drag order
-          with the arrows; the first photo is the cover.
-        </p>
+        <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.photosHeading")}</h2>
+        <p className="mt-1.5 text-[12.5px] text-taupe">{tr("sell.photosNote")}</p>
 
         <button
           type="button"
@@ -1099,7 +1079,7 @@ export function SellForm({
           className="mt-4 flex w-full flex-col items-center gap-2 rounded-none bg-oatmeal px-4 py-7 text-charcoal transition-colors duration-[140ms] ease-out hover:bg-sand"
         >
           <UploadIcon size={20} className="text-brown" />
-          <span className="text-[13.5px] font-semibold">Add photos</span>
+          <span className="text-[13.5px] font-semibold">{tr("sell.addPhotos")}</span>
           <span className="text-[12px] text-taupe">
             JPG, PNG or WebP, up to {MAX_PHOTOS}, 5 MB each
           </span>
@@ -1110,7 +1090,7 @@ export function SellForm({
           accept="image/*"
           multiple
           className="sr-only"
-          aria-label="Add listing photos"
+          aria-label={tr("sell.addPhotos")}
           onChange={(event) => {
             addPhotos(event.target.files);
             // Let the same file be picked again after it was removed.
@@ -1193,7 +1173,7 @@ export function SellForm({
         )}
 
         <fieldset className="mt-5">
-          <legend className={label}>Cover</legend>
+          <legend className={label}>{tr("sell.cover")}</legend>
           {form.coverUrl ? (
             <div className="flex items-center gap-3">
               <BookCover
@@ -1209,16 +1189,12 @@ export function SellForm({
                 <p className="text-[12.5px] font-medium text-charcoal">
                   Cover found for this ISBN
                 </p>
-                <p className="mt-0.5 text-[11.5px] text-taupe">
-                  This is the image buyers see on the card.
-                </p>
+                <p className="mt-0.5 text-[11.5px] text-taupe">{tr("sell.coverNote")}</p>
                 <button
                   type="button"
                   onClick={() => set("coverUrl", "")}
                   className="mt-1 text-[11.5px] font-semibold text-coral hover:underline"
-                >
-                  Remove cover
-                </button>
+                >{tr("sell.removeCover")}</button>
               </div>
             </div>
           ) : (
@@ -1261,7 +1237,7 @@ export function SellForm({
             ? "Saving…"
             : existing
               ? existing.status === "Draft"
-                ? "Publish Listing"
+                ? tr("sell.publish")
                 : "Save changes"
               : "Publish Listing"}
         </button>
