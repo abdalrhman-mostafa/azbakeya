@@ -145,6 +145,11 @@ export function SiteNav() {
           </nav>
 
           <div className="flex items-center gap-1">
+            {switchLocale && (
+              <span className="hidden sm:flex">
+                <LocaleSwitch locale={switchLocale} />
+              </span>
+            )}
             {user ? (
               <>
                 <Link
@@ -224,7 +229,6 @@ export function SiteNav() {
               </>
             ) : (
               <div className="hidden items-center gap-3 sm:flex">
-                {switchLocale && <LocaleSwitch locale={switchLocale} />}
                 <Link
                   href="/login"
                   className="flex h-11 items-center px-1 text-[10px] tracking-[0.2em] uppercase text-brown-2 transition-colors duration-[140ms] hover:text-brown"
