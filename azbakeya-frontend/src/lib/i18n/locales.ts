@@ -1,0 +1,53 @@
+/**
+ * The two languages the site speaks, and where each one lives.
+ *
+ * Arabic is the site's own language and keeps the paths the site has always had; English sits on
+ * its own prefix. Today Arabic is only on /ar and English is on the bare paths, and the root still
+ * serves English: the default flips when the Arabic strings land, not before. DEFAULT_LOCALE is
+ * already "ar" because it is what hreflang and the sitemap point at as x-default.
+ */
+export const LOCALES = ["ar", "en"] as const;
+export type Locale = (typeof LOCALES)[number];
+
+export const DEFAULT_LOCALE: Locale = "ar";
+
+/** Where each language starts. English keeps the bare paths, so its prefix is empty. */
+export const LOCALE_PREFIX: Record<Locale, string> = { ar: "/ar", en: "" };
+
+export const DIRECTION: Record<Locale, "rtl" | "ltr"> = { ar: "rtl", en: "ltr" };
+export const HTML_LANG: Record<Locale, string> = { ar: "ar", en: "en" };
+
+/** The name of each language in that language, which is what the header switch shows. */
+export const LOCALE_LABEL: Record<Locale, string> = { ar: "العربية", en: "English" };
+
+export function isLocale(value: string): value is Locale {
+  return (LOCALES as readonly string[]).includes(value);
+}
+
+/** The path a given language serves a route on. "/" in English is "/", in Arabic "/ar". */
+export function localePath(locale: Locale, path = "/"): string {
+  const prefix = LOCALE_PREFIX[locale];
+  if (!prefix) return path;
+  return path === "/" ? prefix : `${prefix}${path}`;
+}
+
+export function otherLocale(locale: Locale): Locale {
+  return locale === "ar" ? "en" : "ar";
+}
+
+/** Strip a locale prefix off a pathname, so "/ar" and "/ar/browse" become "/" and "/browse". */
+export function pathWithoutLocale(pathname: string): { locale: Locale; path: string } {
+  for (const locale of LOCALES) {
+    const prefix = LOCALE_PREFIX[locale];
+    if (!prefix) continue;
+    if (pathname === prefix) return { locale, path: "/" };
+    if (pathname.startsWith(`${prefix}/`)) return { locale, path: pathname.slice(prefix.length) };
+  }
+  return { locale: "en", path: pathname };
+}
+
+/**
+ * The routes that exist in both languages today. The header switch only appears on these, so it
+ * never sends anyone to the same page in a language that page does not have yet.
+ */
+export const TRANSLATED_ROUTES = new Set(["/", "/ar"]);

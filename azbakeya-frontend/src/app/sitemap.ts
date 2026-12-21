@@ -1,0 +1,19 @@
+import type { MetadataRoute } from "next";
+
+const BASE = "https://azbakeya.com";
+
+/**
+ * One sitemap for both languages. The routes that exist in both carry their alternates and an
+ * x-default on the Arabic page; the English-only routes are listed once, because there is no
+ * Arabic page to point at yet.
+ */
+export default function sitemap(): MetadataRoute.Sitemap {
+  const both = { ar: `${BASE}/ar`, en: `${BASE}/`, "x-default": `${BASE}/ar` };
+  return [
+    { url: `${BASE}/`, lastModified: new Date(), changeFrequency: "daily", priority: 1, alternates: { languages: both } },
+    { url: `${BASE}/ar`, lastModified: new Date(), changeFrequency: "daily", priority: 1, alternates: { languages: both } },
+    { url: `${BASE}/browse`, changeFrequency: "daily", priority: 0.9 },
+    { url: `${BASE}/about`, changeFrequency: "monthly", priority: 0.5 },
+    { url: `${BASE}/plans`, changeFrequency: "monthly", priority: 0.4 },
+  ];
+}

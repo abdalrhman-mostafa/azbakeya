@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { CategoryTiles } from "@/components/CategoryTiles";
 import { SearchBar } from "@/components/SearchBar";
@@ -11,6 +12,10 @@ const BAND_ITEMS = [
   { no: "02", title: "No commission", body: "You keep the price" },
   { no: "03", title: "Your price", body: "Buyers contact you" },
 ];
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/", languages: { ar: "/ar", en: "/", "x-default": "/ar" } },
+};
 
 export default async function HomePage() {
   // The home page shows the same catalogue as /browse, not a sample list: what he sees here is

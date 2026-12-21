@@ -20,8 +20,27 @@ import { NotificationMenu } from "@/components/NotificationMenu";
 import { UnreadBadge } from "@/components/UnreadBadge";
 import { useNotifications } from "@/components/notifications-store";
 import { Wordmark, WordmarkLatin } from "@/components/Wordmark";
+import { LOCALE_LABEL, TRANSLATED_ROUTES, otherLocale } from "@/lib/i18n/locales";
 import { usePresence } from "@/lib/motion";
 import { useSession } from "@/components/session";import { cx } from "@/lib/ui";
+
+/**
+ * The language switch. It sits on the pages that exist in both languages and names the other one in
+ * its own language, so nobody has to read a language name they cannot read.
+ */
+function LocaleSwitch({ locale }: { locale: "ar" | "en" }) {
+  const href = locale === "ar" ? "/ar" : "/";
+  return (
+    <Link
+      href={href}
+      hrefLang={locale}
+      lang={locale}
+      className="flex h-11 items-center px-1 text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown"
+    >
+      {LOCALE_LABEL[locale]}
+    </Link>
+  );
+}
 
 const LINKS = [
   { href: "/", label: "Home" },
@@ -32,6 +51,9 @@ const LINKS = [
 
 export function SiteNav() {
   const pathname = usePathname();
+  // The switch only appears on pages that exist in both languages, and it always goes to the same
+  // page in the other one, never to a home page.
+  const switchLocale = TRANSLATED_ROUTES.has(pathname) ? otherLocale(pathname === "/ar" ? "ar" : "en") : null;
   const { user, signOut } = useSession();
   // The count comes from the same poll that feeds the bell, so the two never disagree.
   const { messageUnread } = useNotifications();
@@ -202,6 +224,7 @@ export function SiteNav() {
               </>
             ) : (
               <div className="hidden items-center gap-3 sm:flex">
+                {switchLocale && <LocaleSwitch locale={switchLocale} />}
                 <Link
                   href="/login"
                   className="flex h-11 items-center px-1 text-[10px] tracking-[0.2em] uppercase text-brown-2 transition-colors duration-[140ms] hover:text-brown"
