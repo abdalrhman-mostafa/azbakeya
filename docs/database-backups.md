@@ -15,14 +15,13 @@ The dump contains real user data. That is the whole reason for the rules below.
 | `restore-test` | takes a fresh dump, restores it into a throwaway database, compares the row count of every table against live, then drops both | By hand, after any change to the script or the database |
 | `restore-newest` | downloads the newest uploaded dump and does the same comparison against it | By hand, to prove the artefact on GitHub is restorable |
 
-The nightly run is gated on a repository variable so that nothing is scheduled before a restore has
-been exercised:
+`BACKUP_ENABLED` is a kill switch. The nightly run happens unless that repository variable
+(**Settings → Secrets and variables → Actions → Variables**) is set to `false`. It was left off until
+a restore had actually been proved, which the run history for the commit that added this workflow
+shows.
 
-**Settings → Secrets and variables → Actions → Variables → New repository variable**, name
-`BACKUP_ENABLED`, value `true`.
-
-A manual run is never gated. Run one from **Actions → Database backup → Run workflow**, choosing the
-mode.
+To run one by hand: **Actions → Database backup → Run workflow**, choosing the mode. A change to
+`deploy/backup-db.sh` or to the workflow also runs the whole path once, on the push that changes it.
 
 ## Where the dump lives at each step
 

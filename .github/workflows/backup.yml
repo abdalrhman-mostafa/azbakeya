@@ -10,9 +10,10 @@
 #     deploy/backup-db.sh asks the API whether the repository is private before it uploads anything
 #     and refuses if it is not. If the repository is ever made public, backups stop instead of
 #     publishing his users' data.
-#   * The schedule is gated on a repository variable. Set BACKUP_ENABLED to true (Settings ->
-#     Secrets and variables -> Actions -> Variables) once the restore test has passed; until then a
-#     scheduled run exits immediately. A manual run is never gated.
+#   * BACKUP_ENABLED is a kill switch, not a switch to turn on: the nightly run happens unless that
+#     repository variable (Settings -> Secrets and variables -> Actions -> Variables) is set to
+#     false. It was left off until a restore had been proved, and that proof is in the run history
+#     for the commit that added this file.
 #
 # What lives where:
 #   on the server   ~/.azbakeya-backups/<name>.dump, directory 0700, file 0600, deleted as soon as it
@@ -59,9 +60,10 @@ permissions:
 jobs:
   backup:
     name: Database backup through SSM
-    # A manual run and a push that changes the backup always go; the nightly one only once a
-    # restore has been exercised and BACKUP_ENABLED is set.
-    if: github.event_name != 'schedule' || vars.BACKUP_ENABLED == 'true'
+    # Runs unless the BACKUP_ENABLED repository variable is set to false, which is the kill switch
+    # if a backup ever needs to stop without a code change. It was gated the other way round until
+    # the restore test below had actually passed.
+    if: vars.BACKUP_ENABLED != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
