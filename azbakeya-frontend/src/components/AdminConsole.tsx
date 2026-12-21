@@ -1,7 +1,7 @@
 "use client";
 
 import { formatDate } from "@/lib/format";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiGet, apiMutate } from "@/lib/api";
 import { AdminClient, type AdminReport } from "@/components/AdminClient";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
@@ -64,6 +64,7 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
   const [genres, setGenres] = useState<Genre[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   const refreshStats = useCallback(async () => {
     const next = await apiGet<Stats>("/api/moderation/admin/stats");
@@ -90,6 +91,7 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
       `/api/moderation/admin/users?q=${encodeURIComponent(value)}&limit=25`,
     );
     setUsers(page?.items ?? []);
+    setDetail(null);
     setBusy(false);
   }, []);
 
@@ -98,6 +100,9 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
     const next = await apiGet<UserDetail>(`/api/moderation/admin/users/${id}`);
     setDetail(next);
     setBusy(false);
+    // The panel renders below the results, which on a phone is a long way down. Bring it into view
+    // so a click on a person visibly does something.
+    if (next) requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
   }, []);
 
   const afterChange = useCallback(async (message: string, userId?: string) => {
@@ -174,7 +179,8 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
                   <button
                     type="button"
                     onClick={() => void openUser(user.id)}
-                    className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left hover:bg-oatmeal/40"
+                    aria-label={`Open ${user.fullName}`}
+                    className="flex w-full cursor-pointer flex-wrap items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-oatmeal/60"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] font-medium text-charcoal">{user.fullName}</span>
@@ -184,6 +190,7 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
                     <span className="text-[11px] uppercase tracking-wide text-taupe">{user.accountStatus}</span>
                     <span className="text-[12px] tabular-nums text-taupe">{number(user.listingCount)} listings</span>
                     <span className="text-[12px] text-taupe">joined {day(user.createdAt)}</span>
+                    <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-accent">Open</span>
                   </button>
                 </li>
               ))}
@@ -191,6 +198,7 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
           )}
 
           {detail && (
+            <div ref={panelRef} className="scroll-mt-24">
             <UserPanel
               detail={detail}
               genres={genres}
@@ -198,6 +206,7 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
               onChanged={afterChange}
               onClose={() => setDetail(null)}
             />
+            </div>
           )}
         </div>
       )}

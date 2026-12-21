@@ -270,10 +270,21 @@ public sealed class ModerationRepository : IModerationRepository
 
         if (user is null) return null;
 
+        // Every column is cast to the type the record declares. Without the casts Dapper sees the
+        // reader's own types - smallint for genre_id, a null for an exchange-only price, the enum
+        // type for status and condition - and cannot find a constructor, which is what made this
+        // endpoint answer 500 and the person panel never open.
         var listings = await db.QueryAsync<AdminListingSummary>("""
-            select l.id, l.title, l.status, l.price_egp as PriceEgp, l.created_at as CreatedAt,
-                   (l.deleted_at is not null) as Deleted, l.author_text as AuthorText, l.genre_id as GenreId,
-                   l.condition as Condition, l.description
+            select l.id,
+                   l.title,
+                   l.status::text as Status,
+                   coalesce(l.price_egp, 0) as PriceEgp,
+                   l.created_at as CreatedAt,
+                   (l.deleted_at is not null) as Deleted,
+                   l.author_text as AuthorText,
+                   l.genre_id::int as GenreId,
+                   l.condition::text as Condition,
+                   l.description
               from catalog.listings l
              where l.seller_id = @userId
              order by l.created_at desc
