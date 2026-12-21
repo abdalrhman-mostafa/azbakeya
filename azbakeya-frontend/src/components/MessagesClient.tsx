@@ -216,7 +216,7 @@ export function MessagesClient({
       </div>
 
       {active ? (
-        <div className="flex min-h-[520px] flex-col rounded-none bg-white border border-rule">
+        <div className="flex h-[calc(100dvh-13rem)] min-h-[380px] flex-col rounded-none bg-white border border-rule lg:h-[calc(100dvh-16rem)] lg:min-h-[520px]">
           <div className="flex items-center gap-3 border-b border-sand/60 px-4 py-3">
             <button
               type="button"
@@ -243,7 +243,7 @@ export function MessagesClient({
             </div>
           </div>
 
-          <ul className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
+          <ul className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
             {error && (
           <p className="mb-2 text-[12px] text-coral">{error}</p>
         )}
