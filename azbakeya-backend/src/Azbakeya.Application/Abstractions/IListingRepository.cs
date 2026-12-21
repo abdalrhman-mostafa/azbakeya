@@ -110,7 +110,8 @@ public interface IListingRepository
     Task<int> CountPhotosAsync(Guid listingId, CancellationToken ct);
     Task<ListingPhoto> AddPhotoAsync(Guid listingId, string imageUrl, short sortOrder, CancellationToken ct);
     Task<bool> DeletePhotoAsync(Guid listingId, Guid photoId, CancellationToken ct);
-    Task SetCoverAsync(Guid listingId, string imageUrl, CancellationToken ct);
+    /// <summary>Points the listing at a cover, or at none when the last photo is deleted.</summary>
+    Task SetCoverAsync(Guid listingId, string? imageUrl, CancellationToken ct);
     Task<bool> IsCoverMissingAsync(Guid listingId, CancellationToken ct);
     Task IncrementDailyViewAsync(Guid listingId, CancellationToken ct);
     Task RecordContactClickAsync(Guid listingId, Guid sellerId, Guid viewerId, string channel, CancellationToken ct);

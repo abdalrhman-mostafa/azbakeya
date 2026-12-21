@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace Azbakeya.Modules.Catalog;
 
@@ -412,14 +413,41 @@ public static class CatalogEndpoints
         }).RequireAuthorization().WithName("RecordContactClick");
 
         catalog.MapDelete("/listings/{id:guid}/photos/{photoId:guid}", async (Guid id, Guid photoId, HttpContext http,
-            IListingRepository repo, CancellationToken ct) =>
+            IListingRepository repo, IObjectStorage storage, ILoggerFactory logs, CancellationToken ct) =>
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
             var listing = await repo.GetByIdAsync(id, ct);
             if (listing is null) return Results.NotFound();
             if (listing.SellerId != userId) return Results.Problem("This listing belongs to another seller.", statusCode: 403);
 
-            return await repo.DeletePhotoAsync(id, photoId, ct) ? Results.NoContent() : Results.NotFound();
+            var photo = (await repo.GetPhotosAsync(id, ct)).FirstOrDefault(item => item.Id == photoId);
+            if (photo is null || !await repo.DeletePhotoAsync(id, photoId, ct)) return Results.NotFound();
+
+            // The row is gone, so the picture has to go too: its URL keeps serving the object
+            // otherwise, and a seller who deletes a photo of themselves expects it to be gone.
+            if (storage.IsConfigured && storage.ObjectKeyFromUrl(photo.ImageUrl) is { } key)
+            {
+                try
+                {
+                    await storage.DeleteAsync(key, ct);
+                }
+                catch (Exception cause)
+                {
+                    // A storage miss must not put the row back: the seller was told it is deleted.
+                    logs.CreateLogger("Azbakeya.Modules.Catalog.DeletePhoto")
+                        .LogWarning(cause, "The photo row was deleted but its object {Key} was not.", key);
+                }
+            }
+
+            // A cover pointing at the photo that just went is a broken card, so it moves to the
+            // first picture left, or to no picture at all.
+            if (string.Equals(listing.CoverUrl, photo.ImageUrl, StringComparison.Ordinal))
+            {
+                var remaining = await repo.GetPhotosAsync(id, ct);
+                await repo.SetCoverAsync(id, remaining.Count > 0 ? remaining[0].ImageUrl : null, ct);
+            }
+
+            return Results.NoContent();
         }).RequireAuthorization(Policies.VerifiedEmail).WithName("DeleteListingPhoto");
 
         return app;
@@ -461,6 +489,7 @@ public static class CatalogEndpoints
     private static bool TryParseQuery(HttpRequest request, out ListingQuery query, out IResult? problem)
     {
         query = new ListingQuery();
+        var problemLocal = (IResult?)null;
         problem = null;
         var q = request.Query;
 
@@ -490,15 +519,50 @@ public static class CatalogEndpoints
             }
         }
 
-        short? ParseShort(string name) =>
-            short.TryParse(q[name], out var value) && value > 0 ? value : null;
+        // A filter the site cannot read is refused, never dropped. Dropping it answered with the
+        // whole catalogue, so genreId=1 OR 1=1 looked like a filter that worked.
+        bool TryShort(string name, out short? value)
+        {
+            value = null;
+            var raw = q[name].ToString();
+            if (string.IsNullOrWhiteSpace(raw)) return true;
+            if (!short.TryParse(raw, out var parsed) || parsed <= 0)
+            {
+                problemLocal = Results.ValidationProblem(Problem(name, $"{name} must be a positive whole number."));
+                return false;
+            }
+            value = parsed;
+            return true;
+        }
 
-        Guid? ParseGuid(string name) =>
-            Guid.TryParse(q[name], out var value) ? value : null;
+        bool TryGuid(string name, out Guid? value)
+        {
+            value = null;
+            var raw = q[name].ToString();
+            if (string.IsNullOrWhiteSpace(raw)) return true;
+            if (!Guid.TryParse(raw, out var parsed))
+            {
+                problemLocal = Results.ValidationProblem(Problem(name, $"{name} must be an id."));
+                return false;
+            }
+            value = parsed;
+            return true;
+        }
 
-        decimal? ParseDecimal(string name) =>
-            decimal.TryParse(q[name], System.Globalization.NumberStyles.Number,
-                System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
+        bool TryDecimal(string name, out decimal? value)
+        {
+            value = null;
+            var raw = q[name].ToString();
+            if (string.IsNullOrWhiteSpace(raw)) return true;
+            if (!decimal.TryParse(raw, System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            {
+                problemLocal = Results.ValidationProblem(Problem(name, $"{name} must be a number."));
+                return false;
+            }
+            value = parsed;
+            return true;
+        }
 
         ListingCondition? condition = null;
         if (!string.IsNullOrWhiteSpace(q["condition"]))
@@ -540,16 +604,12 @@ public static class CatalogEndpoints
             return false;
         }
 
-        // A seller id that is not a GUID matches no seller. Dropping it instead of refusing it
-        // would answer with the whole catalogue, which reads as that seller's stock.
-        if (!string.IsNullOrWhiteSpace(q["sellerId"]) && ParseGuid("sellerId") is null)
-        {
-            problem = Results.ValidationProblem(Problem("sellerId", "sellerId must be a seller id."));
-            return false;
-        }
-
-        var minPrice = ParseDecimal("minPrice");
-        var maxPrice = ParseDecimal("maxPrice");
+        if (!TryGuid("sellerId", out var sellerId)) { problem = problemLocal; return false; }
+        if (!TryShort("genreId", out var genreId)) { problem = problemLocal; return false; }
+        if (!TryShort("governorateId", out var governorateId)) { problem = problemLocal; return false; }
+        if (!TryShort("districtId", out var districtId)) { problem = problemLocal; return false; }
+        if (!TryDecimal("minPrice", out var minPrice)) { problem = problemLocal; return false; }
+        if (!TryDecimal("maxPrice", out var maxPrice)) { problem = problemLocal; return false; }
         if (minPrice is not null && maxPrice is not null && minPrice > maxPrice)
         {
             problem = Results.ValidationProblem(Problem("minPrice", "The minimum price is above the maximum."));
@@ -559,10 +619,10 @@ public static class CatalogEndpoints
         query = new ListingQuery
         {
             Text = string.IsNullOrWhiteSpace(q["q"]) ? null : q["q"].ToString(),
-            SellerId = ParseGuid("sellerId"),
-            GenreId = ParseShort("genreId"),
-            GovernorateId = ParseShort("governorateId"),
-            DistrictId = ParseShort("districtId"),
+            SellerId = sellerId,
+            GenreId = genreId,
+            GovernorateId = governorateId,
+            DistrictId = districtId,
             Language = string.IsNullOrEmpty(language) ? null : language,
             Condition = condition,
             ListingType = listingType,

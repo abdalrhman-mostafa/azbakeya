@@ -23,4 +23,10 @@ public interface IObjectStorage
     Task DeleteAsync(string objectKey, CancellationToken ct);
     Task<IReadOnlyList<StoredObjectInfo>> ListAsync(string prefix, CancellationToken ct);
     string PublicUrl(string objectKey);
+
+    /// <summary>
+    /// The object key behind a public URL this storage issued, or null when the URL is not ours.
+    /// Deleting a photo needs it: the row holds the URL, the bucket holds the object.
+    /// </summary>
+    string? ObjectKeyFromUrl(string url);
 }

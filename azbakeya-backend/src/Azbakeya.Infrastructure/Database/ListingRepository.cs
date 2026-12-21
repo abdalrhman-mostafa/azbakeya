@@ -314,7 +314,7 @@ public sealed class ListingRepository : IListingRepository
         return affected > 0;
     }
 
-    public async Task SetCoverAsync(Guid listingId, string imageUrl, CancellationToken ct)
+    public async Task SetCoverAsync(Guid listingId, string? imageUrl, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
         await db.ExecuteAsync("update catalog.listings set cover_url = @imageUrl where id = @listingId",

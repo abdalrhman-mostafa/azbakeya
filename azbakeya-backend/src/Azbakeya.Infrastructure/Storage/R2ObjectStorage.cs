@@ -206,6 +206,20 @@ public sealed class R2ObjectStorage : IObjectStorage, IDisposable
     public string PublicUrl(string objectKey) =>
         string.IsNullOrEmpty(_publicBaseUrl) ? $"{UploadPath}/{objectKey}" : $"{_publicBaseUrl}/{objectKey}";
 
+    public string? ObjectKeyFromUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        var path = url.Split('?', '#')[0];
+        if (!string.IsNullOrEmpty(_publicBaseUrl))
+        {
+            var prefix = $"{_publicBaseUrl.TrimEnd('/')}/";
+            if (path.StartsWith(prefix, StringComparison.Ordinal)) return path[prefix.Length..];
+        }
+        var own = $"{UploadPath}/";
+        if (path.StartsWith(own, StringComparison.Ordinal)) return path[own.Length..];
+        return null;
+    }
+
     public void Dispose() => _client?.Dispose();
 
     private sealed record IssuedUpload(string Token, DateTimeOffset ExpiresAt, string ContentType, long SizeBytes);

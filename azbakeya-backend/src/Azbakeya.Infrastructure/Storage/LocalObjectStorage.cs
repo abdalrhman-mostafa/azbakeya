@@ -168,5 +168,13 @@ public sealed class LocalObjectStorage : IObjectStorage
     /// </summary>
     public string PublicUrl(string objectKey) => $"{UploadPath}/{objectKey}";
 
+    public string? ObjectKeyFromUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        var path = url.Split('?', '#')[0];
+        var own = $"{UploadPath}/";
+        return path.StartsWith(own, StringComparison.Ordinal) ? path[own.Length..] : null;
+    }
+
     private sealed record IssuedUpload(string Token, DateTimeOffset ExpiresAt, string ContentType, long SizeBytes);
 }

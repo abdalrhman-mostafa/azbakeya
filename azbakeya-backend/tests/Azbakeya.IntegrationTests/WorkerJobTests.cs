@@ -254,5 +254,6 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
         public Task<IReadOnlyList<StoredObjectInfo>> ListAsync(string prefix, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<StoredObjectInfo>>(Array.Empty<StoredObjectInfo>());
         public string PublicUrl(string objectKey) => objectKey;
+        public string? ObjectKeyFromUrl(string url) => null;
     }
 }
