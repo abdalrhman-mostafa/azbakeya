@@ -46,7 +46,8 @@ export const dictionary = {
     "footer.bookstores": "Bookstores",
     "footer.plans": "Plans for bookstores",
     "footer.exchanges": "Book exchanges",
-    "footer.credit": "© 2026 Azbakeya · Set in Fraunces and Aref Ruqaa, Cairo.",
+    "footer.copyright": "© 2026 Azbakeya · Give Books a Second Life.",
+    "footer.colophon": "Set in Fraunces and Aref Ruqaa, Cairo.",
   },
   ar: {
     "strip.archive": "أزبكية — سوق الكتب المستعملة",
@@ -83,7 +84,8 @@ export const dictionary = {
     "footer.bookstores": "المكتبات",
     "footer.plans": "خطط المكتبات",
     "footer.exchanges": "تبادل الكتب",
-    "footer.credit": "© 2026 أزبكية · الخطوط: Fraunces و Aref Ruqaa، القاهرة.",
+    "footer.copyright": "© 2026 أزبكية",
+    "footer.colophon": "الخطوط: عارف رقعة و IBM Plex Sans Arabic، القاهرة.",
   },
 } as const;
 
