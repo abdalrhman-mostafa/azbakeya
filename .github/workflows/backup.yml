@@ -26,6 +26,15 @@ on:
   schedule:
     # 02:17 UTC, which is 04:17 in Cairo: after the quietest hour and before anyone is awake.
     - cron: '17 2 * * *'
+  push:
+    # A change to the backup itself runs the whole thing once, in order: dump and restore, then
+    # upload, then download that upload and restore it. A backup that has not been restored is not
+    # a backup, so the script cannot change without being proved. It costs one extra dump, which
+    # the retention below prunes.
+    branches: [main]
+    paths:
+      - deploy/backup-db.sh
+      - .github/workflows/backup.yml
   workflow_dispatch:
     inputs:
       mode:
@@ -50,8 +59,9 @@ permissions:
 jobs:
   backup:
     name: Database backup through SSM
-    # A manual run always goes; the nightly one only once the restore test has passed.
-    if: github.event_name == 'workflow_dispatch' || vars.BACKUP_ENABLED == 'true'
+    # A manual run and a push that changes the backup always go; the nightly one only once a
+    # restore has been exercised and BACKUP_ENABLED is set.
+    if: github.event_name != 'schedule' || vars.BACKUP_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -61,6 +71,8 @@ jobs:
       EC2_INSTANCE_ID: i-02e762676660f5521
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
       BACKUP_MODE: ${{ inputs.mode || 'backup' }}
+      # A push proves the whole path end to end; a manual or nightly run does what it was asked.
+      BACKUP_PROVE: ${{ github.event_name == 'push' && '1' || '0' }}
       BACKUP_RETENTION: ${{ inputs.retention || '14' }}
       BACKUP_SHA: ${{ github.sha }}
       REPOSITORY: ${{ github.repository }}
@@ -84,7 +96,7 @@ jobs:
             echo "Missing repository secret(s):$missing" >&2
             exit 1
           fi
-          echo "mode: $BACKUP_MODE, retention: $BACKUP_RETENTION"
+          echo "mode: $BACKUP_MODE, prove: $BACKUP_PROVE, retention: $BACKUP_RETENTION"
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -117,11 +129,22 @@ jobs:
             GITHUB_REPOSITORY=$(printf '%q' "$REPOSITORY") \
             GH_TOKEN=$(printf '%q' "$GH_TOKEN") \
             BACKUP_SHA=$(printf '%q' "$BACKUP_SHA") \
+            BACKUP_PROVE=$(printf '%q' "$BACKUP_PROVE") \
             bash -c 'set -euo pipefail
               cd \"\$DEPLOY_PATH\"
               git fetch origin main
               git checkout --force \"\$BACKUP_SHA\"
-              bash deploy/backup-db.sh'"
+              if [ \"\$BACKUP_PROVE\" = 1 ]; then
+                echo \"===== 1/3 dump, restore it into a throwaway database, compare =====\"
+                MODE=restore-test bash deploy/backup-db.sh
+                echo \"===== 2/3 take a dump and upload it =====\"
+                MODE=backup bash deploy/backup-db.sh
+                echo \"===== 3/3 download that upload and restore it =====\"
+                MODE=restore-newest bash deploy/backup-db.sh
+              else
+                # MODE and RETENTION are already in this shell's environment.
+                bash deploy/backup-db.sh
+              fi'
 
           jq -n \
             --arg command "$remote_command" \
