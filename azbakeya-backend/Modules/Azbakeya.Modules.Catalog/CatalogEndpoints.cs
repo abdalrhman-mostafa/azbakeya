@@ -108,9 +108,10 @@ public static class CatalogEndpoints
 
             var photos = await repo.GetPhotosAsync(id, ct);
 
-            // One upserted row per listing per day; the write is a single statement, so it is safe to
-            // do inline rather than batching it in the worker.
-            if (listing.Status == ListingStatus.ACTIVE) await repo.IncrementDailyViewAsync(id, ct);
+            // One view per viewer per listing per day, so a refresh or a loop does not move the
+            // seller's numbers. The write is a single statement, safe to do inline.
+            if (listing.Status == ListingStatus.ACTIVE)
+                await repo.TryRecordViewAsync(id, ViewerKey(http), ct);
 
             return Results.Ok(new { listing = ListingMapper.ToResponse(listing, photos) });
         }).WithName("GetListing");
@@ -451,6 +452,20 @@ public static class CatalogEndpoints
         }).RequireAuthorization(Policies.VerifiedEmail).WithName("DeleteListingPhoto");
 
         return app;
+    }
+
+    /// <summary>
+    /// A stable, non-identifying key for the person reading: their account when signed in,
+    /// otherwise their address hashed with the site's own salt. Only ever compared, never shown.
+    /// </summary>
+    private static string ViewerKey(HttpContext http)
+    {
+        var account = CurrentUserId(http);
+        var subject = account is not null
+            ? $"user:{account}"
+            : $"address:{http.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(subject));
+        return Convert.ToHexString(hash)[..32];
     }
 
     private static Guid? CurrentUserId(HttpContext http) =>

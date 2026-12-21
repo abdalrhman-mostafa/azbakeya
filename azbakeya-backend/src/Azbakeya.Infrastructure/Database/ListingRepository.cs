@@ -328,6 +328,27 @@ public sealed class ListingRepository : IListingRepository
             "select coalesce(cover_url is null, false) from catalog.listings where id = @listingId", new { listingId });
     }
 
+    public async Task<bool> TryRecordViewAsync(Guid listingId, string viewerKey, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        // One statement: the day's counter moves only if this viewer is new for this listing today.
+        var counted = await db.ExecuteScalarAsync<int>("""
+            with seen as (
+                insert into catalog.listing_viewers (listing_id, day, viewer_key)
+                values (@listingId, (now() at time zone 'utc')::date, @viewerKey)
+                on conflict do nothing
+                returning 1
+            ), counted as (
+                insert into catalog.listing_daily_views (listing_id, day, views)
+                select @listingId, (now() at time zone 'utc')::date, 1 from seen
+                on conflict (listing_id, day) do update set views = catalog.listing_daily_views.views + 1
+                returning 1
+            )
+            select count(*) from counted
+            """, new { listingId, viewerKey });
+        return counted > 0;
+    }
+
     public async Task IncrementDailyViewAsync(Guid listingId, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);

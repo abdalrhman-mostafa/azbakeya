@@ -114,5 +114,11 @@ public interface IListingRepository
     Task SetCoverAsync(Guid listingId, string? imageUrl, CancellationToken ct);
     Task<bool> IsCoverMissingAsync(Guid listingId, CancellationToken ct);
     Task IncrementDailyViewAsync(Guid listingId, CancellationToken ct);
+
+    /// <summary>
+    /// Counts a view once per viewer per listing per day, and says whether it counted. The same
+    /// person refreshing the page is not a second reader.
+    /// </summary>
+    Task<bool> TryRecordViewAsync(Guid listingId, string viewerKey, CancellationToken ct);
     Task RecordContactClickAsync(Guid listingId, Guid sellerId, Guid viewerId, string channel, CancellationToken ct);
 }
