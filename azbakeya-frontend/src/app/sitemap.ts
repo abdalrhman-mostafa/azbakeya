@@ -12,6 +12,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const browse = { ar: `${BASE}/ar/browse`, en: `${BASE}/browse`, "x-default": `${BASE}/ar/browse` };
   const sell = { ar: `${BASE}/ar/sell`, en: `${BASE}/sell`, "x-default": `${BASE}/ar/sell` };
   const favorites = { ar: `${BASE}/ar/favorites`, en: `${BASE}/favorites`, "x-default": `${BASE}/ar/favorites` };
+  const about = { ar: `${BASE}/ar/about`, en: `${BASE}/about`, "x-default": `${BASE}/ar/about` };
+  const plans = { ar: `${BASE}/ar/plans`, en: `${BASE}/plans`, "x-default": `${BASE}/ar/plans` };
   return [
     { url: `${BASE}/`, lastModified: new Date(), changeFrequency: "daily", priority: 1, alternates: { languages: both } },
     { url: `${BASE}/ar`, lastModified: new Date(), changeFrequency: "daily", priority: 1, alternates: { languages: both } },
@@ -21,7 +23,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${BASE}/ar/sell`, changeFrequency: "monthly", priority: 0.7, alternates: { languages: sell } },
     { url: `${BASE}/favorites`, changeFrequency: "weekly", priority: 0.4, alternates: { languages: favorites } },
     { url: `${BASE}/ar/favorites`, changeFrequency: "weekly", priority: 0.4, alternates: { languages: favorites } },
-    { url: `${BASE}/about`, changeFrequency: "monthly", priority: 0.5 },
-    { url: `${BASE}/plans`, changeFrequency: "monthly", priority: 0.4 },
+    { url: `${BASE}/about`, changeFrequency: "monthly", priority: 0.5, alternates: { languages: about } },
+    { url: `${BASE}/ar/about`, changeFrequency: "monthly", priority: 0.5, alternates: { languages: about } },
+    { url: `${BASE}/plans`, changeFrequency: "monthly", priority: 0.4, alternates: { languages: plans } },
+    { url: `${BASE}/ar/plans`, changeFrequency: "monthly", priority: 0.4, alternates: { languages: plans } },
   ];
 }

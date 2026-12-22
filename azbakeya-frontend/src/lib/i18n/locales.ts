@@ -50,7 +50,15 @@ export function pathWithoutLocale(pathname: string): { locale: Locale; path: str
  * The routes that exist in both languages today. The header switch only appears on these, so it
  * never sends anyone to the same page in a language that page does not have yet.
  */
-export const TRANSLATED_ROUTES = new Set(["/", "/ar", "/ar/browse", "/ar/sell", "/ar/favorites"]);
+export const TRANSLATED_ROUTES = new Set([
+  "/",
+  "/ar",
+  "/ar/browse",
+  "/ar/sell",
+  "/ar/favorites",
+  "/ar/about",
+  "/ar/plans",
+]);
 
 /** Arabic routes that have an English twin under the bare path. */
 export const TRANSLATED_PREFIXES = ["/ar/books/"];
