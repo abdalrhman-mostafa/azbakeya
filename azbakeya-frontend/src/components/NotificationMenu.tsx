@@ -73,11 +73,11 @@ export function NotificationMenu() {
           <div
             role="menu"
             aria-label={t(locale, "notif.aria")}
-            data-origin="top-right"
+            data-origin={locale === "ar" ? "top-left" : "top-right"}
             data-state={menu.state}
-            className="menu-pop absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-none bg-white border border-rule-2"
+            className="menu-pop absolute end-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-none bg-white border border-rule-2"
           >
-            <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3.5 pb-2">
               <p className="text-[13px] font-semibold text-charcoal">{t(locale, "notif.title")}</p>
               <button
                 type="button"
