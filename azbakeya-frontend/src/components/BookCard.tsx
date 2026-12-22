@@ -10,12 +10,16 @@ export function BookCard({
   index,
   variant = "grid",
   className,
+  placeNames,
 }: {
   book: BookListing;
   index?: number;
   variant?: "grid" | "compact";
   className?: string;
+  /** Place names in the reader's language, when the page knows them. */
+  placeNames?: Map<string, string>;
 }) {
+  const place = (name: string) => (name ? (placeNames?.get(name) ?? name) : name);
   const price =
     book.priceEgp === null ? "Exchange" : book.priceAsEntered;
   const number =
@@ -111,7 +115,7 @@ export function BookCard({
         </div>
 
         <p className="mt-1.5 text-[9.5px] tracking-[0.06em] uppercase break-words text-muted">
-          {[book.district, book.governorate, book.sellerType].filter(Boolean).join(" · ")}
+          {[place(book.district), place(book.governorate), book.sellerType].filter(Boolean).join(" · ")}
         </p>
         {/* Not a badge and not a colour of its own: one quiet line, so a promoted book is never
             mistaken for an ordinary one and never shouts over it either. */}

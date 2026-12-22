@@ -11,7 +11,14 @@ import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { browseBase, hrefFor } from "@/lib/i18n/locales";
 
-export function FavoritesClient({ books }: { books: BookListing[] }) {
+export function FavoritesClient({
+  books,
+  placeNames,
+}: {
+  books: BookListing[];
+  /** Place names in the reader's language, when the page knows them. */
+  placeNames?: Map<string, string>;
+}) {
   const { ids, remove } = useFavorites();
   const locale = useLocale();
   const tr = (id: StringId) => t(locale, id);
@@ -86,7 +93,7 @@ export function FavoritesClient({ books }: { books: BookListing[] }) {
                 </div>
                 <p className="mt-1.5 flex items-center gap-1 text-[12px] text-taupe">
                   <MapPinIcon size={13} />
-                  {book.district}, {book.governorate}
+                  {[book.district, book.governorate].filter(Boolean).map((place) => placeNames?.get(place) ?? place).join(", ")}
                 </p>
                 {!available && (
                   <p className="mt-2 text-[12px] font-medium text-coral">

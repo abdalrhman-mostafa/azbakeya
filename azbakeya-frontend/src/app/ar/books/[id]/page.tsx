@@ -13,6 +13,8 @@ import { FavoriteCount } from "@/components/FavoriteButton";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
 import { ChevronRightIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
 import { liveListing, liveSeller } from "@/lib/live";
+import { liveLocations } from "@/lib/live-locations";
+import { liveGenres } from "@/lib/live";
 import { formatCount, formatDate, relativeDays, todayInCairo } from "@/lib/format";
 import { cx } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
@@ -82,6 +84,15 @@ export default async function ArabicBookPage({
       bio: "",
       joinedAt: "",
     };
+
+  // The listing carries the English place name; the Arabic one sits beside it in the reference.
+  const [locations, genres] = await Promise.all([liveLocations(), liveGenres()]);
+  const genreName = genres.find((g) => g.nameEn === book.genre)?.nameAr || book.genre;
+  const placeNames = new Map<string, string>();
+  for (const place of [...locations.governorates, ...locations.districts]) {
+    if (place.nameAr) placeNames.set(place.name, place.nameAr);
+  }
+  const place = (name: string) => placeNames.get(name) ?? name;
 
   const unavailable = book.status !== "Active";
   const folio =
@@ -188,11 +199,11 @@ export default async function ArabicBookPage({
               mono={Boolean(book.pageCount)}
             />
             <BiblioRow label={tr("book.row.seller")} value={seller.name} />
-            <BiblioRow label={tr("book.row.location")} value={`${book.district}, ${book.governorate}`} />
-            <BiblioRow label={tr("book.row.genre")} value={book.genre} />
+            <BiblioRow label={tr("book.row.location")} value={[place(book.district), place(book.governorate)].filter(Boolean).join(", ")} />
+            <BiblioRow label={tr("book.row.genre")} value={genreName} />
             {book.isbn && <BiblioRow label="ISBN" value={book.isbn} mono />}
             <BiblioRow label={tr("book.row.copies")} value={`${book.quantity}`} mono />
-            <BiblioRow label={tr("book.row.listed")} value={formatDate(book.listedAt)} />
+            <BiblioRow label={tr("book.row.listed")} value={formatDate(book.listedAt, "ar")} />
           </dl>
 
           {book.description && (
@@ -218,7 +229,7 @@ export default async function ArabicBookPage({
 
             <p className="t-meta mt-3 flex items-center gap-1.5 text-muted">
               <MapPinIcon size={14} />
-              {[seller.district, seller.governorate].filter(Boolean).join(", ") ||
+              {[place(seller.district), place(seller.governorate)].filter(Boolean).join(", ") ||
                 [book.district, book.governorate].filter(Boolean).join(", ") ||
                 "Egypt"}
               {seller.joinedAt ? ` · Joined ${formatDate(seller.joinedAt)}` : ""}
