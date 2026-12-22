@@ -68,19 +68,22 @@ public sealed class BulkImportService
     private readonly ILocationRepository _locations;
     private readonly IBookstoreRepository _bookstores;
     private readonly IConfiguration _config;
+    private readonly IObjectStorage _storage;
 
     public BulkImportService(
         IListingRepository listings,
         ICatalogRepository catalog,
         ILocationRepository locations,
         IBookstoreRepository bookstores,
-        IConfiguration config)
+        IConfiguration config,
+        IObjectStorage storage)
     {
         _listings = listings;
         _catalog = catalog;
         _locations = locations;
         _bookstores = bookstores;
         _config = config;
+        _storage = storage;
     }
 
     public async Task<BulkReport> ValidateAsync(Guid sellerId, string accountType,
@@ -188,6 +191,17 @@ public sealed class BulkImportService
             foreach (var (field, messages) in ListingValidator.Validate(draft))
             {
                 if (messages.Length > 0) Fail(field, messages[0]);
+            }
+
+            // A cover that names our own storage must name an object that is there, for the same
+            // reason the single form checks it: a URL for a photo that never landed is a card that
+            // shows nothing. A cover on another host, such as Open Library, is only linked to.
+            if (NullIfBlank(row.CoverUrl) is { } cover
+                && _storage.IsConfigured
+                && _storage.ObjectKeyFromUrl(cover) is { } coverKey
+                && await _storage.StatAsync(coverKey, ct) is null)
+            {
+                Fail("cover", "That photo did not finish uploading. Add it again, or leave the cell empty.");
             }
 
             var ok = problems.Count == 0;

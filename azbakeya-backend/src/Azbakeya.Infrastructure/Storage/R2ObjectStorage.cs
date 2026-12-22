@@ -25,6 +25,8 @@ public sealed class R2ObjectStorage : IObjectStorage, IDisposable
 
     private readonly IAmazonS3? _client;
     private readonly string _bucket = string.Empty;
+    // Kept only so ObjectKeyFromUrl can still recognise a cover URL written before photos were
+    // read through this API. Nothing hands this value out any more.
     private readonly string _publicBaseUrl = string.Empty;
     private readonly TimeSpan _defaultLifetime;
     private readonly ConcurrentDictionary<string, IssuedUpload> _issued = new(StringComparer.Ordinal);
@@ -199,12 +201,15 @@ public sealed class R2ObjectStorage : IObjectStorage, IDisposable
     }
 
     /// <summary>
-    /// Where the browser reads the photo from. A deployment with a public bucket base URL gets that
-    /// URL; one without gets this site's own read route, never a bare object key, which no browser
-    /// can resolve and which is how a stored photo turns into a broken image.
+    /// Where the browser reads the photo from: this site's own read route, never the bucket.
+    ///
+    /// The bucket is private, and an object-store URL only serves bytes when the bucket is open to
+    /// the world. Pointing covers at it put a 403 on every card in the catalogue; the API already
+    /// holds credentials, so it reads the object and streams it back, and the browser only ever
+    /// sees this site. <c>Storage:PublicBaseUrl</c> is therefore ignored, and Program.cs says so
+    /// once at startup when a deployment still sets it.
     /// </summary>
-    public string PublicUrl(string objectKey) =>
-        string.IsNullOrEmpty(_publicBaseUrl) ? $"{UploadPath}/{objectKey}" : $"{_publicBaseUrl}/{objectKey}";
+    public string PublicUrl(string objectKey) => $"{UploadPath}/{objectKey}";
 
     public string? ObjectKeyFromUrl(string url)
     {

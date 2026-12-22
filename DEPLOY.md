@@ -87,29 +87,20 @@ them, mail from the site lands in spam or is refused. Then note:
 Send yourself one message from the provider's own test button before going further. If that does not
 arrive, nothing the site sends will.
 
-## 4. Photo storage (Cloudflare R2)
+## 4. Photo storage (an S3-compatible bucket)
+
+Any S3-compatible bucket works: Cloudflare R2, AWS S3, Backblaze B2. The bucket stays **private**.
 
 1. Create a bucket, for example `azbakeya-photos`.
-2. Create an R2 API token with **Object Read & Write** on that bucket. Note the Access Key ID, the
-   Secret Access Key, and the S3 endpoint (`https://<account-id>.r2.cloudflarestorage.com`).
-3. Give the bucket a public hostname to read from: either the `r2.dev` development URL or, better, a
-   custom domain such as `photos.azbakeya.com` (Cloudflare → R2 → your bucket → Settings → Custom
-   domains).
-4. Add a CORS policy to the bucket, because the browser uploads straight to it:
-
-```json
-[
-  {
-    "AllowedOrigins": ["https://azbakeya.com"],
-    "AllowedMethods": ["PUT", "GET"],
-    "AllowedHeaders": ["content-type", "content-length"],
-    "MaxAgeSeconds": 3600
-  }
-]
-```
-
-Without that policy the sell form uploads fail in the browser with a CORS error and the API never
-sees the request.
+2. Create a token with **Object Read & Write** on that bucket. Note the Access Key ID, the Secret
+   Access Key, and the S3 endpoint (`https://<account-id>.r2.cloudflarestorage.com` for R2, nothing
+   for AWS S3).
+3. Do not give the bucket a public hostname and do not open its policy. The browser never talks to
+   the bucket: the API holds the credentials, the sell form uploads through `PUT /api/uploads/...`,
+   and every cover is read back through `GET /api/uploads/...`. `Storage__PublicBaseUrl` is ignored
+   for that reason.
+4. No CORS policy is needed, for the same reason: nothing the browser sends goes to the bucket, and
+   the site's CSP (`connect-src 'self'`) would refuse it if it tried.
 
 ## 5. Google sign-in (optional)
 

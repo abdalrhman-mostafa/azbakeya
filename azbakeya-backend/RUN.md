@@ -81,7 +81,7 @@ server`. Nothing else breaks.
 | `Storage__AccessKey` | your R2 access key id |
 | `Storage__SecretKey` | your R2 secret |
 | `Storage__Region` | `auto` |
-| `Storage__PublicBaseUrl` | `https://photos.yourdomain.com` |
+| `Storage__PublicBaseUrl` | empty. Ignored: photos are read through `GET /api/uploads/...` so the bucket stays private |
 | `Storage__MaxUploadBytes` | `5242880` |
 | `Storage__MaxPhotosPerListing` | `8` |
 | `Storage__UploadUrlTtlSeconds` | `900` |

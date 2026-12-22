@@ -101,6 +101,18 @@ builder.Services.AddScoped<IChatRepository, ChatRepository>();
 builder.Services.AddSingleton<IObjectStorage>(services =>
 {
     var r2 = new R2ObjectStorage(config);
+
+    // Photos are read through this API, never from the bucket: the bucket is private, so a cover
+    // URL pointing at it answers 403 for every card in the catalogue. A deployment that still sets
+    // Storage__PublicBaseUrl is ignored, and one line at boot is cheaper than a broken image per
+    // listing. Remove the variable when the next deploy touches that environment file.
+    var ignoredBase = config["Storage:PublicBaseUrl"];
+    if (!string.IsNullOrWhiteSpace(ignoredBase))
+        services.GetRequiredService<ILoggerFactory>().CreateLogger("Storage").LogWarning(
+            "Storage__PublicBaseUrl is set to {Base} and is ignored: photos are served from {Path} " +
+            "so the bucket can stay private. Remove it from the environment.",
+            ignoredBase, R2ObjectStorage.UploadPath);
+
     if (r2.IsConfigured || !isDevelopment) return r2;
 
     var local = new LocalObjectStorage(config);

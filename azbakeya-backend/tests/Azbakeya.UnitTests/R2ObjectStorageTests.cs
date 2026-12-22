@@ -100,11 +100,27 @@ public sealed class R2ObjectStorageTests
     }
 
     [Fact]
-    public void A_Public_Url_Uses_The_Base_Url_When_One_Is_Configured()
+    public void A_Public_Url_Ignores_A_Bucket_Base_Url()
     {
-        using var storage = new R2ObjectStorage(Configured(publicBaseUrl: "https://photos.azbakeya.com/"));
+        // A bucket host in Storage:PublicBaseUrl used to be handed to the browser, and a private
+        // bucket answers 403 to every one of those. Photos are read through this API now, whatever
+        // the environment still says.
+        using var storage = new R2ObjectStorage(Configured(publicBaseUrl: "https://azbakeya-photos.s3.eu-north-1.amazonaws.com/"));
 
-        Assert.Equal("https://photos.azbakeya.com/listings/abc/def.jpg", storage.PublicUrl("listings/abc/def.jpg"));
+        Assert.Equal("/api/uploads/listings/abc/def.jpg", storage.PublicUrl("listings/abc/def.jpg"));
+    }
+
+    [Fact]
+    public void A_Cover_Url_Written_Against_The_Old_Bucket_Host_Still_Resolves_To_Its_Key()
+    {
+        // Rows written before this change carry the bucket's own URL. Reading one back has to find
+        // the object, or an edit would treat a stored photo as somebody else's link.
+        using var storage = new R2ObjectStorage(Configured(publicBaseUrl: "https://azbakeya-photos.s3.eu-north-1.amazonaws.com"));
+
+        Assert.Equal("listings/abc/def.jpg", storage.ObjectKeyFromUrl(
+            "https://azbakeya-photos.s3.eu-north-1.amazonaws.com/listings/abc/def.jpg"));
+        Assert.Equal("listings/abc/def.jpg", storage.ObjectKeyFromUrl("/api/uploads/listings/abc/def.jpg"));
+        Assert.Null(storage.ObjectKeyFromUrl("https://covers.openlibrary.org/b/id/12649317-M.jpg"));
     }
 
     [Fact]

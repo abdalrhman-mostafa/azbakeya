@@ -131,7 +131,7 @@ public static class CatalogEndpoints
 
         catalog.MapPost("/listings", async (CreateListingRequest request, HttpContext http,
             IListingRepository repo, ICatalogRepository catalogRepo, IBookstoreRepository bookstores,
-            ILocationRepository locations, CancellationToken ct) =>
+            ILocationRepository locations, IObjectStorage storage, CancellationToken ct) =>
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
             var accountType = http.User.FindFirstValue("account_type");
@@ -190,6 +190,9 @@ public static class CatalogEndpoints
             if (request.BookEditionId is { } editionId && await catalogRepo.GetEditionAsync(editionId, ct) is null)
                 return Results.ValidationProblem(Problem("bookEditionId", "Unknown book edition."));
 
+            if (await CoverMustBeStoredAsync(draft.CoverUrl, storage, ct) is { } coverProblem)
+                return coverProblem;
+
             var listing = await repo.CreateAsync(new NewListing
             {
                 SellerId = userId,
@@ -223,7 +226,7 @@ public static class CatalogEndpoints
 
         catalog.MapPatch("/listings/{id:guid}", async (Guid id, UpdateListingRequest request, HttpContext http,
             IListingRepository repo, ICatalogRepository catalogRepo, ILocationRepository locations,
-            CancellationToken ct) =>
+            IObjectStorage storage, CancellationToken ct) =>
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
 
@@ -273,6 +276,14 @@ public static class CatalogEndpoints
                 && !await DistrictIsInGovernorateAsync(locations, merged.GovernorateId, merged.DistrictId, ct))
                 return Results.ValidationProblem(
                     Problem("districtId", "Choose a district inside the chosen governorate."));
+
+            // Only a cover this request is changing is checked. A listing that already carries a URL
+            // for an object that never landed must still be editable: that is how a seller replaces
+            // the photo, and refusing the whole save would trap them on the broken listing.
+            if (request.CoverUrl is not null
+                && !string.Equals(request.CoverUrl.Trim(), current.CoverUrl?.Trim(), StringComparison.Ordinal)
+                && await CoverMustBeStoredAsync(request.CoverUrl, storage, ct) is { } coverProblem)
+                return coverProblem;
 
             var patch = new ListingPatch
             {
@@ -519,6 +530,43 @@ public static class CatalogEndpoints
 
     private static string? NormalizeFacebook(string? raw) =>
         string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+
+    /// <summary>
+    /// A cover URL that names this site's own storage must name an object that is actually there.
+    ///
+    /// A listing used to be able to record a cover for a photo whose upload never finished: the
+    /// browser held the URL from the presign, the PUT was refused (the site's CSP blocks a
+    /// cross-origin upload), and the form saved the listing anyway. Every card then pointed at an
+    /// object that was never written. Confirm-photo has always checked; this is the other way a
+    /// cover URL arrives, in the listing body itself.
+    /// </summary>
+    private static async Task<IResult?> CoverMustBeStoredAsync(
+        string? coverUrl, IObjectStorage storage, CancellationToken ct)
+    {
+        var trimmed = coverUrl?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return null;
+
+        var isAbsolute = trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
+        var key = storage.ObjectKeyFromUrl(trimmed);
+        if (key is null)
+        {
+            // A full URL on another host is a cover this site only links to, such as Open Library.
+            // A relative path that is not ours is a photo nothing can serve.
+            return isAbsolute
+                ? null
+                : Results.ValidationProblem(
+                    Problem("coverUrl", "That cover is not a photo this site can show."));
+        }
+
+        if (!storage.IsConfigured) return null;
+        if (await storage.StatAsync(key, ct) is null)
+            return Results.ValidationProblem(
+                Problem("coverUrl", "That photo did not finish uploading. Add it again."));
+
+        return null;
+    }
 
     private static Dictionary<string, string[]> Problem(string field, string message) =>
         new() { [field] = new[] { message } };

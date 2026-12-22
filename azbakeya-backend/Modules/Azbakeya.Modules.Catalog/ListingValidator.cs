@@ -62,7 +62,7 @@ public static class ListingValidator
             Fail("pageCount", "Pages must be between 1 and 20000, or left empty.");
 
         // A cover is a link to an image (the ISBN lookup returns one), or a path on this site for a
-        // photo the seller uploaded in development, where storage serves files from /api/dev/uploads.
+        // photo the seller uploaded, which the API serves from /api/uploads.
         // Anything else is refused so the card never points at javascript: or a local file path.
         if (!string.IsNullOrWhiteSpace(draft.CoverUrl))
         {
