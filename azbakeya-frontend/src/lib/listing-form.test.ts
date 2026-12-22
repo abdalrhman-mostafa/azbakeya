@@ -172,7 +172,7 @@ test("a plain failure keeps its sentence", () => {
 });
 
 test("an unconfigured photo store says so instead of losing the photo quietly", () => {
-  assert.match(photoFailureMessage(503), /no photo storage/);
+  assert.match(photoFailureMessage(503), /could not be saved/);
   assert.match(photoFailureMessage(409), /maximum number of photos/);
   assert.match(photoFailureMessage(413), /too large/);
 });

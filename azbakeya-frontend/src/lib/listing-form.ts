@@ -302,10 +302,12 @@ export function mapApiFieldErrors(
  */
 export function photoFailureMessage(status: number, detail?: string | null): string {
   if (status === 503)
-    return "This server has no photo storage configured, so the photo was not saved. The listing itself is fine.";
+    // The reader cannot act on where our storage lives, so the sentence says what they can act on:
+    // the photo did not save and the listing is untouched. The Arabic says the same thing.
+    return "The photo could not be saved just now. The listing itself is not affected.";
   if (status === 409) return "This listing already has the maximum number of photos.";
   if (status === 413) return "That image is too large. Use one under 5 MB.";
   if (status === 403) return "The upload link expired. Add the photo again.";
-  if (status === 0) return "The photo upload did not reach the server.";
+  if (status === 0) return "The photo was not sent. Check your connection and try again.";
   return detail?.trim() || "The photo was not uploaded.";
 }
