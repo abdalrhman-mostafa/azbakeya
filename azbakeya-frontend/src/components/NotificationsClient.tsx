@@ -2,25 +2,39 @@
 
 import Link from "next/link";
 import { useNotifications } from "@/components/notifications-store";
+import { t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
+import { count } from "@/lib/i18n/plural";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
 import { formatTime, relativeDays } from "@/lib/format";
 
+const UNREAD = {
+  one: "إشعار واحد غير مقروء",
+  two: "إشعاران غير مقروءان",
+  few: "{n} إشعارات غير مقروءة",
+  many: "{n} إشعارًا غير مقروءًا",
+};
+
 export function NotificationsClient() {
   const { items, unreadCount, loaded, signedIn, hydrated, markRead, markAllRead } = useNotifications();
+  const locale = useLocale();
 
   // Three states before the list is the answer: not hydrated yet, no account, and the first read
   // still on its way. Only the last one used to be missing, and it read as "Nothing unread".
   if (!hydrated) {
-    return <p className="text-[13px] text-taupe">Checking for notifications…</p>;
+    return <p className="text-[13px] text-taupe">{t(locale, "notifPage.checking")}</p>;
   }
 
   if (!signedIn) {
     return (
       <p className="text-[13px] leading-relaxed text-taupe">
-        <Link href="/login?next=%2Fnotifications" className="font-semibold text-brown underline">
-          Sign in
+        <Link
+          href={locale === "ar" ? "/ar/login?next=%2Far%2Fnotifications" : "/login?next=%2Fnotifications"}
+          className="font-semibold text-brown underline"
+        >
+          {t(locale, "notifPage.signIn")}
         </Link>{" "}
-        to see your notifications.
+        {t(locale, "notifPage.signedOut")}
       </p>
     );
   }
@@ -30,10 +44,10 @@ export function NotificationsClient() {
       <div className="flex items-center justify-between gap-3">
         <p className="text-[13px] text-taupe tabular-nums" aria-live="polite">
           {!loaded
-            ? "Checking for notifications…"
+            ? t(locale, "notifPage.checking")
             : unreadCount === 0
-              ? "Nothing unread"
-              : `${unreadCount} unread`}
+              ? t(locale, "notifPage.nothingUnread")
+              : count(unreadCount, UNREAD)}
         </p>
         <button
           type="button"
@@ -41,7 +55,7 @@ export function NotificationsClient() {
           disabled={!loaded || unreadCount === 0}
           className={cx(pillBase, pillSize.sm, pill.oatmeal)}
         >
-          Mark all as read
+          {t(locale, "notifPage.markAll")}
         </button>
       </div>
 
@@ -70,7 +84,7 @@ export function NotificationsClient() {
                   {item.body}
                 </p>
                 <p className="mt-1.5 text-[11.5px] text-taupe tabular-nums">
-                  {relativeDays(item.at)} · {formatTime(item.at)}
+                  {relativeDays(item.at, undefined, locale)} · {formatTime(item.at)}
                 </p>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-2">
@@ -79,7 +93,7 @@ export function NotificationsClient() {
                   onClick={() => markRead(item.id)}
                   className="text-[12.5px] font-semibold text-charcoal hover:underline"
                 >
-                  Open
+                  {t(locale, "notifPage.open")}
                 </Link>
                 {item.unread && (
                   <button
@@ -87,7 +101,7 @@ export function NotificationsClient() {
                     onClick={() => markRead(item.id)}
                     className="text-[11.5px] text-taupe hover:text-charcoal"
                   >
-                    Mark read
+                    {t(locale, "notifPage.markRead")}
                   </button>
                 )}
               </div>

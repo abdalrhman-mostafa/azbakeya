@@ -115,7 +115,7 @@ export function NotificationMenu() {
                         {item.body}
                       </span>
                       <span className="mt-1 block text-[11px] text-taupe tabular-nums">
-                        {relativeDays(item.at)} · {formatTime(item.at)}
+                        {relativeDays(item.at, undefined, locale)} · {formatTime(item.at)}
                       </span>
                     </span>
                   </Link>
