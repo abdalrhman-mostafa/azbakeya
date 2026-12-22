@@ -159,23 +159,49 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
     public async Task Outbox_Drains_And_Stays_Empty()
     {
         var jobs = Jobs();
-        var pendingBefore = await ScalarAsync<long>(
-            "select count(*) from core.outbox_events where processed_at is null");
 
-        if (pendingBefore == 0)
-        {
-            await ExecuteAsync("""
-                insert into core.outbox_events (event_type, aggregate_type, payload)
-                values ('test.event', 'test', '{}'::jsonb)
-                """);
-        }
+        // This test makes its own event rather than leaning on the table being empty. Every test in
+        // this project shares one database, so "the outbox is empty right now" is a fact about the
+        // other tests, not a fixture this one can depend on.
+        var eventType = $"test.event.{Guid.NewGuid():N}";
+        await ExecuteAsync("""
+            insert into core.outbox_events (event_type, aggregate_type, payload)
+            values (@eventType, 'test', '{}'::jsonb)
+            """, new { eventType });
 
         var first = await jobs.ProcessOutboxAsync(CancellationToken.None);
-        var second = await jobs.ProcessOutboxAsync(CancellationToken.None);
-
         Assert.True(first.Affected >= 1);
-        Assert.Equal(0, second.Affected);
-        Assert.Equal(0L, await ScalarAsync<long>("select count(*) from core.outbox_events where processed_at is null"));
+
+        // The event this test wrote is the one it asserts on.
+        var mine = await ScalarAsync<long>(
+            "select count(*) from core.outbox_events where event_type = @eventType and processed_at is null",
+            new { eventType });
+        Assert.Equal(0L, mine);
+
+        // Idempotence is the property worth keeping: a second pass leaves nothing it could have
+        // taken still waiting. Asserted on the events that were pending when the pass started rather
+        // than on a global count, so another test writing a valid event cannot fail this one.
+        var pending = await PendingIdsAsync();
+        await jobs.ProcessOutboxAsync(CancellationToken.None);
+        foreach (var id in pending)
+        {
+            var still = await ScalarAsync<long>(
+                "select count(*) from core.outbox_events where id = @id and processed_at is null",
+                new { id });
+            Assert.Equal(0L, still);
+        }
+    }
+
+    private static async Task<IReadOnlyList<Guid>> PendingIdsAsync()
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "select id from core.outbox_events where processed_at is null limit 100", connection);
+        var ids = new List<Guid>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync()) ids.Add(reader.GetGuid(0));
+        return ids;
     }
 
     [Fact]
