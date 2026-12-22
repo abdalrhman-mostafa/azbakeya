@@ -45,6 +45,33 @@ public sealed class EmailCopyTests
         Assert.Contains(EmailCopy.SignatureEnglish, Build(null).TextBody);
     }
 
+    [Fact]
+    public void An_arabic_email_tells_the_client_its_direction_before_it_renders()
+    {
+        var copy = Build("ar");
+        Assert.Contains("<html lang=\"ar\" dir=\"rtl\">", copy.HtmlBody);
+        Assert.Contains("<body dir=\"rtl\"", copy.HtmlBody);
+        Assert.Contains("text-align:right", copy.HtmlBody);
+    }
+
+    [Fact]
+    public void An_english_email_says_left_to_right()
+    {
+        var copy = Build("en");
+        Assert.Contains("<html lang=\"en\" dir=\"ltr\">", copy.HtmlBody);
+        Assert.Contains("text-align:left", copy.HtmlBody);
+    }
+
+    [Fact]
+    public void The_link_is_written_out_for_a_client_that_shows_no_html()
+    {
+        var copy = Build("ar");
+        // The plain-text body carries the address on its own line, so a text-only client can click
+        // it even though it has no anchor to click.
+        Assert.Contains("https://azbakeya.com/ar/books/1", copy.TextBody);
+        Assert.Contains("<a href=\"https://azbakeya.com/ar/books/1\">", copy.HtmlBody);
+    }
+
     [Theory]
     [InlineData("ar", "https://azbakeya.com/ar/books/1")]
     [InlineData("en", "https://azbakeya.com/books/1")]

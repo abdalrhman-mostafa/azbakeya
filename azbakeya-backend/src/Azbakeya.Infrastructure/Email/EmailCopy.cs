@@ -36,10 +36,20 @@ public sealed record EmailCopy(string Subject, string TextBody, string HtmlBody)
             ? $"{body}\n\n{signature}"
             : $"{body}\n\n{actionLabel}:\n{actionUrl}\n\n{signature}";
 
-        var direction = arabic ? " dir=\"rtl\"" : "";
-        var html = actionUrl is null || actionLabel is null
-            ? $"<div{direction}><p>{body}</p><p>{signature}</p></div>"
-            : $"<div{direction}><p>{body}</p><p><a href=\"{actionUrl}\">{actionLabel}</a></p><p>{signature}</p></div>";
+        // A mail client lays out a message before it reads a word of it, so the direction has to be
+        // on the document and on the body, not on one element inside it: an Arabic email laid out
+        // left to right is the same fault as a page that does.
+        var lang = arabic ? "ar" : "en";
+        var dir = arabic ? "rtl" : "ltr";
+        var align = arabic ? "right" : "left";
+        var paragraphs = actionUrl is null || actionLabel is null
+            ? $"<p>{body}</p>"
+            : $"<p>{body}</p><p><a href=\"{actionUrl}\">{actionLabel}</a><br /><span>{actionUrl}</span></p>";
+        var html =
+            $"<!doctype html><html lang=\"{lang}\" dir=\"{dir}\"><head><meta charset=\"utf-8\" />" +
+            $"<meta name=\"viewport\" content=\"width=device-width\" /></head>" +
+            $"<body dir=\"{dir}\" style=\"text-align:{align};font-family:system-ui,-apple-system,'Segoe UI',sans-serif;" +
+            $"font-size:16px;line-height:1.6;margin:0;padding:24px\">{paragraphs}<p>{signature}</p></body></html>";
 
         return new EmailCopy(subject, text, html);
     }
