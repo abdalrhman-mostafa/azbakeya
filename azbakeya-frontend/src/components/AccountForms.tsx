@@ -132,7 +132,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const weak = passwordProblem(password);
+    const weak = passwordProblem(password, tr);
     if (weak) {
       setError(weak);
       return;

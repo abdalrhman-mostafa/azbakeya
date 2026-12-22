@@ -18,10 +18,10 @@ import { checkPhone } from "@/lib/phone";
 import { emailProblem, nameProblem } from "@/lib/validate";
 
 /** The API's own rule: 8 characters with at least one letter and one digit. */
-export function passwordProblem(value: string): string | null {
-  if (value.length < 8) return "Use at least 8 characters.";
+export function passwordProblem(value: string, tr: (id: StringId) => string = (id) => t("en", id)): string | null {
+  if (value.length < 8) return tr("reg.errShort");
   if (!/[A-Za-z]/.test(value) || !/[0-9]/.test(value))
-    return "Include at least one letter and one digit.";
+    return tr("reg.errWeak");
   return null;
 }
 
@@ -40,9 +40,12 @@ const API_FIELD: Record<string, string> = {
 };
 
 /** Every API field error lands on the field it belongs to, never on a different one. */
-export function fieldErrors(cause: unknown): Record<string, string> {
+export function fieldErrors(
+  cause: unknown,
+  tr: (id: StringId) => string = (id) => t("en", id),
+): Record<string, string> {
   if (!(cause instanceof ApiError)) {
-    return { form: cause instanceof Error ? cause.message : "Something went wrong. Try again." };
+    return { form: cause instanceof Error ? cause.message : tr("reg.errGeneric") };
   }
 
   const next: Record<string, string> = {};
@@ -84,7 +87,7 @@ export function LoginForm() {
       return;
     }
     if (!password) {
-      setError("Enter your password.");
+      setError(tr("reg.errNoPassword"));
       return;
     }
     setError(null);
@@ -92,7 +95,7 @@ export function LoginForm() {
     signIn(email, password)
       .then(() => router.push(returnTo))
       .catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : "Could not sign in.");
+        setError(cause instanceof Error ? cause.message : tr("reg.errSignIn"));
         setPending(false);
       });
   }
@@ -182,6 +185,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
   const router = useRouter();
   const returnTo = useReturnPath("/dashboard");
   const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const { adoptUser } = useSession();
   const { locations, ready } = useLocations();
   const [sellerType, setSellerType] = useState<"Individual" | "Bookstore">(
@@ -230,21 +234,21 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
     if (nameIssue) next.name = nameIssue;
     const emailIssue = emailProblem(email);
     if (emailIssue) next.email = emailIssue;
-    const weak = passwordProblem(form.password);
+    const weak = passwordProblem(form.password, tr);
     if (weak) next.password = weak;
     // A bookstore answers the address once: the main branch's. Asking for the same governorate and
     // district a second time, further down the same form, is the duplicate this used to be.
     if (sellerType === "Bookstore") {
-      if (!form.branchGovernorate) next.branchGovernorate = "Choose the store's governorate.";
-      if (!form.branchDistrict) next.branchDistrict = "Choose the store's district.";
-      if (!form.branchStreet.trim()) next.branchStreet = "Enter the store's street address.";
+      if (!form.branchGovernorate) next.branchGovernorate = tr("reg.errStoreGovernorate");
+      if (!form.branchDistrict) next.branchDistrict = tr("reg.errStoreDistrict");
+      if (!form.branchStreet.trim()) next.branchStreet = tr("reg.errStoreStreet");
     } else {
-      if (!form.governorate) next.governorate = "Choose your governorate.";
-      if (!form.district) next.district = "Choose your district.";
+      if (!form.governorate) next.governorate = tr("reg.errGovernorate");
+      if (!form.district) next.district = tr("reg.errDistrict");
     }
     if (phone.problem) next.phone = phone.problem;
-    if (sellerType === "Bookstore" && !storeName) next.storeName = "Enter your store name.";
-    if (!form.terms) next.terms = "Accept the terms and privacy policy to continue.";
+    if (sellerType === "Bookstore" && !storeName) next.storeName = tr("reg.errStoreName");
+    if (!form.terms) next.terms = tr("reg.terms");
 
     setErrors(next);
     if (Object.keys(next).length > 0) {
@@ -308,7 +312,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
         window.setTimeout(() => router.push(returnTo), 800);
       })
       .catch((cause: unknown) => {
-        setErrors(fieldErrors(cause));
+        setErrors(fieldErrors(cause, tr));
         setPending(false);
         shake();
       });
@@ -335,7 +339,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
   return (
     <form ref={formRef} onSubmit={submit} className="space-y-4" noValidate>
       <fieldset>
-        <legend className={label}>Account type</legend>
+        <legend className={label}>{tr("reg.accountType")}</legend>
         <div className="flex gap-2">
           {(["Individual", "Bookstore"] as const).map((type) => (
             <button
@@ -350,7 +354,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
                   : "bg-oatmeal text-charcoal hover:bg-sand",
               )}
             >
-              {type}
+              {tr(type === "Individual" ? "reg.individual" : "reg.bookstore")}
             </button>
           ))}
         </div>
@@ -365,7 +369,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
         </p>
       )}
 
-      <Field id="register-name" label="Full name" error={errors.name}>
+      <Field id="register-name" label={tr("reg.fullName")} error={errors.name}>
         <input
           id="register-name"
           name="name"
@@ -373,13 +377,13 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
           value={form.name}
           onChange={(event) => set("name", event.target.value)}
           className={field}
-          placeholder="Nour Abdelrahman"
+          placeholder={tr("reg.fullNameExample")}
         />
       </Field>
 
       {sellerType === "Bookstore" && (
         <>
-          <Field id="register-store" label="Store name" error={errors.storeName}>
+          <Field id="register-store" label={tr("reg.storeName")} error={errors.storeName}>
             <input
               id="register-store"
               name="storeName"
@@ -387,10 +391,10 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
               value={form.storeName}
               onChange={(event) => set("storeName", event.target.value)}
               className={field}
-              placeholder="Diwan Bookstore"
+              placeholder={tr("reg.storeNameExample")}
             />
           </Field>
-          <Field id="register-store-description" label="Store description">
+          <Field id="register-store-description" label={tr("reg.storeDescription")}>
             <textarea
               id="register-store-description"
               name="storeDescription"
@@ -398,13 +402,13 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
               value={form.storeDescription}
               onChange={(event) => set("storeDescription", event.target.value)}
               className={field}
-              placeholder="What you stock and where readers find you"
+              placeholder={tr("reg.storeDescriptionExample")}
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field
               id="register-branch-governorate"
-              label="Main branch governorate"
+              label={tr("reg.branchGovernorate")}
               error={errors.branchGovernorate}
             >
               <select
@@ -417,7 +421,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
                 }}
                 className={field}
               >
-                <option value="">{ready ? "Choose" : "Loading…"}</option>
+                <option value="">{ready ? tr("reg.choose") : tr("reg.loading")}</option>
                 {locations.governorates.map((g) => (
                   <option key={g.id} value={g.name}>
                     {g.name}
@@ -425,7 +429,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
                 ))}
               </select>
             </Field>
-            <Field id="register-branch-district" label="Store district" error={errors.branchDistrict}>
+            <Field id="register-branch-district" label={tr("reg.storeDistrict")} error={errors.branchDistrict}>
               <select
                 id="register-branch-district"
                 name="branchDistrict"
@@ -434,7 +438,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
                 onChange={(event) => set("branchDistrict", event.target.value)}
                 className={cx(field, "disabled:opacity-50")}
               >
-                <option value="">Choose</option>
+                <option value="">{tr("reg.choose")}</option>
                 {branchDistricts.map((d) => (
                   <option key={d.id} value={d.name}>
                     {d.name}
@@ -443,7 +447,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
               </select>
             </Field>
           </div>
-          <Field id="register-branch-street" label="Store street" error={errors.branchStreet}>
+          <Field id="register-branch-street" label={tr("reg.storeStreet")} error={errors.branchStreet}>
             <input
               id="register-branch-street"
               name="branchStreet"
@@ -457,7 +461,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
         </>
       )}
 
-      <Field id="register-email" label="Email" error={errors.email}>
+      <Field id="register-email" label={tr("auth.email")} error={errors.email}>
         <input
           id="register-email"
           name="email"
@@ -471,7 +475,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
         />
       </Field>
 
-      <Field id="register-password" label="Password" error={errors.password}>
+      <Field id="register-password" label={tr("reg.password")} error={errors.password}>
         <input
           id="register-password"
           name="password"
@@ -480,7 +484,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
           value={form.password}
           onChange={(event) => set("password", event.target.value)}
           className={field}
-          placeholder="At least 8 characters, a letter and a digit"
+          placeholder={tr("reg.passwordHint")}
         />
       </Field>
 
@@ -488,7 +492,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
       <div className="grid grid-cols-2 gap-3">
         <Field
           id="register-governorate"
-          label="Governorate"
+          label={tr("reg.governorate")}
           error={errors.governorate}
         >
           <select
@@ -501,7 +505,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
             }}
             className={field}
           >
-            <option value="">{ready ? "Choose" : "Loading…"}</option>
+            <option value="">{ready ? tr("reg.choose") : tr("reg.loading")}</option>
             {locations.governorates.map((g) => (
               <option key={g.id} value={g.name}>
                 {g.name}
@@ -509,7 +513,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
             ))}
           </select>
         </Field>
-        <Field id="register-district" label="District" error={errors.district}>
+        <Field id="register-district" label={tr("reg.district")} error={errors.district}>
           <select
             id="register-district"
             name="district"
@@ -518,7 +522,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
             onChange={(event) => set("district", event.target.value)}
             className={cx(field, "disabled:opacity-50")}
           >
-            <option value="">Choose</option>
+            <option value="">{tr("reg.choose")}</option>
             {districts.map((d) => (
               <option key={d.id} value={d.name}>
                 {d.name}
@@ -529,7 +533,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
       </div>
       )}
 
-      <Field id="register-phone" label="Phone number" error={errors.phone}>
+      <Field id="register-phone" label={tr("reg.phone")} error={errors.phone}>
         <input
           id="register-phone"
           name="phone"
@@ -553,15 +557,31 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
             className="mt-0.5 size-4 shrink-0 accent-[#8879b0]"
           />
           <span>
-            I agree to the{" "}
-            <Link href="/about#terms" className="font-semibold text-charcoal hover:underline">
-              Terms of Service
-            </Link>{" "}
-            and{" "}
-            <Link href="/about#privacy" className="font-semibold text-charcoal hover:underline">
-              Privacy Policy
-            </Link>
-            . Listings are free and Azbakeya takes no commission.
+            {locale === "ar" ? (
+              <>
+                اقبل{" "}
+                <Link href="/about#terms" className="font-semibold text-charcoal hover:underline">
+                  الشروط
+                </Link>{" "}
+                و
+                <Link href="/about#privacy" className="font-semibold text-charcoal hover:underline">
+                  سياسة الخصوصية
+                </Link>{" "}
+                للمتابعة.
+              </>
+            ) : (
+              <>
+                I agree to the{" "}
+                <Link href="/about#terms" className="font-semibold text-charcoal hover:underline">
+                  Terms of Service
+                </Link>{" "}
+                and{" "}
+                <Link href="/about#privacy" className="font-semibold text-charcoal hover:underline">
+                  Privacy Policy
+                </Link>
+                . Listings are free and Azbakeya takes no commission.
+              </>
+            )}
           </span>
         </label>
         {errors.terms && (
@@ -577,7 +597,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
         className={cx(pillBase, pillSize.lg, pill.lavender, "w-full")}
       >
         {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
-        {pending ? "Creating account…" : "Create Account"}
+        {pending ? tr("reg.submitting") : tr("reg.submit")}
       </button>
 
       <GoogleButton returnTo="/dashboard" />
