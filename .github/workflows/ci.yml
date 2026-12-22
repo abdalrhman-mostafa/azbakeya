@@ -338,6 +338,8 @@ jobs:
       - name: Start the photo bucket
         run: |
           set -euo pipefail
+          # MinIO publishes from Quay, not Docker Hub: minio/minio there is gone and the pull is
+          # refused, which is how the first version of this step failed.
           # An S3-compatible bucket, so the journeys drive the storage path production actually uses:
           # the token PUT at /api/uploads, the re-encode to a WebP master, and the read route. Without
           # it the API falls back to local disk and none of that is exercised, which is how a private
@@ -345,10 +347,10 @@ jobs:
           docker run -d --name azbakeya-minio -p 9000:9000 \
             -e MINIO_ROOT_USER=azbakeya \
             -e MINIO_ROOT_PASSWORD=azbakeya-ci-secret \
-            minio/minio:latest server /data
+            quay.io/minio/minio:latest server /data
           # The client shares the server's network namespace, so 127.0.0.1:9000 is the bucket and no
           # network name has to be discovered. mc waits for the server and then makes the bucket.
-          docker run --rm --network container:azbakeya-minio --entrypoint sh minio/mc:latest -c '
+          docker run --rm --network container:azbakeya-minio --entrypoint sh quay.io/minio/mc:latest -c '
             set -e
             for i in $(seq 1 60); do
               if mc alias set local http://127.0.0.1:9000 azbakeya azbakeya-ci-secret > /dev/null 2>&1; then break; fi
