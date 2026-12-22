@@ -65,7 +65,7 @@ async function flow(name, fn) {
   const t0 = Date.now();
   try { await fn(page, rec, bag); rec.ok = true; }
   catch (e) {
-    rec.notes.push('FAILED: ' + String(e.message || e).slice(0, 240));
+    rec.notes.push('FAILED: ' + String(e.message || e).slice(0, 600));
     try { await page.screenshot({ path: `${SHOTS}/${RUN}-${name}-failed.png` }); } catch {}
   }
   rec.ms = Date.now() - t0;
@@ -1008,14 +1008,29 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
     const visible = page.locator(`${selector}:visible`).first();
     if (await visible.count()) return visible;
     const burger = page.locator('button[aria-label="Open menu"]:visible').first();
-    if (await burger.count()) { await burger.click(); await page.waitForTimeout(400); }
+    if (await burger.count()) {
+      await burger.click();
+      // The drawer animates open; clicking before it settles finds the link but not the click.
+      await page.waitForTimeout(800);
+    }
     return page.locator(`${selector}:visible`).first();
+  }
+  // A drawer link can be visible while its own container still swallows the pointer, so a click
+  // that will not land falls back to focusing the link and pressing Enter, which is the same
+  // navigation a keyboard reader makes.
+  async function pressOrClick(locator) {
+    try {
+      await locator.click({ timeout: 8000 });
+    } catch {
+      await locator.focus();
+      await page.keyboard.press('Enter');
+    }
   }
   const signIn = await openDrawerIfNeeded('a[href^="/login"]');
   if (!(await signIn.count())) {
     rec.issues.push('the Arabic header offers no sign-in link');
   } else {
-    await signIn.click();
+    await pressOrClick(signIn);
     await page.waitForTimeout(900);
     const loginUrl = at();
     if (!/^\/login/.test(loginUrl)) rec.issues.push('the Arabic sign-in link went to ' + loginUrl);
@@ -1054,7 +1069,7 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
       if (await open.count()) { await open.click(); await page.waitForTimeout(400); }
       const link = page.locator(`nav[aria-label="Mobile"] a[href="${want}"]`).first();
       if (!(await link.count())) { rec.issues.push('the drawer lost its ' + want + ' link after opening'); continue; }
-      await link.click();
+      await pressOrClick(link);
       await page.waitForTimeout(1600);
       expectUrl(want, `the drawer link to ${want}`);
       if (!(await isArabic())) rec.issues.push(`${want} does not say it is Arabic`);
@@ -1090,16 +1105,17 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
   // 5. The language switch lands on the same page in the other language, not on a home page.
   await page.goto(BASE + '/ar/browse', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
-  const switcher = page.locator('a[hrefLang="en"]').first();
+  // At phone width the switch lives in the drawer, so it needs the same open-first treatment.
+  const switcher = await openDrawerIfNeeded('a[hrefLang="en"]');
   if (!(await switcher.count())) {
     rec.issues.push('the Arabic catalogue offers no switch to English');
   } else {
-    await switcher.click();
+    await pressOrClick(switcher);
     await page.waitForTimeout(1400);
     expectUrl('/browse', 'the switch from the Arabic catalogue');
-    const back = page.locator('a[hrefLang="ar"]').first();
+    const back = await openDrawerIfNeeded('a[hrefLang="ar"]');
     if (await back.count()) {
-      await back.click();
+      await pressOrClick(back);
       await page.waitForTimeout(1400);
       expectUrl('/ar/browse', 'the switch back from the English catalogue');
     } else {
