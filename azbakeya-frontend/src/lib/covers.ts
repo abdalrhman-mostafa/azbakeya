@@ -153,7 +153,19 @@ function googleBooksAllowed(): boolean {
 
 function noteGoogleStatus(status: number) {
   // 429 is the anonymous daily quota; 403 is what it looks like once Google throttles an address.
-  if (status === 429 || status === 403) googleQuotaSpentUntil = Date.now() + QUOTA_COOLDOWN_MS;
+  if (status !== 429 && status !== 403) return;
+
+  // Said once, when it starts, rather than on every lookup: this is a dependency running out, and
+  // the site carries on without it. Silence would make it look like Google has no covers for
+  // Arabic books, which is a different and wrong conclusion.
+  const alreadySpent = !googleBooksAllowed();
+  googleQuotaSpentUntil = Date.now() + QUOTA_COOLDOWN_MS;
+  if (!alreadySpent) {
+    console.warn(
+      `[covers] Google Books answered ${status}: its anonymous quota is spent. Covers come from ` +
+        `Open Library alone for the next hour; a miss from Open Library still counts as a miss.`,
+    );
+  }
 }
 
 interface Source {
@@ -403,7 +415,10 @@ async function fromOpenLibrarySearch(title: string, author: string | null): Prom
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       },
     );
-    if (!response.ok) return { kind: "unknown" };
+    if (!response.ok) {
+      console.warn(`[covers] Open Library answered ${response.status} for a title search.`);
+      return { kind: "unknown" };
+    }
 
     const body = (await response.json()) as { docs?: OpenLibraryDoc[] };
     for (const doc of body.docs ?? []) {
