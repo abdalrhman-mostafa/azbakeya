@@ -300,7 +300,15 @@ export function SellForm({
         categories?: string[];
         source?: string;
         error?: string;
+        unavailable?: boolean;
       };
+
+      // A lookup that could not reach the book service is a handled answer, not a broken request:
+      // the seller types the details, which is what the message says.
+      if (body.unavailable) {
+        setLookup({ status: "error", message: body.error ?? tr("sell.isbnNoAnswer") });
+        return;
+      }
 
       if (!response.ok) {
         setLookup({

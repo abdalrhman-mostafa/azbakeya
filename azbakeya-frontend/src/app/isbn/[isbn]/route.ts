@@ -59,12 +59,20 @@ function year(value: string | null | undefined): number | null {
   return match ? Number(match[1]) : null;
 }
 
-async function fromGoogle(isbn: string): Promise<IsbnBook | null> {
+/**
+ * One source's answer: the book, or a note that the source itself could not answer. The difference
+ * matters, because "this source is down" and "this book is not in the catalogue" are different
+ * things to tell a seller, and only one of them means they should try again later.
+ */
+type Source = { book: IsbnBook | null; failed: boolean };
+
+async function fromGoogle(isbn: string): Promise<Source> {
   const response = await fetch(
     `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&maxResults=5&country=US`,
     { next: { revalidate: CACHE_SECONDS }, signal: AbortSignal.timeout(8000) },
   );
-  if (!response.ok) return null;
+  // A quota refusal is the source being unavailable, not the book being unknown.
+  if (!response.ok) return { book: null, failed: response.status === 429 || response.status >= 500 };
 
   const body = (await response.json()) as {
     items?: {
@@ -93,6 +101,8 @@ async function fromGoogle(isbn: string): Promise<IsbnBook | null> {
     if (identifiers.length > 0 && !identifiers.includes(isbn)) continue;
 
     return {
+      failed: false,
+      book: {
       isbn,
       title: info.title.trim(),
       author: info.authors?.filter(Boolean).join(", ") ?? null,
@@ -103,18 +113,19 @@ async function fromGoogle(isbn: string): Promise<IsbnBook | null> {
       coverUrl: https(info.imageLinks?.thumbnail ?? info.imageLinks?.smallThumbnail),
       categories: info.categories ?? [],
       source: "google-books",
+      },
     };
   }
 
-  return null;
+  return { book: null, failed: false };
 }
 
-async function fromOpenLibrary(isbn: string): Promise<IsbnBook | null> {
+async function fromOpenLibrary(isbn: string): Promise<Source> {
   const response = await fetch(
     `https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`,
     { next: { revalidate: CACHE_SECONDS }, signal: AbortSignal.timeout(8000) },
   );
-  if (!response.ok) return null;
+  if (!response.ok) return { book: null, failed: response.status >= 500 };
 
   const body = (await response.json()) as Record<
     string,
@@ -130,9 +141,11 @@ async function fromOpenLibrary(isbn: string): Promise<IsbnBook | null> {
   >;
 
   const book = body[`ISBN:${isbn}`];
-  if (!book?.title) return null;
+  if (!book?.title) return { book: null, failed: false };
 
   return {
+    failed: false,
+    book: {
     isbn,
     title: book.title.trim(),
     author: book.authors?.map((a) => a.name).join(", ") ?? null,
@@ -146,6 +159,7 @@ async function fromOpenLibrary(isbn: string): Promise<IsbnBook | null> {
     coverUrl: https(book.cover?.medium ?? book.cover?.large ?? book.cover?.small),
     categories: book.subjects?.map((s) => s.name).slice(0, 6) ?? [],
     source: "open-library",
+    },
   };
 }
 
@@ -163,24 +177,42 @@ export async function GET(
     return Response.json({ error: "That is not a valid ISBN-10 or ISBN-13." }, { status: 400 });
   }
 
-  try {
-    const book = (await fromGoogle(isbn)) ?? (await fromOpenLibrary(isbn));
-    if (!book) {
-      return Response.json(
-        {
-          error:
-            "No book found for this ISBN. Check the number, or type the title and author yourself.",
-        },
-        { status: 404 },
-      );
-    }
-    return Response.json(book, {
-      headers: { "cache-control": `public, max-age=${CACHE_SECONDS}` },
-    });
-  } catch {
-    return Response.json(
-      { error: "The book lookup did not answer. Type the details, or try the scan again." },
-      { status: 502 },
+  const unavailable = () =>
+    Response.json(
+      {
+        unavailable: true,
+        error: "The book lookup did not answer. Type the details, or try the scan again.",
+      },
+      { status: 200, headers: { "cache-control": "no-store" } },
     );
+
+  try {
+    const google = await fromGoogle(isbn);
+    if (google.book) {
+      return Response.json(google.book, {
+        headers: { "cache-control": `public, max-age=${CACHE_SECONDS}` },
+      });
+    }
+
+    const openLibrary = await fromOpenLibrary(isbn);
+    if (openLibrary.book) {
+      return Response.json(openLibrary.book, {
+        headers: { "cache-control": `public, max-age=${CACHE_SECONDS}` },
+      });
+    }
+
+    // Every source that could have answered failed to: that is our lookup being down, and the
+    // seller is told to type the details rather than shown a broken request.
+    if (google.failed && openLibrary.failed) return unavailable();
+
+    return Response.json(
+      {
+        error:
+          "No book found for this ISBN. Check the number, or type the title and author yourself.",
+      },
+      { status: 404 },
+    );
+  } catch {
+    return unavailable();
   }
 }

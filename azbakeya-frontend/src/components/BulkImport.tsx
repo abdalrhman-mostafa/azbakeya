@@ -129,7 +129,9 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
       setCoverProgress(`Filling from the ISBN… ${done} of ${unique.length}`);
       try {
         const response = await fetch(`/isbn/${encodeURIComponent(isbn)}`);
-        byIsbn.set(isbn, response.ok ? ((await response.json()) as LookupFields) : null);
+        const body = response.ok ? ((await response.json()) as LookupFields & { unavailable?: boolean }) : null;
+        // A lookup that could not reach the book service fills nothing; the sheet's own values stay.
+        byIsbn.set(isbn, body && !body.unavailable ? body : null);
       } catch {
         byIsbn.set(isbn, null);
       }
