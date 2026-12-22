@@ -135,6 +135,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
   return (
     <>
     <form
+      method="post"
       className="mt-6 space-y-4"
       onSubmit={(event) => {
         event.preventDefault();

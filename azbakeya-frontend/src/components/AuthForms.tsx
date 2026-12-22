@@ -101,7 +101,7 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
+    <form method="post" onSubmit={submit} className="space-y-4" noValidate>
       <div>
         <label htmlFor="login-email" className={label}>
           {tr("auth.email")}
@@ -337,7 +337,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
   }
 
   return (
-    <form ref={formRef} onSubmit={submit} className="space-y-4" noValidate>
+    <form ref={formRef} method="post" onSubmit={submit} className="space-y-4" noValidate>
       <fieldset>
         <legend className={label}>{tr("reg.accountType")}</legend>
         <div className="flex gap-2">
