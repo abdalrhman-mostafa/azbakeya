@@ -293,7 +293,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
-
     steps:
       - uses: actions/checkout@v5
 
@@ -336,11 +335,41 @@ jobs:
           dotnet run --project src/Azbakeya.Api -c Release --no-build -- --migrate
           dotnet run --project src/Azbakeya.Api -c Release --no-build -- --seed
 
+      - name: Start the photo bucket
+        run: |
+          set -euo pipefail
+          # An S3-compatible bucket, so the journeys drive the storage path production actually uses:
+          # the token PUT at /api/uploads, the re-encode to a WebP master, and the read route. Without
+          # it the API falls back to local disk and none of that is exercised, which is how a private
+          # bucket answered 403 to every cover without a single test going red.
+          docker run -d --name azbakeya-minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=azbakeya \
+            -e MINIO_ROOT_PASSWORD=azbakeya-ci-secret \
+            minio/minio:latest server /data
+          # The client shares the server's network namespace, so 127.0.0.1:9000 is the bucket and no
+          # network name has to be discovered. mc waits for the server and then makes the bucket.
+          docker run --rm --network container:azbakeya-minio --entrypoint sh minio/mc:latest -c '
+            set -e
+            for i in $(seq 1 60); do
+              if mc alias set local http://127.0.0.1:9000 azbakeya azbakeya-ci-secret > /dev/null 2>&1; then break; fi
+              sleep 1
+            done
+            mc mb --ignore-existing local/azbakeya-photos
+            mc anonymous set none local/azbakeya-photos
+          '
+
       - name: Start the API
         working-directory: ${{ steps.locate.outputs.dir }}
         env:
           ASPNETCORE_ENVIRONMENT: Development
           ASPNETCORE_URLS: http://127.0.0.1:5080
+          # The bucket the minio service above is serving. The client already addresses path-style
+          # with a fixed region, so nothing here is special-cased for the test.
+          Storage__Endpoint: http://127.0.0.1:9000
+          Storage__Region: us-east-1
+          Storage__Bucket: azbakeya-photos
+          Storage__AccessKey: azbakeya
+          Storage__SecretKey: azbakeya-ci-secret
         run: |
           set -euo pipefail
           nohup dotnet run --project src/Azbakeya.Api -c Release --no-build --urls http://127.0.0.1:5080 > "$RUNNER_TEMP/api.log" 2>&1 &
