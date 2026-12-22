@@ -42,7 +42,13 @@ function LocaleSwitch({ locale }: { locale: "ar" | "en" }) {
       lang={locale}
       className="flex h-11 items-center px-1 text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown"
     >
-      {LOCALE_LABEL[locale]}
+      <span aria-current="true" className="text-muted">
+        {LOCALE_LABEL[locale === "ar" ? "en" : "ar"]}
+      </span>
+      <span aria-hidden="true" className="px-1 text-rule-2">
+        |
+      </span>
+      <span>{LOCALE_LABEL[locale]}</span>
     </Link>
   );
 }
@@ -128,7 +134,7 @@ export function SiteNav() {
 
       <header className="sticky top-0 z-50 border-b border-rule-2 bg-cream">
         <div className="mx-auto flex h-[74px] max-w-[var(--shell)] items-center justify-between gap-4 px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-3.5" aria-label="Azbakeya home">
+          <Link href={hrefFor(locale, "/")} className="flex items-center gap-3.5" aria-label="Azbakeya home">
             <Wordmark />
             <span aria-hidden="true" className="hidden h-6 w-px bg-rule-2 sm:block" />
             <WordmarkLatin className="hidden sm:block" />
@@ -242,13 +248,13 @@ export function SiteNav() {
             ) : (
               <div className="hidden items-center gap-3 sm:flex">
                 <Link
-                  href={`/login?next=${encodeURIComponent(pathname)}`}
+                  href={hrefFor(locale, `/login?next=${encodeURIComponent(pathname)}`)}
                   className="flex h-11 items-center px-1 text-[10px] tracking-[0.2em] uppercase text-brown-2 transition-colors duration-[140ms] hover:text-brown"
                 >
                   {tr("nav.signIn")}
                 </Link>
                 <Link
-                  href={`/register?next=${encodeURIComponent(pathname)}`}
+                  href={hrefFor(locale, `/register?next=${encodeURIComponent(pathname)}`)}
                   className="flex h-11 items-center border border-brown px-4 text-[10px] tracking-[0.2em] uppercase text-brown transition-colors duration-[140ms] ease-out hover:bg-brown hover:text-cream-2"
                 >
                   {tr("nav.signUp")}
@@ -310,7 +316,13 @@ export function SiteNav() {
               className="mt-4 flex min-h-12 items-center justify-between border-b border-rule text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown"
             >
               <span className={locale === "ar" ? "" : "tracking-[0.18em] uppercase"}>{tr("nav.language")}</span>
-              <span>{LOCALE_LABEL[switchLocale]}</span>
+              <span className="flex items-center">
+                <span className="text-muted">{LOCALE_LABEL[locale]}</span>
+                <span aria-hidden="true" className="px-1.5 text-rule-2">
+                  |
+                </span>
+                <span>{LOCALE_LABEL[switchLocale]}</span>
+              </span>
             </Link>
           )}
 
@@ -356,14 +368,14 @@ export function SiteNav() {
             ) : (
               <>
                 <Link
-                  href={`/login?next=${encodeURIComponent(pathname)}`}
+                  href={hrefFor(locale, `/login?next=${encodeURIComponent(pathname)}`)}
                   onClick={() => setMobileOpen(false)}
                   className="flex h-12 items-center justify-center border border-rule-2 text-[10px] tracking-[0.2em] uppercase text-brown-2"
                 >
                   {tr("nav.signIn")}
                 </Link>
                 <Link
-                  href={`/register?next=${encodeURIComponent(pathname)}`}
+                  href={hrefFor(locale, `/register?next=${encodeURIComponent(pathname)}`)}
                   onClick={() => setMobileOpen(false)}
                   className="flex h-12 items-center justify-center bg-brown text-[10px] tracking-[0.2em] uppercase text-cream-2"
                 >

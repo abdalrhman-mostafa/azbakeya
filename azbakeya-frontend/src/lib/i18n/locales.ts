@@ -79,8 +79,16 @@ export const TRANSLATED_PREFIXES = ["/ar/books/"];
  */
 export function hrefFor(locale: Locale, path: string): string {
   if (locale !== "ar") return path;
-  const arabic = path === "/" ? "/ar" : `/ar${path}`;
-  return hasTranslation(arabic) ? arabic : path;
+
+  // A link to a section of a page is still a link to that page: the anchor is decided separately
+  // from whether the page has an Arabic twin, and carried over when it does.
+  // A query is part of the address too: the Arabic catalogue filtered by bookstores is the same
+  // filter on the Arabic page, not a different page.
+  const [beforeHash, hash] = path.split("#");
+  const [bare, query] = beforeHash.split("?");
+  const arabic = bare === "/" ? "/ar" : `/ar${bare}`;
+  if (!hasTranslation(arabic)) return path;
+  return `${arabic}${query ? `?${query}` : ""}${hash ? `#${hash}` : ""}`;
 }
 
 export function hasTranslation(pathname: string): boolean {

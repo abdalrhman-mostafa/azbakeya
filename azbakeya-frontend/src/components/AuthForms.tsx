@@ -169,7 +169,7 @@ export function LoginForm() {
         {pending ? tr("auth.signingIn") : tr("auth.signIn")}
       </button>
 
-      <GoogleButton returnTo="/dashboard" />
+      <GoogleButton returnTo={returnTo} />
 
       <p className="pt-1 text-center text-[13px] text-taupe">
         {tr("auth.newHere")}{" "}
@@ -600,7 +600,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
         {pending ? tr("reg.submitting") : tr("reg.submit")}
       </button>
 
-      <GoogleButton returnTo="/dashboard" />
+      <GoogleButton returnTo={returnTo} />
     </form>
   );
 }
