@@ -8,8 +8,11 @@ import { UnreadBadge } from "@/components/UnreadBadge";
 import { formatTime, relativeDays } from "@/lib/format";
 import { usePresence } from "@/lib/motion";
 import { cx } from "@/lib/ui";
+import { t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 export function NotificationMenu() {
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const { items, unreadCount, markAllRead } = useNotifications();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -78,19 +81,19 @@ export function NotificationMenu() {
             className="menu-pop absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-none bg-white border border-rule-2"
           >
             <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
-              <p className="text-[13px] font-semibold text-charcoal">Notifications</p>
+              <p className="text-[13px] font-semibold text-charcoal">{t(locale, "notif.title")}</p>
               <button
                 type="button"
                 onClick={markAllRead}
                 className="rounded-none px-2 py-1 text-[12px] font-semibold text-lavender transition-colors duration-[140ms] hover:bg-lavender/10"
               >
-                Mark all read
+                {t(locale, "notif.markAll")}
               </button>
             </div>
             <ul className="max-h-80 overflow-y-auto overscroll-contain">
               {items.length === 0 && (
                 <li className="px-4 py-5 text-[12.5px] leading-relaxed text-taupe">
-                  Nothing yet. A message about one of your listings, or an exchange, lands here.
+                  {t(locale, "notif.empty")}
                 </li>
               )}
               {items.slice(0, 5).map((item) => (
