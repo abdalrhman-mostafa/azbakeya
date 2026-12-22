@@ -38,6 +38,15 @@ import { cx, field, label, pill, pillBase, pillSize, sectionTitle } from "@/lib/
 
 const CONDITIONS: Condition[] = ["New", "Like New", "Good", "Acceptable"];
 const LISTING_TYPES: ListingType[] = ["For Sale", "Exchange", "Sale or Exchange"];
+
+/** What the upload helper's status means, so the Arabic page can say it in its own words. */
+const PHOTO_ERROR_KEYS: Record<number, StringId> = {
+  503: "photo.errStorage",
+  409: "photo.errFull",
+  413: "photo.errLarge",
+  403: "photo.errExpired",
+  0: "photo.errOffline",
+};
 const LANGUAGES: BookLanguage[] = ["English", "Arabic", "French", "German"];
 
 /** The plate tone the database derives from the condition, mirrored here for the live preview. */
@@ -536,10 +545,16 @@ export function SellForm({
             ),
           );
           try {
-            await uploadListingPhoto(listingId, photo.file, index + 1, (percent) =>
-              setPhotos((current) =>
-                current.map((item) => (item.id === photo.id ? { ...item, progress: percent } : item)),
-              ),
+            await uploadListingPhoto(
+              listingId,
+              photo.file,
+              index + 1,
+              (percent) =>
+                setPhotos((current) =>
+                  current.map((item) =>
+                    item.id === photo.id ? { ...item, progress: percent } : item,
+                  ),
+                ),
             );
             setPhotos((current) =>
               current.map((item) =>
@@ -547,7 +562,18 @@ export function SellForm({
               ),
             );
           } catch (cause) {
-            const message = cause instanceof Error ? cause.message : tr("sell.photoNotUploaded");
+            // The upload helper speaks English, because it is also used where no page is; on an
+            // Arabic page the status it carries is turned back into the deck's sentence here.
+            const status = (cause as { status?: unknown })?.status;
+            const arabic =
+              locale === "ar" && typeof status === "number"
+                ? PHOTO_ERROR_KEYS[status] ?? (status >= 400 ? "photo.errFallback" : undefined)
+                : undefined;
+            const message = arabic
+              ? tr(arabic)
+              : cause instanceof Error
+                ? cause.message
+                : tr("sell.photoNotUploaded");
             failures.push(`${photo.file?.name ?? "Photo"}: ${message}`);
             setPhotos((current) =>
               current.map((item) =>
@@ -616,7 +642,13 @@ export function SellForm({
             <p className="text-[12.5px] font-semibold text-coral">
               {photoFailures.length === 1
                 ? tr("sell.photoMissing")
-                : `${photoFailures.length} photos were not added to the listing.`}
+                : locale === "ar"
+                  ? photoFailures.length === 2
+                    ? "لم تُضف صورتان إلى العرض."
+                    : photoFailures.length <= 10
+                      ? `لم تُضف ${photoFailures.length} صور إلى العرض.`
+                      : `لم تُضف ${photoFailures.length} صورة إلى العرض.`
+                  : `${photoFailures.length} photos were not added to the listing.`}
             </p>
             <ul className="mt-1.5 space-y-1">
               {photoFailures.map((failure) => (
