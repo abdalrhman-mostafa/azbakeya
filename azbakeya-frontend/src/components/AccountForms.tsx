@@ -48,7 +48,7 @@ export function ForgotPasswordForm() {
       await apiMutate("/api/auth/password/forgot", "POST", { email: email.trim() });
       setSent(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The request did not send. Try again.");
+      setError(cause instanceof Error ? cause.message : tr("auth.requestFailed"));
     } finally {
       setPending(false);
     }
@@ -65,8 +65,8 @@ export function ForgotPasswordForm() {
           Nothing arrived? Check the spam folder, then try again in a few minutes. The link is only
           sent to the address on the account.
         </p>
-        <Link href="/login" className={cx(pillBase, pillSize.md, pill.oatmeal, "w-full")}>
-          Back to sign in
+        <Link href={hrefFor(locale, "/login")} className={cx(pillBase, pillSize.md, pill.oatmeal, "w-full")}>
+          {tr("auth.backToSignIn")}
         </Link>
       </div>
     );
@@ -76,7 +76,7 @@ export function ForgotPasswordForm() {
     <form onSubmit={submit} className="space-y-4" noValidate>
       <div>
         <label htmlFor="forgot-email" className={label}>
-          Email
+          {tr("auth.email")}
         </label>
         <input
           id="forgot-email"
@@ -95,12 +95,12 @@ export function ForgotPasswordForm() {
 
       <button type="submit" disabled={pending} className={cx(pillBase, pillSize.lg, pill.accent, "w-full")}>
         {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
-        {pending ? "Sending…" : tr("auth.sendLink")}
+        {pending ? tr("auth.sending") : tr("auth.sendLink")}
       </button>
 
       <p className="text-center text-[13px] text-muted">
         <Link href={hrefFor(locale, "/login")} className="font-semibold text-brown hover:underline">
-          Back to sign in
+          {tr("auth.backToSignIn")}
         </Link>
       </p>
     </form>
@@ -120,8 +120,8 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
   if (!token) {
     return (
       <Notice tone="bad">
-        This page needs the link from the email. Open the newest reset email, or{" "}
-        <Link href="/forgot-password" className="font-semibold underline">
+        {tr("auth.needsLink")}{" "}
+        <Link href={hrefFor(locale, "/forgot-password")} className="font-semibold underline">
           ask for another link
         </Link>
         .
@@ -138,7 +138,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
       return;
     }
     if (password !== confirm) {
-      setError("The two passwords are not the same.");
+      setError(tr("auth.passwordsDiffer"));
       return;
     }
 
@@ -151,7 +151,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
       setError(
         cause instanceof ApiError
           ? cause.message
-          : "The password was not changed. Ask for a new link and try again.",
+          : tr("auth.changeFailed"),
       );
     } finally {
       setPending(false);
@@ -165,7 +165,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           <span className="mx-auto flex size-12 items-center justify-center bg-cream-2 text-brown">
             <CheckIcon size={22} />
           </span>
-          <p className="mt-3 text-[15px] font-semibold text-brown">Password changed</p>
+          <p className="mt-3 text-[15px] font-semibold text-brown">{tr("auth.changed")}</p>
           <p className="mt-1.5 text-[13px] text-muted">
             Every other device is signed out. Sign in with the new password.
           </p>
@@ -191,7 +191,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           className={field}
-          placeholder="At least 8 characters, a letter and a digit"
+          placeholder={tr("auth.passwordRule")}
         />
       </div>
       <div>
@@ -213,7 +213,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 
       <button type="submit" disabled={pending} className={cx(pillBase, pillSize.lg, pill.accent, "w-full")}>
         {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
-        {pending ? "Saving…" : tr("auth.setPassword")}
+        {pending ? tr("auth.saving") : tr("auth.setPassword")}
       </button>
     </form>
   );
@@ -227,7 +227,7 @@ export function VerifyEmailPanel({ token }: { token: string | null }) {
   // has to be set from inside the effect.
   const [state, setState] = useState<"checking" | "ok" | "failed">(token ? "checking" : "failed");
   const [message, setMessage] = useState<string | null>(
-    token ? null : "This page needs the link from the email.",
+    token ? null : tr("auth.needsLink"),
   );
 
   useEffect(() => {
@@ -257,7 +257,7 @@ export function VerifyEmailPanel({ token }: { token: string | null }) {
     return (
       <p className="flex items-center gap-2 text-[13.5px] text-muted">
         <SpinnerIcon size={16} className="animate-spin" />
-        Confirming this address…
+        {tr("auth.confirmingAddress")}
       </p>
     );
   }
@@ -270,12 +270,10 @@ export function VerifyEmailPanel({ token }: { token: string | null }) {
             <CheckIcon size={22} />
           </span>
           <p className="mt-3 text-[15px] font-semibold text-brown">{tr("auth.confirmed")}</p>
-          <p className="mt-1.5 text-[13px] text-muted">
-            A password reset can now reach you, and buyers see the account as confirmed.
-          </p>
+          <p className="mt-1.5 text-[13px] text-muted">{tr("auth.confirmedBody")}</p>
         </div>
         <Link href={hrefFor(locale, "/dashboard")} className={cx(pillBase, pillSize.md, pill.accent, "w-full")}>
-          Go to my dashboard
+          {tr("auth.goDashboard")}
         </Link>
       </div>
     );
@@ -284,13 +282,13 @@ export function VerifyEmailPanel({ token }: { token: string | null }) {
   return (
     <div className="space-y-4">
       <Notice tone="bad">
-        {message ?? "The link could not be confirmed."} Links work once and expire after 24 hours.
+        {message ?? tr("auth.confirmFailed")} {tr("auth.linkLifetime")}
       </Notice>
       <p className="text-[13px] leading-relaxed text-muted">
-        Sign in, then send a fresh link from My profile.
+        {tr("auth.signInThenResend")}
       </p>
       <Link href={hrefFor(locale, "/login")} className={cx(pillBase, pillSize.md, pill.oatmeal, "w-full")}>
-        Sign in
+        {tr("auth.signInButton")}
       </Link>
     </div>
   );

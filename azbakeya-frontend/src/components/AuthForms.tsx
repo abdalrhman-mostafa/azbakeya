@@ -80,7 +80,7 @@ export function LoginForm() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!email.includes("@")) {
-      setError("Enter the email you signed up with.");
+      setError(tr("auth.emailYouSignedUpWith"));
       return;
     }
     if (!password) {
@@ -590,13 +590,14 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
  * site's own origin so the session cookie lands on the origin the browser is using.
  */
 function GoogleButton({ returnTo }: { returnTo: string }) {
+  const locale = useLocale();
   return (
     <a
       href={`/api/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`}
       className={cx(pillBase, pillSize.lg, pill.oatmeal, "w-full")}
     >
       <GoogleMark size={17} />
-      Continue with Google
+      {t(locale, "auth.google")}
     </a>
   );
 }
