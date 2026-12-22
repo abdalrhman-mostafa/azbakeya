@@ -74,7 +74,19 @@ public static class PhotoMaster
 
     private static byte[]? Build(byte[] source)
     {
-        using var original = SKBitmap.Decode(source);
+        // A phone writes the picture the way its sensor reads it and records in the Exif block which
+        // way up the phone was held. The metadata strip drops that block for privacy, and the tag
+        // goes with it, so the orientation has to be applied to the pixels before it is lost: a
+        // portrait photograph of a book would otherwise lie on its side, and a photo of a book on a
+        // phone is usually portrait.
+        using var codec = SKCodec.Create(new SKMemoryStream(source));
+        if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0) return null;
+
+        using var decoded = new SKBitmap(codec.Info);
+        var read = codec.GetPixels(decoded.Info, decoded.GetPixels());
+        if (read is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) return null;
+
+        using var original = Upright(decoded, codec.EncodedOrigin);
         if (original is null || original.Width <= 0 || original.Height <= 0) return null;
 
         // Never enlarge: a cover already smaller than the target is left at its own size, and only
@@ -98,5 +110,57 @@ public static class PhotoMaster
 
         // A small original that re-encodes larger is served as it is: the point is fewer bytes.
         return bytes.Length < source.Length ? bytes : null;
+    }
+
+    /// <summary>
+    /// The pixels turned the way the camera was held. Eight cases: four rotations and the four
+    /// mirrored ones, which phones use for the front camera.
+    /// </summary>
+    private static SKBitmap Upright(SKBitmap source, SKEncodedOrigin origin)
+    {
+        if (origin == SKEncodedOrigin.TopLeft) return source.Copy();
+
+        var swaps = origin is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop
+                           or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
+        var width = swaps ? source.Height : source.Width;
+        var height = swaps ? source.Width : source.Height;
+
+        var upright = new SKBitmap(width, height);
+        using var canvas = new SKCanvas(upright);
+        switch (origin)
+        {
+            case SKEncodedOrigin.TopRight:
+                canvas.Translate(width, 0);
+                canvas.Scale(-1, 1);
+                break;
+            case SKEncodedOrigin.BottomRight:
+                canvas.Translate(width, height);
+                canvas.RotateDegrees(180);
+                break;
+            case SKEncodedOrigin.BottomLeft:
+                canvas.Translate(0, height);
+                canvas.Scale(1, -1);
+                break;
+            case SKEncodedOrigin.LeftTop:
+                canvas.RotateDegrees(90);
+                canvas.Scale(-1, 1);
+                break;
+            case SKEncodedOrigin.RightTop:
+                canvas.Translate(width, 0);
+                canvas.RotateDegrees(90);
+                break;
+            case SKEncodedOrigin.RightBottom:
+                canvas.Translate(width, 0);
+                canvas.RotateDegrees(90);
+                canvas.Scale(1, -1);
+                break;
+            case SKEncodedOrigin.LeftBottom:
+                canvas.Translate(0, height);
+                canvas.RotateDegrees(270);
+                break;
+        }
+
+        canvas.DrawBitmap(source, 0, 0);
+        return upright;
     }
 }

@@ -99,6 +99,12 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
       ) : (
         <ul className="mt-4 space-y-2.5">
           {visible.map((proposal) => {
+            // A row with nothing to do shows no action bar at all: an empty band with a rule over
+            // it reads as a rendering fault rather than as "there is nothing to do here".
+            const hasActions =
+              (proposal.direction === "incoming" && proposal.status === "Pending") ||
+              (proposal.direction === "outgoing" && proposal.status === "Pending") ||
+              proposal.status === "Accepted";
             return (
               <li
                 key={proposal.id}
@@ -146,6 +152,7 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
                   </div>
                 </div>
 
+                {hasActions && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-sand/60 pt-3">
                   {proposal.direction === "incoming" &&
                     proposal.status === "Pending" && (
@@ -199,6 +206,7 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
                     </>
                   )}
                 </div>
+                )}
               </li>
             );
           })}
