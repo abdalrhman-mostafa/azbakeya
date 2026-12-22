@@ -129,6 +129,27 @@ export const SHEET_COLUMNS = [
   "branch",
 ] as const;
 
+/**
+ * The header names an Arabic sheet may carry, mapped onto the columns the importer reads. The
+ * English header stays accepted, so a sheet exported before this existed still imports.
+ */
+export const SHEET_COLUMN_ALIASES: Record<string, string> = {
+  "العنوان": "title",
+  "المؤلف": "author",
+  "الناشر": "publisher",
+  "حالة الكتاب": "condition",
+  "السعر": "price",
+  "التصنيف": "genre",
+  "ردمك": "isbn",
+  "عدد النسخ": "copies",
+  "عدد الصفحات": "page_count",
+  "رابط الغلاف": "cover_url",
+  "المحافظة": "governorate",
+  "الحي": "district",
+  "اللغة": "language",
+  "الفرع": "branch",
+};
+
 export interface SheetRow {
   line: number;
   title: string;
@@ -157,7 +178,9 @@ export interface SheetMapping {
 export function mapSheet(sheet: ParsedSheet): SheetMapping {
   const index = new Map<string, number>();
   sheet.headers.forEach((header, position) => {
-    if (!index.has(header)) index.set(header, position);
+    // A header is read in either language; the Arabic one is the column's name in Arabic.
+    const name = SHEET_COLUMN_ALIASES[header] ?? header;
+    if (!index.has(name)) index.set(name, position);
   });
 
   const cell = (cells: string[], name: string): string => {
@@ -174,7 +197,10 @@ export function mapSheet(sheet: ParsedSheet): SheetMapping {
       !index.has(column),
   );
   const ignored = sheet.headers.filter(
-    (header) => header && !(SHEET_COLUMNS as readonly string[]).includes(header),
+    (header) =>
+      header &&
+      !(SHEET_COLUMNS as readonly string[]).includes(header) &&
+      !(header in SHEET_COLUMN_ALIASES),
   );
 
   const rows = sheet.rows

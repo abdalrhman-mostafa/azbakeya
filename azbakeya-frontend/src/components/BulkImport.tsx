@@ -7,6 +7,8 @@ import { CheckIcon, SpinnerIcon, UploadIcon } from "@/components/icons";
 import { apiMutate, ApiError } from "@/lib/api";
 import { mapSheet, parseCsv, type SheetRow } from "@/lib/csv";
 import { cx, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 /** The fields the ISBN lookup knows that a sheet can be missing. */
 interface LookupFields {
@@ -72,6 +74,8 @@ type Step = "choose" | "preview" | "done";
  */
 export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" }) {
   const router = useRouter();
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const [step, setStep] = useState<Step>("choose");
   const [fileName, setFileName] = useState<string | null>(null);
   const [rows, setRows] = useState<SheetRow[]>([]);
@@ -96,7 +100,7 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
     if (mapping.missing.length > 0) {
       setRows([]);
       setParseError(
-        `This sheet is missing ${mapping.missing.join(", ")}. Download the template and keep its header row.`,
+        tr("bulk.missingCols").replace("{cols}", mapping.missing.join(", ")),
       );
       return;
     }
@@ -105,7 +109,7 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
     setIgnored(mapping.ignored);
 
     if (mapping.rows.length === 0) {
-      setParseError("The sheet has a header row but no listings under it.");
+      setParseError(tr("bulk.headerOnly"));
     }
   }
 
@@ -126,7 +130,7 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
     let done = 0;
 
     for (const isbn of unique) {
-      setCoverProgress(`Filling from the ISBN… ${done} of ${unique.length}`);
+      setCoverProgress(tr("bulk.filling").replace("{done}", String(done)).replace("{total}", String(unique.length)));
       try {
         const response = await fetch(`/isbn/${encodeURIComponent(isbn)}`);
         const body = response.ok ? ((await response.json()) as LookupFields & { unavailable?: boolean }) : null;
@@ -166,7 +170,7 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
       setError(
         cause instanceof ApiError
           ? cause.message
-          : "The sheet could not be checked. Check that the API is running and try again.",
+          : tr("bulk.checkFailed"),
       );
     } finally {
       setPending(false);
@@ -190,7 +194,7 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
         // The server re-checked and refused. Show its report rather than a generic failure.
         setError(cause.message);
       } else {
-        setError(cause instanceof Error ? cause.message : "The import did not run.");
+        setError(cause instanceof Error ? cause.message : tr("bulk.importFailed"));
       }
     } finally {
       setPending(false);
@@ -216,18 +220,17 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
           </span>
         </span>
         <p className="mt-3 text-[15px] font-semibold text-brown">
-          {created} {created === 1 ? "listing" : "listings"} imported
+          {created === 1 ? tr("bulk.importedOne") : tr("bulk.importedN").replace("{n}", String(created))}
         </p>
         <p className="mt-1.5 text-[13px] text-muted">
-          They are live on Browse now. The whole sheet went in, or nothing did: there is no half
-          import to clean up.
+          {tr("bulk.doneBody")}
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.accent)}>
-            My listings
+            {tr("bulk.myListings")}
           </Link>
           <button type="button" onClick={reset} className={cx(pillBase, pillSize.md, pill.oatmeal)}>
-            Import another sheet
+            {tr("bulk.importAnother")}
           </button>
         </div>
       </div>
@@ -238,18 +241,17 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
     <div className="space-y-4">
       {step === "choose" && (
         <div className="border border-rule bg-cream-2 p-5 sm:p-6">
-          <h2 className={cx(sectionTitle, "text-[20px]")}>The sheet</h2>
+          <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("bulk.sheet")}</h2>
           <p className="mt-1.5 text-[12.5px] leading-relaxed text-brown-2">
-            A CSV with one row per book. Excel opens and saves CSV: use Save as, then CSV UTF-8.
-            Nothing is uploaded: the file is read here in the browser, so it is only sent once, as
-            checked rows.
+            {tr("bulk.csvNote")}
+            {tr("bulk.nothingUploaded")}
           </p>
 
           <a
             href="/api/listings/bulk/template"
             className={cx(pillBase, pillSize.md, pill.outline, "mt-4")}
           >
-            Download the template
+            {tr("bulk.downloadTemplate")}
           </a>
 
           <label
@@ -258,9 +260,9 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
           >
             <UploadIcon size={20} />
             <span className="text-[13.5px] font-semibold">
-              {fileName ?? "Choose a CSV file"}
+              {fileName ?? tr("bulk.choose")}
             </span>
-            <span className="text-[12px] text-muted">One file, up to 500 rows</span>
+            <span className="text-[12px] text-muted">{tr("bulk.oneFile")}</span>
           </label>
           <input
             id="bulk-file"
@@ -290,7 +292,7 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
             className={cx(pillBase, pillSize.lg, pill.accent, "mt-4 w-full")}
           >
             {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
-            {pending ? (coverProgress ?? "Checking the sheet…") : "Check the sheet"}
+            {pending ? (coverProgress ?? tr("bulk.checking")) : tr("bulk.check")}
           </button>
         </div>
       )}
@@ -302,13 +304,12 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
               {report.valid} of {report.total} rows will be imported
             </h2>
             <button type="button" onClick={reset} className={cx(pillBase, pillSize.sm, pill.ghost)}>
-              Choose another sheet
+              {tr("bulk.chooseAnother")}
             </button>
           </div>
 
           <p className="mt-1.5 text-[12.5px] leading-relaxed text-brown-2">
-            Nothing has been created yet. The rows below are exactly what the API will save, checked
-            with the same rules as the single-listing form.
+            {tr("bulk.previewNote")}
           </p>
 
           {report.sheetProblems.length > 0 && (
@@ -340,8 +341,16 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
             <table className="w-full min-w-[640px] border-collapse text-left">
               <thead>
                 <tr className="border-y border-rule">
-                  {["Line", "Title", "Genre", "Condition", "Price", "ISBN", "Status"].map((head) => (
-                    <th key={head} className="t-label py-2 pr-3 text-muted">
+                  {[
+                    ["line", "Line"],
+                    ["title", tr("bulk.colTitle")],
+                    ["genre", tr("bulk.colGenre")],
+                    ["condition", tr("bulk.colCondition")],
+                    ["price", tr("bulk.colPrice")],
+                    ["isbn", "ISBN"],
+                    ["status", tr("bulk.colStatus")],
+                  ].map(([key, head]) => (
+                    <th key={key} className="t-label py-2 pr-3 text-muted">
                       {head}
                     </th>
                   ))}
@@ -360,7 +369,7 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
                     <td className="py-2 pr-3 text-[12px] tabular-nums text-muted">{row.isbn ?? "—"}</td>
                     <td className="py-2">
                       {row.ok ? (
-                        <span className="text-[12px] font-medium text-brown-2">Ready</span>
+                        <span className="text-[12px] font-medium text-brown-2">{tr("bulk.ready")}</span>
                       ) : (
                         <ul className="space-y-0.5">
                           {row.problems.map((problem) => (
@@ -391,12 +400,16 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
               className={cx(pillBase, pillSize.lg, pill.accent)}
             >
               {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
-              {pending ? "Importing…" : `Import ${report.valid} ${report.valid === 1 ? "listing" : "listings"}`}
+              {pending
+                ? tr("bulk.importing")
+                : report.valid === 1
+                  ? tr("bulk.importOne")
+                  : tr("bulk.importN").replace("{n}", String(report.valid))}
             </button>
             <p className="text-[12px] text-muted">
               {report.invalid > 0
                 ? `Fix the ${report.invalid} ${report.invalid === 1 ? "row" : "rows"} marked above, or import a corrected sheet.`
-                : "The import is one transaction: every row lands, or none does."}
+                : tr("bulk.oneTransaction")}
             </p>
           </div>
         </div>
@@ -404,8 +417,7 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
 
       {sellerType !== "BOOKSTORE" && (
         <p className="text-[12px] text-muted">
-          Individual sellers and bookstores can both import. Your listing cap is the same one the
-          single-listing form uses.
+          {tr("bulk.whoCan")}
         </p>
       )}
     </div>

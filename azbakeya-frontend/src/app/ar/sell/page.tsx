@@ -77,7 +77,7 @@ export default async function ArabicSellPage({
           </p>
           <p className="t-meta mt-2 text-muted">
             كتب كثيرة معًا؟{" "}
-            <Link href="/sell/bulk" className="underline hover:text-brown">
+            <Link href="/ar/sell/bulk" className="underline hover:text-brown">
               استورد ملفًا
             </Link>
             .
