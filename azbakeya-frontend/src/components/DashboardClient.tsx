@@ -169,11 +169,10 @@ export function DashboardClient({
                     </p>
                     <p className="mt-1.5 text-[12.5px] text-taupe tabular-nums">
                       {listing.priceEgp === null
-                        ? "Exchange only"
-                        : `${listing.priceAsEntered} EGP`}{" "}
-                      · {listing.quantity}{" "}
-                      {listing.quantity === 1 ? "copy" : "copies"} · listed{" "}
-                      {formatDate(listing.listedAt)}
+                        ? tr("dash.exchangeOnly")
+                        : `${listing.priceAsEntered} ${tr("dash.priceUnit")}`}{" "}
+                      · {copiesLabel(listing.quantity, tr)} ·{" "}
+                      {tr("dash.listedOn").replace("{date}", listedDate(listing.listedAt, locale))}
                     </p>
                     <p className="mt-1 flex items-center gap-3 text-[12px] text-taupe tabular-nums">
                       <span className="flex items-center gap-1">
@@ -222,14 +221,14 @@ export function DashboardClient({
                     className={cx(pillBase, pillSize.sm, pill.ghost)}
                   >
                     <PencilIcon size={14} />
-                    Edit
+                    {tr("dash.edit")}
                   </Link>
 
                   <Link
                     href={hrefFor(locale, `/books/${listing.id}`)}
                     className={cx(pillBase, pillSize.sm, pill.ghost)}
                   >
-                    View
+                    {tr("dash.view")}
                     <ArrowRightIcon size={14} />
                   </Link>
 
@@ -244,7 +243,7 @@ export function DashboardClient({
                       )}
                     >
                       <TrashIcon size={14} />
-                      Delete
+                      {tr("dash.delete")}
                     </button>
                   )}
                 </div>
@@ -286,6 +285,33 @@ export function DashboardClient({
       />
     </div>
   );
+}
+
+// The copy word follows the number in Arabic, and English has only two forms, so the four
+// Arabic buckets are spelled out here rather than through a plural library.
+function copiesLabel(n: number, tr: (id: StringId) => string): string {
+  if (n === 1) return tr("dash.copyOne");
+  if (n === 2) return tr("dash.copyTwo");
+  if (n >= 3 && n <= 10) return tr("dash.copyFew").replace("{n}", String(n));
+  return tr("dash.copyMany").replace("{n}", String(n));
+}
+
+const AR_MONTHS = [
+  "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+];
+
+/** English keeps the date it always had; Arabic spells the month in Cairo time, like the rest. */
+function listedDate(iso: string, locale: string): string {
+  if (locale !== "ar") return formatDate(iso);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Cairo",
+    day: "numeric",
+    month: "numeric",
+    year: "numeric",
+  }).formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("day")} ${AR_MONTHS[Number(get("month")) - 1]} ${get("year")}`;
 }
 
 function labelFor(status: ListingStatus, tr: (id: StringId) => string): string {

@@ -105,17 +105,9 @@ export function VerifyEmailNotice({ className }: { className?: string }) {
             {state === "sent" ? tr("verify.badgeSent") : tr("verify.badge")}
           </p>
           <p className="mt-1.5 max-w-2xl text-[13.5px] leading-relaxed break-words text-brown">
-            {state === "sent" ? (
-              <>
-                A new link is on its way to {email}. It is good for a day, and the address is
-                confirmed as soon as you open it.
-              </>
-            ) : (
-              <>
-                We have not confirmed {email} yet. Confirming it is what lets a password reset and
-                a buyer&rsquo;s reply reach you, and it keeps the account recoverable if you ever
-                lose the password. You can keep listing either way.
-              </>
+            {tr(state === "sent" ? "verify.bodySent" : "verify.bodyUnconfirmed").replace(
+              "{email}",
+              email ?? "",
             )}
           </p>
           {message && (
