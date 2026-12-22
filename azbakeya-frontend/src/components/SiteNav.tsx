@@ -172,9 +172,7 @@ export function SiteNav() {
               <>
                 <Link
                   href={hrefFor(locale, "/messages")}
-                  aria-label={
-                    unreadMessages > 0 ? `Messages, ${unreadMessages} unread` : "Messages"
-                  }
+                  aria-label={tr("nav.messages")}
                   className="relative hidden size-11 items-center justify-center text-brown-2 transition-colors duration-[140ms] ease-out hover:text-brown sm:flex"
                 >
                   <MessageIcon size={17} />

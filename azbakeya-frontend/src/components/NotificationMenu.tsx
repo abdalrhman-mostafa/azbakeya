@@ -48,8 +48,8 @@ export function NotificationMenu() {
           the left edge of the screen, so tapping the bell looked like nothing happened. The list it
           would have shown is a page of its own, so on a phone the bell goes there instead. */}
       <Link
-        href="/notifications"
-        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+        href={hrefFor(locale, "/notifications")}
+        aria-label={t(locale, "notif.aria")}
         className="relative flex size-11 items-center justify-center text-charcoal/75 transition-colors duration-[140ms] ease-out hover:bg-oatmeal hover:text-charcoal sm:hidden"
       >
         <BellIcon size={19} />
