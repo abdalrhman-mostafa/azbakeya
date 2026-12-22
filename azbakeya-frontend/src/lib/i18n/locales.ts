@@ -55,6 +55,17 @@ export const TRANSLATED_ROUTES = new Set(["/", "/ar", "/ar/browse", "/ar/sell"])
 /** Arabic routes that have an English twin under the bare path. */
 export const TRANSLATED_PREFIXES = ["/ar/books/"];
 
+/**
+ * Where a link should point for a reader of this language. A route with an Arabic page goes to that
+ * page; one without stays on the English page, so nothing in the Arabic chrome leads to a 404 and
+ * nothing quietly takes the reader out of Arabic either.
+ */
+export function hrefFor(locale: Locale, path: string): string {
+  if (locale !== "ar") return path;
+  const arabic = path === "/" ? "/ar" : `/ar${path}`;
+  return hasTranslation(arabic) ? arabic : path;
+}
+
 export function hasTranslation(pathname: string): boolean {
   return TRANSLATED_ROUTES.has(pathname) || TRANSLATED_PREFIXES.some((p) => pathname.startsWith(p));
 }

@@ -20,7 +20,7 @@ import { NotificationMenu } from "@/components/NotificationMenu";
 import { UnreadBadge } from "@/components/UnreadBadge";
 import { useNotifications } from "@/components/notifications-store";
 import { Wordmark, WordmarkLatin } from "@/components/Wordmark";
-import { LOCALE_LABEL, hasTranslation, otherLocale } from "@/lib/i18n/locales";
+import { hrefFor, LOCALE_LABEL, hasTranslation, otherLocale } from "@/lib/i18n/locales";
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { usePresence } from "@/lib/motion";
@@ -137,7 +137,7 @@ export function SiteNav() {
               return (
                 <Link
                   key={link.href}
-                  href={link.href}
+                  href={hrefFor(locale, link.href)}
                   aria-current={active ? "page" : undefined}
                   className={cx(
                     "flex h-11 items-center border-b text-[11px] transition-colors duration-[140ms] ease-out",
@@ -326,7 +326,7 @@ export function SiteNav() {
             ] : [])] as { href: string; id: Parameters<typeof t>[1]; count?: number }[]).map((link) => (
               <Link
                 key={link.href}
-                href={link.href}
+                href={hrefFor(locale, link.href)}
                 onClick={() => setMobileOpen(false)}
                 className={cx(
                   "flex min-h-12 items-center border-b border-rule text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown",

@@ -22,10 +22,10 @@ export function ArabicHome({ books, total }: { books: BookListing[]; total: numb
           ابحث عمّا تريد، أو اعرض ما انتهيت منه. السعر سعر صاحب الكتاب، والمشتري يتواصل معه مباشرة.
         </p>
         <div className="mt-6 flex flex-wrap gap-2.5">
-          <a href="/browse" className={cx(pillBase, pillSize.md, pill.accent)}>
+          <a href="/ar/browse" className={cx(pillBase, pillSize.md, pill.accent)}>
             تصفّح الكتب
           </a>
-          <a href="/sell" className={cx(pillBase, pillSize.md, pill.outline)}>
+          <a href="/ar/sell" className={cx(pillBase, pillSize.md, pill.outline)}>
             اعرض كتابك
           </a>
         </div>

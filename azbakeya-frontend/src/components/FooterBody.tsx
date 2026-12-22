@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/Wordmark";
 import { t, type StringId } from "@/lib/i18n/dictionary";
+import { hrefFor } from "@/lib/i18n/locales";
 import { useLocale } from "@/lib/i18n/use-locale";
 
 type Channel = { label: string; href: string };
@@ -70,7 +71,7 @@ export function FooterBody({ channels }: { channels: Channel[] }) {
                 .map((link) => (
                   <li key={link.id}>
                     <Link
-                      href={link.href}
+                      href={hrefFor(locale, link.href)}
                       className="flex min-h-9 items-center text-[12px] text-brown-2 transition-colors duration-[140ms] ease-out hover:text-brown"
                     >
                       {tr(link.id)}
@@ -91,7 +92,7 @@ export function FooterBody({ channels }: { channels: Channel[] }) {
               {channels.map((item) => (
                 <li key={item.label}>
                   <a
-                    href={item.href}
+                    href={hrefFor(locale, item.href)}
                     rel="noreferrer noopener"
                     target="_blank"
                     className="transition-colors duration-[140ms] hover:text-brown"
