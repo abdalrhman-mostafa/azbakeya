@@ -41,7 +41,7 @@ export function NotificationsClient() {
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col items-start gap-2">
         <p className="text-[13px] text-taupe tabular-nums" aria-live="polite">
           {!loaded
             ? t(locale, "notifPage.checking")
@@ -53,7 +53,12 @@ export function NotificationsClient() {
           type="button"
           onClick={markAllRead}
           disabled={!loaded || unreadCount === 0}
-          className={cx(pillBase, pillSize.sm, pill.oatmeal)}
+          className={cx(
+            pillBase,
+            pillSize.sm,
+            pill.oatmeal,
+            "disabled:!opacity-100 disabled:!text-taupe disabled:!border-rule",
+          )}
         >
           {t(locale, "notifPage.markAll")}
         </button>
