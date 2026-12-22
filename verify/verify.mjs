@@ -433,6 +433,47 @@ await flow('bulk-sheet-import', async (page, rec, bag) => {
   if (!/IMPORT 0/.test(bad)) rec.issues.push('a sheet with a bad price was offered for import');
 });
 
+await flow('isbn-lookup-when-the-book-service-is-down', async (page, rec, bag) => {
+  await signIn(page);
+  // The book service is not ours, so the journey replaces the route instead of waiting for a real
+  // outage. What it checks is what a seller sees: the form tells them to type the details, and the
+  // request is not a gateway error the browser records as broken.
+  await page.route('**/isbn/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        unavailable: true,
+        error: 'The book lookup did not answer. Type the details, or try the scan again.',
+      }),
+    }),
+  );
+  await page.goto(BASE + '/sell', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  await page.fill('#sell-isbn', '9780140449136');
+  await page.getByRole('button', { name: /^LOOK UP$/i }).first().click();
+  await page.waitForTimeout(1500);
+  const body = await text(page);
+  const at = body.indexOf('The book lookup');
+  rec.notes.push('after a failed lookup: ' + (at >= 0 ? body.slice(at, at + 90) : 'no message'));
+  if (!/The book lookup did not answer/.test(body)) {
+    rec.issues.push('the sell form does not tell the seller the book lookup failed');
+  }
+  if (/Bad Gateway|502/.test(body)) rec.issues.push('a failed lookup is reported as a gateway error');
+
+  // The sheet import uses the same lookup, and a book service that is down must not stop it.
+  await page.goto(BASE + '/sell/bulk', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  await page.setInputFiles('input[type=file]', FIX + 'good.csv');
+  await page.waitForTimeout(800);
+  await page.getByRole('button', { name: /CHECK THE SHEET/i }).first().click();
+  await page.waitForTimeout(3000);
+  const importBtn = page.locator('button', { hasText: /^IMPORT \d+ LISTINGS?$/ }).first();
+  const label = await importBtn.innerText().catch(() => '');
+  rec.notes.push('sheet import with the lookup down: ' + label);
+  if (/IMPORT 0/.test(label)) rec.issues.push('a lookup that could not answer stopped a valid sheet importing');
+});
+
 await flow('photo-page-without-a-vision-key', async (page, rec, bag) => {
   bag.expect.push(503);
   await signIn(page);

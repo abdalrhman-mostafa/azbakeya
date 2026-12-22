@@ -306,7 +306,11 @@ export function SellForm({
       // A lookup that could not reach the book service is a handled answer, not a broken request:
       // the seller types the details, which is what the message says.
       if (body.unavailable) {
-        setLookup({ status: "error", message: body.error ?? tr("sell.isbnNoAnswer") });
+        // The route's own text is English; the page speaks for itself.
+        setLookup({
+          status: "error",
+          message: locale === "ar" ? tr("sell.isbnNoAnswer") : (body.error ?? tr("sell.isbnNoAnswer")),
+        });
         return;
       }
 
@@ -314,8 +318,9 @@ export function SellForm({
         setLookup({
           status: "missing",
           message:
-            body.error ??
-            tr("sell.isbnNotFound"),
+            locale === "ar"
+              ? tr("sell.isbnNotFound")
+              : (body.error ?? tr("sell.isbnNotFound")),
         });
         return;
       }
