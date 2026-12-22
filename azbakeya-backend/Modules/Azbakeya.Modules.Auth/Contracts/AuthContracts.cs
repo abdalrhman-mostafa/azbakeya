@@ -10,7 +10,9 @@ public sealed record RegisterRequest(
     string? AccountType,
     short? DistrictId,
     string? StoreName,
-    bool AcceptedTerms);
+    bool AcceptedTerms,
+    /// <summary>The language of the page the account was created on: "ar" or "en".</summary>
+    string? Language = null);
 
 public sealed record LoginRequest(string? Email, string? Password);
 
@@ -34,7 +36,9 @@ public sealed record UserResponse(
     DateTimeOffset CreatedAt,
     bool NeedsOnboarding,
     /// <summary>False for a Google-only account, which has no password to confirm with.</summary>
-    bool HasPassword)
+    bool HasPassword,
+    /// <summary>"en" or "ar": the language this account reads in, which its email follows.</summary>
+    string PreferredLanguage)
 {
     public static UserResponse From(User user) => new(
         user.Id,
@@ -49,7 +53,8 @@ public sealed record UserResponse(
         user.EmailVerifiedAt is not null,
         user.CreatedAt,
         user.NeedsOnboarding,
-        user.PasswordHash is not null);
+        user.PasswordHash is not null,
+        user.PreferredLanguage);
 }
 
 public sealed record AuthOutcome(bool Succeeded, int StatusCode, string? Error, User? User, string? SessionToken)
@@ -57,3 +62,6 @@ public sealed record AuthOutcome(bool Succeeded, int StatusCode, string? Error, 
     public static AuthOutcome Fail(int status, string error) => new(false, status, error, null, null);
     public static AuthOutcome Success(User user, string token) => new(true, 200, null, user, token);
 }
+
+/// <summary>The language a signed-in reader wants their account and their email in.</summary>
+public sealed record LanguageRequest(string? Language);

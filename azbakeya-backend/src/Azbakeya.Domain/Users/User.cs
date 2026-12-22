@@ -16,6 +16,12 @@ public sealed record User
     public DateTimeOffset? EmailVerifiedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 
+    /// <summary>
+    /// The language this account reads in, "en" or "ar". Email reads it, so a message never
+    /// changes language because of the page that happened to trigger it.
+    /// </summary>
+    public string PreferredLanguage { get; init; } = "en";
+
     /// <summary>When the person finished, or skipped, the details a Google sign-in never asks for.</summary>
     public DateTimeOffset? OnboardingCompletedAt { get; init; }
 

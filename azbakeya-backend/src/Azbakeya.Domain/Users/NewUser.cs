@@ -11,4 +11,7 @@ public sealed record NewUser
     public short? DistrictId { get; init; }
     public string? WhatsappNumber { get; init; }
     public DateTimeOffset? EmailVerifiedAt { get; init; }
+
+    /// <summary>The language the account reads in, taken from the page it signed up on.</summary>
+    public string PreferredLanguage { get; init; } = "en";
 }

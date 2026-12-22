@@ -71,7 +71,8 @@ public sealed class AuthService
             DistrictId = request.DistrictId,
             // The number a buyer's WhatsApp button will open, in the one shape the link builder
             // and the database both accept: the same E.164 value, not a second guess at it.
-            WhatsappNumber = phone
+            WhatsappNumber = phone,
+            PreferredLanguage = NormaliseLanguage(request.Language)
         }, ct);
 
         if (accountType == AccountType.BOOKSTORE && !string.IsNullOrWhiteSpace(request.StoreName))
@@ -129,4 +130,12 @@ public sealed class AuthService
         await _sessions.CreateAsync(userId, _tokens.Hash(token), _clock.UtcNow.Add(SessionLifetime), userAgent, ip, ct);
         return token;
     }
+
+    /// <summary>
+    /// The only two languages the site speaks. Anything else is the English default rather than an
+    /// error: a client that does not know about this field yet must still be able to register.
+    /// </summary>
+    public static string NormaliseLanguage(string? language) =>
+        string.Equals(language?.Trim(), "ar", StringComparison.OrdinalIgnoreCase) ? "ar" : "en";
+
 }

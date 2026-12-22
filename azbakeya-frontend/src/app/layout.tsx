@@ -5,6 +5,7 @@ import { SiteNav } from "@/components/SiteNav";
 import { SkipLink } from "@/components/SkipLink";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SessionProvider } from "@/components/session";
+import { LanguageSync } from "@/components/LanguageSync";
 import { FavoritesProvider } from "@/components/favorites-store";
 import { NotificationsProvider } from "@/components/notifications-store";
 
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="flex min-h-full flex-col bg-cream text-brown">
         <SessionProvider>
+          <LanguageSync />
           <NotificationsProvider>
           <FavoritesProvider>
             <LocaleDocument />

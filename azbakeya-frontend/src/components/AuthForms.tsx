@@ -9,6 +9,7 @@ import { useShake } from "@/lib/motion";
 import { CheckIcon, SpinnerIcon } from "@/components/icons";
 import { GoogleMark } from "@/components/brand-icons";
 import { useSession, type ApiUser } from "@/components/session";
+import { useLocale } from "@/lib/i18n/use-locale";
 import { districtsOf, useLocations } from "@/components/use-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { checkPhone } from "@/lib/phone";
@@ -176,6 +177,7 @@ export function LoginForm() {
 export function RegisterForm({ initialType }: { initialType?: string }) {
   const router = useRouter();
   const returnTo = useReturnPath("/dashboard");
+  const locale = useLocale();
   const { adoptUser } = useSession();
   const { locations, ready } = useLocations();
   const [sellerType, setSellerType] = useState<"Individual" | "Bookstore">(
@@ -263,6 +265,9 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
       accountType: sellerType === "Bookstore" ? "BOOKSTORE" : "INDIVIDUAL",
       storeName: sellerType === "Bookstore" ? storeName : undefined,
       acceptedTerms: form.terms,
+      // The account's language starts as the language of the page it was created on, so its email
+      // arrives in the language the person was reading when they signed up.
+      language: locale,
     })
       .then(async (body) => {
         // The API already set the session cookie, so the header can show the account right away.

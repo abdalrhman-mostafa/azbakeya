@@ -95,6 +95,21 @@ public static class AuthEndpoints
             return Results.Ok(new { user = response });
         }).WithName("CurrentSession");
 
+        // The language the account reads in. The site calls this when a signed-in reader uses the
+        // other language, so the account follows them rather than the page an email was triggered
+        // from. It is the account's own setting: only the account can change it.
+        group.MapPut("/me/language", async (LanguageRequest request, HttpContext http,
+            IUserRepository users, CancellationToken ct) =>
+        {
+            if (http.User.Identity?.IsAuthenticated != true) return Results.Unauthorized();
+            if (!Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
+                return Results.Unauthorized();
+
+            var language = AuthService.NormaliseLanguage(request.Language);
+            var stored = await users.SetPreferredLanguageAsync(id, language, ct);
+            return stored ? Results.Ok(new { preferredLanguage = language }) : Results.NotFound();
+        }).RequireAuthorization().WithName("SetLanguage");
+
         group.MapGet("/csrf", (HttpContext http, ISessionTokenService tokens) =>
         {
             var token = tokens.CreateCsrfToken();
@@ -134,7 +149,10 @@ public static class AuthEndpoints
             bool.TryParse(principal.FindFirstValue("email_verified"), out var verified) && verified,
             DateTimeOffset.Parse(principal.FindFirstValue("created_at") ?? DateTimeOffset.UtcNow.ToString("O")),
             bool.TryParse(principal.FindFirstValue("needs_onboarding"), out var onboarding) && onboarding,
-            bool.TryParse(principal.FindFirstValue("has_password"), out var hasPassword) && hasPassword);
+            bool.TryParse(principal.FindFirstValue("has_password"), out var hasPassword) && hasPassword,
+            // A session made before accounts carried a language has no claim for it, and English is
+            // what those accounts read.
+            AuthService.NormaliseLanguage(principal.FindFirstValue("language")));
     }
 
     private static Dictionary<string, string[]> ToProblem(IReadOnlyDictionary<string, string>? errors)

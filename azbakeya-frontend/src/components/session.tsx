@@ -21,11 +21,15 @@ export interface ApiUser {
   accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN";
   whatsappNumber: string | null;
   districtId?: number | null;
+  /** "en" or "ar": the language this account reads in, which its email follows. */
+  preferredLanguage?: string;
 }
 
 interface SessionValue {
   user: UserProfile | null;
   hydrated: boolean;
+  /** The language the signed-in account reads in, or null when nobody is signed in. */
+  accountLanguage: string | null;
   signIn: (email: string, password: string) => Promise<void>;
   /** Used right after registering: the API already set the cookie and returned the user. */
   adoptUser: (user: ApiUser) => void;
@@ -60,6 +64,7 @@ function toProfile(user: ApiUser): UserProfile {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [accountLanguage, setAccountLanguage] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
   // The session lives in an HttpOnly cookie; this asks the API who is signed in. /api/auth/session
@@ -68,6 +73,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const load = useCallback(async () => {
     const body = await apiGet<{ user: ApiUser | null }>("/api/auth/session");
     setUser(body?.user ? toProfile(body.user) : null);
+    setAccountLanguage(body?.user?.preferredLanguage ?? null);
     setHydrated(true);
   }, []);
 
@@ -76,6 +82,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     apiGet<{ user: ApiUser | null }>("/api/auth/session").then((body) => {
       if (cancelled) return;
       setUser(body?.user ? toProfile(body.user) : null);
+      setAccountLanguage(body?.user?.preferredLanguage ?? null);
       setHydrated(true);
     });
     return () => {
@@ -88,6 +95,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       const body = await apiMutate<{ user: ApiUser }>("/api/auth/login", "POST", { email, password });
       setUser(toProfile(body.user));
+      setAccountLanguage(body.user.preferredLanguage ?? null);
       setHydrated(true);
       router.refresh();
     },
@@ -97,6 +105,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const adoptUser = useCallback(
     (next: ApiUser) => {
       setUser(toProfile(next));
+      setAccountLanguage(next.preferredLanguage ?? null);
       setHydrated(true);
       router.refresh();
     },
@@ -106,6 +115,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await apiMutate("/api/auth/logout", "POST");
     setUser(null);
+    setAccountLanguage(null);
     router.refresh();
   }, [router]);
 
@@ -127,7 +137,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<SessionValue>(
-    () => ({ user, hydrated, signIn, adoptUser, signOut, refresh, updateProfile }),
+    () => ({ user, hydrated, accountLanguage, signIn, adoptUser, signOut, refresh, updateProfile }),
     [user, hydrated, signIn, adoptUser, signOut, refresh, updateProfile],
   );
 

@@ -11,7 +11,7 @@ public sealed class UserRepository : IUserRepository
         account_type AS AccountType, account_status AS AccountStatus, district_id AS DistrictId,
         avatar_url AS AvatarUrl, whatsapp_number AS WhatsappNumber, facebook_url AS FacebookUrl,
         email_verified_at AS EmailVerifiedAt, created_at AS CreatedAt,
-        onboarding_completed_at AS OnboardingCompletedAt
+        onboarding_completed_at AS OnboardingCompletedAt, preferred_language AS PreferredLanguage
         """;
 
     private readonly IDbConnectionFactory _factory;
@@ -56,10 +56,10 @@ public sealed class UserRepository : IUserRepository
         return await db.ExecuteScalarAsync<Guid>("""
             insert into auth.users
                 (full_name, email, phone, password_hash, account_type, account_status, district_id,
-                 whatsapp_number, email_verified_at)
+                 whatsapp_number, email_verified_at, preferred_language)
             values
                 (@FullName, @Email, @Phone, @PasswordHash, @AccountType, @AccountStatus, @DistrictId,
-                 @WhatsappNumber, @EmailVerifiedAt)
+                 @WhatsappNumber, @EmailVerifiedAt, @PreferredLanguage)
             returning id
             """, new
         {
@@ -71,7 +71,8 @@ public sealed class UserRepository : IUserRepository
             AccountStatus = user.AccountStatus.ToString(),
             user.DistrictId,
             user.WhatsappNumber,
-            user.EmailVerifiedAt
+            user.EmailVerifiedAt,
+            user.PreferredLanguage
         });
     }
 
@@ -118,6 +119,18 @@ public sealed class UserRepository : IUserRepository
              where u.id = @id
             """, new { id });
         return row?.ToPublic();
+    }
+
+    public async Task<bool> SetPreferredLanguageAsync(Guid userId, string language, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var affected = await db.ExecuteAsync("""
+            update auth.users
+               set preferred_language = @language,
+                   updated_at = now()
+             where id = @userId
+            """, new { userId, language });
+        return affected > 0;
     }
 
     public async Task<bool> SetEmailVerifiedAsync(Guid userId, DateTimeOffset verifiedAt, CancellationToken ct)
@@ -274,6 +287,7 @@ public sealed class UserRepository : IUserRepository
         public DateTimeOffset? EmailVerifiedAt { get; init; }
         public DateTimeOffset CreatedAt { get; init; }
         public DateTimeOffset? OnboardingCompletedAt { get; init; }
+        public string PreferredLanguage { get; init; } = "en";
 
         public User ToDomain() => new()
         {
@@ -290,7 +304,8 @@ public sealed class UserRepository : IUserRepository
             FacebookUrl = FacebookUrl,
             EmailVerifiedAt = EmailVerifiedAt,
             CreatedAt = CreatedAt,
-            OnboardingCompletedAt = OnboardingCompletedAt
+            OnboardingCompletedAt = OnboardingCompletedAt,
+            PreferredLanguage = PreferredLanguage
         };
     }
 

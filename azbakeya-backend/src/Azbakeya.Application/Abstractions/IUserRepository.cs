@@ -43,6 +43,9 @@ public interface IUserRepository
 
     Task<bool> SetEmailVerifiedAsync(Guid userId, DateTimeOffset verifiedAt, CancellationToken ct);
 
+    /// <summary>Stores the language an account reads in. False when there is no such account.</summary>
+    Task<bool> SetPreferredLanguageAsync(Guid userId, string language, CancellationToken ct);
+
     /// <summary>
     /// Finishes the registration details a Google sign-in never asks for: the phone a buyer reaches,
     /// and the district the seller sells from. Stamps the row so the step is asked once.

@@ -60,6 +60,9 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             // A Google-only account has no password, and the profile page asks for one only when
             // there is one to ask for.
             new("has_password", (user.PasswordHash is not null).ToString().ToLowerInvariant()),
+            // The language the account reads in, read fresh with the rest of the row, so a change
+            // made a moment ago is what the next page load reports.
+            new("language", user.PreferredLanguage),
             new("session_id", session.SessionId.ToString())
         };
 
