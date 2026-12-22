@@ -6,6 +6,9 @@ import { CheckIcon, SpinnerIcon } from "@/components/icons";
 import { passwordProblem } from "@/components/AuthForms";
 import { apiMutate, ApiError } from "@/lib/api";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
+import { hrefFor } from "@/lib/i18n/locales";
 
 function Notice({ tone, children }: { tone: "good" | "bad"; children: React.ReactNode }) {
   return (
@@ -25,6 +28,8 @@ function Notice({ tone, children }: { tone: "good" | "bad"; children: React.Reac
 
 /** Ask for the reset link. The answer is the same whether or not the address is registered. */
 export function ForgotPasswordForm() {
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,11 +95,11 @@ export function ForgotPasswordForm() {
 
       <button type="submit" disabled={pending} className={cx(pillBase, pillSize.lg, pill.accent, "w-full")}>
         {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
-        {pending ? "Sending…" : "Send the reset link"}
+        {pending ? "Sending…" : tr("auth.sendLink")}
       </button>
 
       <p className="text-center text-[13px] text-muted">
-        <Link href="/login" className="font-semibold text-brown hover:underline">
+        <Link href={hrefFor(locale, "/login")} className="font-semibold text-brown hover:underline">
           Back to sign in
         </Link>
       </p>
@@ -104,6 +109,8 @@ export function ForgotPasswordForm() {
 
 /** Choose the new password. The token in the address is the only credential. */
 export function ResetPasswordForm({ token }: { token: string | null }) {
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -206,7 +213,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 
       <button type="submit" disabled={pending} className={cx(pillBase, pillSize.lg, pill.accent, "w-full")}>
         {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
-        {pending ? "Saving…" : "Set the new password"}
+        {pending ? "Saving…" : tr("auth.setPassword")}
       </button>
     </form>
   );
@@ -214,6 +221,8 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 
 /** The confirmation link's landing page: it spends the token the moment it loads, once. */
 export function VerifyEmailPanel({ token }: { token: string | null }) {
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   // A page opened without a token is already in its failed state on the first render, so nothing
   // has to be set from inside the effect.
   const [state, setState] = useState<"checking" | "ok" | "failed">(token ? "checking" : "failed");
@@ -260,12 +269,12 @@ export function VerifyEmailPanel({ token }: { token: string | null }) {
           <span className="mx-auto flex size-12 items-center justify-center bg-cream-2 text-brown">
             <CheckIcon size={22} />
           </span>
-          <p className="mt-3 text-[15px] font-semibold text-brown">Address confirmed</p>
+          <p className="mt-3 text-[15px] font-semibold text-brown">{tr("auth.confirmed")}</p>
           <p className="mt-1.5 text-[13px] text-muted">
             A password reset can now reach you, and buyers see the account as confirmed.
           </p>
         </div>
-        <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.accent, "w-full")}>
+        <Link href={hrefFor(locale, "/dashboard")} className={cx(pillBase, pillSize.md, pill.accent, "w-full")}>
           Go to my dashboard
         </Link>
       </div>
@@ -280,7 +289,7 @@ export function VerifyEmailPanel({ token }: { token: string | null }) {
       <p className="text-[13px] leading-relaxed text-muted">
         Sign in, then send a fresh link from My profile.
       </p>
-      <Link href="/login" className={cx(pillBase, pillSize.md, pill.oatmeal, "w-full")}>
+      <Link href={hrefFor(locale, "/login")} className={cx(pillBase, pillSize.md, pill.oatmeal, "w-full")}>
         Sign in
       </Link>
     </div>

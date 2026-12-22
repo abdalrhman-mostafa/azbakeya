@@ -10,6 +10,8 @@ import { CheckIcon, SpinnerIcon } from "@/components/icons";
 import { GoogleMark } from "@/components/brand-icons";
 import { useSession, type ApiUser } from "@/components/session";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { hrefFor } from "@/lib/i18n/locales";
 import { districtsOf, useLocations } from "@/components/use-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { checkPhone } from "@/lib/phone";
@@ -66,6 +68,8 @@ function useReturnPath(fallback: string): string {
 export function LoginForm() {
   const router = useRouter();
   const returnTo = useReturnPath("/dashboard");
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const { signIn } = useSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -97,7 +101,7 @@ export function LoginForm() {
     <form onSubmit={submit} className="space-y-4" noValidate>
       <div>
         <label htmlFor="login-email" className={label}>
-          Email
+          {tr("auth.email")}
         </label>
         <input
           id="login-email"
@@ -114,7 +118,7 @@ export function LoginForm() {
 
       <div>
         <label htmlFor="login-password" className={label}>
-          Password
+          {tr("auth.password")}
         </label>
         <input
           id="login-password"
@@ -123,7 +127,7 @@ export function LoginForm() {
           autoComplete="current-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          placeholder="Your password"
+          placeholder={tr("auth.passwordPlaceholder")}
           className={field}
         />
       </div>
@@ -137,13 +141,13 @@ export function LoginForm() {
             onChange={(event) => setRemember(event.target.checked)}
             className="size-4 accent-[#8879b0]"
           />
-          Remember me
+          {tr("auth.remember")}
         </label>
         <Link
-          href="/forgot-password"
+          href={hrefFor(locale, "/forgot-password")}
           className="text-[13px] font-semibold text-coral hover:underline"
         >
-          Forgot Password
+          {tr("auth.forgot")}
         </Link>
       </div>
 
@@ -159,15 +163,15 @@ export function LoginForm() {
         className={cx(pillBase, pillSize.lg, pill.lavender, "w-full")}
       >
         {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
-        {pending ? "Signing in…" : "Sign In"}
+        {pending ? tr("auth.signingIn") : tr("auth.signIn")}
       </button>
 
       <GoogleButton returnTo="/dashboard" />
 
       <p className="pt-1 text-center text-[13px] text-taupe">
-        New to Azbakeya?{" "}
-        <Link href="/register" className="font-semibold text-charcoal hover:underline">
-          Create an account
+        {tr("auth.newHere")}{" "}
+        <Link href={hrefFor(locale, "/register")} className="font-semibold text-charcoal hover:underline">
+          {tr("auth.createAccount")}
         </Link>
       </p>
     </form>

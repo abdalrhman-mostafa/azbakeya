@@ -60,6 +60,10 @@ export const TRANSLATED_ROUTES = new Set([
   "/ar/plans",
   "/ar/dashboard",
   "/ar/messages",
+  "/ar/login",
+  "/ar/forgot-password",
+  "/ar/reset-password",
+  "/ar/verify-email",
 ]);
 
 /** Arabic routes that have an English twin under the bare path. */
