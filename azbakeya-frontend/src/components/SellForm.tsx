@@ -1129,7 +1129,11 @@ export function SellForm({
                   <button
                     type="button"
                     onClick={() => void removePhoto(photo)}
-                    aria-label={`Remove ${photo.file?.name ?? "this photo"}`}
+                    aria-label={
+                      locale === "ar"
+                        ? tr("sell.removePhoto")
+                        : `Remove ${photo.file?.name ?? "this photo"}`
+                    }
                     className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-none bg-cream-2 text-charcoal"
                   >
                     <XIcon size={14} />
@@ -1147,18 +1151,22 @@ export function SellForm({
                 <div className="mt-1.5 flex items-center justify-between">
                   <span className={cx("text-[11px] tabular-nums", photo.status === "failed" ? "text-coral" : "text-taupe")}>
                     {photo.status === "done"
-                      ? "Uploaded"
+                      ? locale === "ar" ? tr("sell.uploaded") : "Uploaded"
                       : photo.status === "uploading"
                         ? `${photo.progress}%`
                         : photo.status === "failed"
-                          ? "Not uploaded"
-                          : "Ready"}
+                          ? locale === "ar" ? tr("sell.notUploaded") : "Not uploaded"
+                          : locale === "ar" ? tr("sell.ready") : "Ready"}
                   </span>
                   <span className="flex gap-1">
                     <button
                       type="button"
                       onClick={() => move(index, -1)}
-                      aria-label={`Move ${photo.file?.name ?? "photo"} earlier`}
+                      aria-label={
+                        locale === "ar"
+                          ? tr("sell.moveEarlier")
+                          : `Move ${photo.file?.name ?? "photo"} earlier`
+                      }
                       className="rounded-none px-1.5 text-[12px] text-taupe hover:text-charcoal"
                     >
                       {locale === "ar" ? "→" : "←"}
@@ -1166,7 +1174,11 @@ export function SellForm({
                     <button
                       type="button"
                       onClick={() => move(index, 1)}
-                      aria-label={`Move ${photo.file?.name ?? "photo"} later`}
+                      aria-label={
+                        locale === "ar"
+                          ? tr("sell.moveLater")
+                          : `Move ${photo.file?.name ?? "photo"} later`
+                      }
                       className="rounded-none px-1.5 text-[12px] text-taupe hover:text-charcoal"
                     >
                       {locale === "ar" ? "←" : "→"}
