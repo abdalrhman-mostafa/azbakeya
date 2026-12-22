@@ -13,6 +13,7 @@ import { ApiError, apiGet, apiMutate } from "@/lib/api";
 import { facebookHref, whatsAppHref } from "@/lib/contact";
 import type { Locations } from "@/lib/live-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 export interface ProfileUser {
   id: string;
@@ -34,6 +35,7 @@ export interface ProfileUser {
  * books he has listed; this one never shows listings.
  */
 export function ProfileForm({ user, locations }: { user: ProfileUser; locations: Locations }) {
+  const locale = useLocale();
   const router = useRouter();
   const { refresh, signOut } = useSession();
 
@@ -279,7 +281,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
               <option value="">Choose</option>
               {locations.governorates.map((g) => (
                 <option key={g.id} value={g.name}>
-                  {g.name}
+                  {locale === "ar" && g.nameAr ? g.nameAr : g.name}
                 </option>
               ))}
             </select>
@@ -300,7 +302,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
               <option value="">Choose</option>
               {districts.map((d) => (
                 <option key={d.id} value={d.name}>
-                  {d.name}
+                  {locale === "ar" && d.nameAr ? d.nameAr : d.name}
                 </option>
               ))}
             </select>

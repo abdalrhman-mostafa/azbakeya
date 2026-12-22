@@ -424,7 +424,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
                 <option value="">{ready ? tr("reg.choose") : tr("reg.loading")}</option>
                 {locations.governorates.map((g) => (
                   <option key={g.id} value={g.name}>
-                    {g.name}
+                    {locale === "ar" && g.nameAr ? g.nameAr : g.name}
                   </option>
                 ))}
               </select>
@@ -441,7 +441,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
                 <option value="">{tr("reg.choose")}</option>
                 {branchDistricts.map((d) => (
                   <option key={d.id} value={d.name}>
-                    {d.name}
+                    {locale === "ar" && d.nameAr ? d.nameAr : d.name}
                   </option>
                 ))}
               </select>
@@ -508,7 +508,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
             <option value="">{ready ? tr("reg.choose") : tr("reg.loading")}</option>
             {locations.governorates.map((g) => (
               <option key={g.id} value={g.name}>
-                {g.name}
+                {locale === "ar" && g.nameAr ? g.nameAr : g.name}
               </option>
             ))}
           </select>
@@ -525,7 +525,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
             <option value="">{tr("reg.choose")}</option>
             {districts.map((d) => (
               <option key={d.id} value={d.name}>
-                {d.name}
+                {locale === "ar" && d.nameAr ? d.nameAr : d.name}
               </option>
             ))}
           </select>
