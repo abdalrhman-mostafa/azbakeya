@@ -7,9 +7,14 @@ import { ConditionBadge, StatusBadge } from "@/components/Badges";
 import { HeartIcon, MapPinIcon } from "@/components/icons";
 import type { BookListing } from "@/data/types";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
+import { browseBase, hrefFor } from "@/lib/i18n/locales";
 
 export function FavoritesClient({ books }: { books: BookListing[] }) {
   const { ids, remove } = useFavorites();
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const saved = ids
     .map((id) => books.find((book) => book.id === id))
     .filter((book): book is BookListing => Boolean(book));
@@ -21,16 +26,16 @@ export function FavoritesClient({ books }: { books: BookListing[] }) {
           <HeartIcon size={22} />
         </span>
         <h2 className="mt-4 text-[19px] font-bold text-charcoal">
-          No saved books yet
+          {tr("empty.favoritesTitle")}
         </h2>
         <p className="mx-auto mt-2 max-w-sm text-[13.5px] leading-relaxed text-taupe">
-          Tap the heart on any listing and it waits here while you decide.
+          {tr("empty.favoritesBody")}
         </p>
         <Link
-          href="/browse"
+          href={browseBase(locale === "ar" ? "/ar/browse" : "/browse")}
           className={cx(pillBase, pillSize.md, pill.coral, "mt-6")}
         >
-          Browse Books
+          {tr("nav.browse")}
         </Link>
       </div>
     );
@@ -61,7 +66,7 @@ export function FavoritesClient({ books }: { books: BookListing[] }) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
-                    href={`/books/${book.id}`}
+                    href={`${locale === "ar" ? "/ar" : ""}/books/${book.id}`}
                     className="truncate text-[14.5px] font-semibold text-charcoal hover:underline"
                   >
                     {book.title}
@@ -75,8 +80,8 @@ export function FavoritesClient({ books }: { books: BookListing[] }) {
                   <ConditionBadge condition={book.condition} />
                   <span className="text-[13.5px] font-semibold text-charcoal tabular-nums">
                     {book.priceEgp === null
-                      ? "Exchange only"
-                      : `${book.priceAsEntered} EGP`}
+                      ? tr("book.exchangeOnly")
+                      : `${book.priceAsEntered} ${tr("unit.egp")}`}
                   </span>
                 </div>
                 <p className="mt-1.5 flex items-center gap-1 text-[12px] text-taupe">
@@ -85,8 +90,9 @@ export function FavoritesClient({ books }: { books: BookListing[] }) {
                 </p>
                 {!available && (
                   <p className="mt-2 text-[12px] font-medium text-coral">
-                    This copy is {book.status.toLowerCase()} and no longer
-                    available.
+                    {locale === "ar"
+                      ? tr("fav.gone").replace("{status}", book.status.toLowerCase())
+                      : `This copy is ${book.status.toLowerCase()} and no longer available.`}
                   </p>
                 )}
               </div>
@@ -95,17 +101,17 @@ export function FavoritesClient({ books }: { books: BookListing[] }) {
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-sand/60 pt-3">
               {available ? (
                 <Link
-                  href={`/books/${book.id}`}
+                  href={`${locale === "ar" ? "/ar" : ""}/books/${book.id}`}
                   className={cx(pillBase, pillSize.sm, pill.gradient)}
                 >
-                  Contact Seller
+                  {tr("listing.contactSeller")}
                 </Link>
               ) : (
                 <Link
-                  href="/browse"
+                  href={browseBase(locale === "ar" ? "/ar/browse" : "/browse")}
                   className={cx(pillBase, pillSize.sm, pill.oatmeal)}
                 >
-                  Find another copy
+                  {tr("book.findSimilar")}
                 </Link>
               )}
               <button
@@ -118,7 +124,7 @@ export function FavoritesClient({ books }: { books: BookListing[] }) {
                 )}
               >
                 <HeartIcon size={14} filled />
-                Remove from Favorites
+                {locale === "ar" ? tr("fav.remove") : "Remove from Favorites"}
               </button>
             </div>
           </li>
