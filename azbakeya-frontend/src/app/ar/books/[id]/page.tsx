@@ -13,19 +13,15 @@ import { FavoriteCount } from "@/components/FavoriteButton";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
 import { ChevronRightIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
 import { liveListing, liveSeller } from "@/lib/live";
-import { formatCount, formatDate, todayInCairo } from "@/lib/format";
+import { formatCount, formatDate, relativeDays, todayInCairo } from "@/lib/format";
 import { cx } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 
 type Tr = (id: StringId) => string;
 
-function relativeAr(iso: string, tr: Tr): string {
-  const days = Math.max(0, Math.round((new Date(todayInCairo()).getTime() - new Date(iso).getTime()) / 86_400_000));
-  if (days === 0) return tr("time.today");
-  if (days === 1) return tr("time.yesterday");
-  if (days < 7) return tr("time.days").replace("{n}", String(days));
-  if (days < 30) return tr("time.weeks").replace("{n}", String(Math.floor(days / 7)));
-  return tr("time.months").replace("{n}", String(Math.floor(days / 30)));
+function relativeAr(iso: string): string {
+  // One helper for every Arabic "how long ago", so the counted days and months agree everywhere.
+  return relativeDays(iso, todayInCairo(), "ar");
 }
 
 function conditionLabel(value: string, tr: Tr): string {
@@ -139,7 +135,7 @@ export default async function ArabicBookPage({
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <ConditionBadge condition={book.condition} />
             <ListingTypeBadge type={book.listingType} />
-            <span className="t-meta text-muted">{tr("book.listed").replace("{time}", relativeAr(book.listedAt, tr))}</span>
+            <span className="t-meta text-muted">{tr("book.listed").replace("{time}", relativeAr(book.listedAt))}</span>
           </div>
 
           <div className="mt-6 flex items-end justify-between gap-4 border-y border-rule-2 py-4">

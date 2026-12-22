@@ -1,3 +1,5 @@
+import { count } from "@/lib/i18n/plural";
+
 export function formatEgp(value: number): string {
   return new Intl.NumberFormat("en-EG", {
     maximumFractionDigits: 0,
@@ -40,17 +42,10 @@ export function formatDate(iso: string): string {
   return `${get("day")} ${get("month")} ${get("year")}`;
 }
 
-const AR_RELATIVE = {
-  today: "اليوم",
-  yesterday: "أمس",
-  days: (n: number) => `قبل ${n} أيام`,
-  weekOne: "قبل أسبوع",
-  weekTwo: "قبل أسبوعين",
-  weeks: (n: number) => `قبل ${n} أسابيع`,
-  monthOne: "قبل شهر",
-  monthTwo: "قبل شهرين",
-  months: (n: number) => `قبل ${n} أشهر`,
-};
+// Eleven and above take the singular accusative: قبل 15 يومًا, not قبل 15 أيام.
+const AR_DAYS = { one: "قبل يوم", two: "قبل يومين", few: "قبل {n} أيام", many: "قبل {n} يومًا" };
+const AR_WEEKS = { one: "قبل أسبوع", two: "قبل أسبوعين", few: "قبل {n} أسابيع", many: "قبل {n} أسبوعًا" };
+const AR_MONTHS = { one: "قبل شهر", two: "قبل شهرين", few: "قبل {n} أشهر", many: "قبل {n} شهرًا" };
 
 /**
  * How long ago, in the reader's language. The Arabic phrase carries its own preposition, so it
@@ -63,17 +58,11 @@ export function relativeDays(iso: string, todayIso = todayInCairo(), locale = "e
   const weeks = Math.floor(days / 7);
   const months = Math.floor(days / 30);
   if (locale === "ar") {
-    if (days === 0) return AR_RELATIVE.today;
-    if (days === 1) return AR_RELATIVE.yesterday;
-    if (days < 7) return AR_RELATIVE.days(days);
-    if (days < 30) {
-      if (weeks === 1) return AR_RELATIVE.weekOne;
-      if (weeks === 2) return AR_RELATIVE.weekTwo;
-      return AR_RELATIVE.weeks(weeks);
-    }
-    if (months === 1) return AR_RELATIVE.monthOne;
-    if (months === 2) return AR_RELATIVE.monthTwo;
-    return AR_RELATIVE.months(months);
+    if (days === 0) return "اليوم";
+    if (days === 1) return "أمس";
+    if (days < 7) return count(days, AR_DAYS);
+    if (days < 30) return count(weeks, AR_WEEKS);
+    return count(months, AR_MONTHS);
   }
   if (days === 0) return "today";
   if (days === 1) return "yesterday";

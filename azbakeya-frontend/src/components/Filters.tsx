@@ -208,9 +208,11 @@ export function Filters({
                 onClick={() => setOpen(false)}
                 className={cx(pillBase, pillSize.lg, pill.lavender, "w-full")}
               >
-                {resultCount === 1
-                  ? tr("browse.showBookOne").replace("{n}", String(resultCount))
-                  : tr("browse.showBooks").replace("{n}", String(resultCount))}
+                {countLabel(resultCount, {
+                  one: tr("browse.showBookOne"),
+                  few: tr("browse.showBooksFew"),
+                  many: tr("browse.showBooks"),
+                })}
               </button>
             </div>
           </div>
@@ -255,9 +257,11 @@ function FilterControls({
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <p className="text-[13px] font-semibold text-charcoal tabular-nums">
-          {resultCount === 1
-            ? tr("browse.resultOne").replace("{n}", String(resultCount))
-            : tr("browse.results").replace("{n}", String(resultCount))}
+          {countLabel(resultCount, {
+            one: tr("browse.resultOne"),
+            few: tr("browse.resultsFew"),
+            many: tr("browse.results"),
+          })}
         </p>
         {hasFilters && (
           <button
@@ -598,4 +602,16 @@ function Field({
       {children}
     </div>
   );
+}
+
+/**
+ * A counted noun in the reader's language. Arabic changes the noun again from eleven, where the
+ * number takes the singular accusative; English only has one and the rest.
+ */
+function countLabel(
+  n: number,
+  forms: { one: string; few: string; many: string },
+): string {
+  const form = n === 1 ? forms.one : n >= 3 && n <= 10 ? forms.few : forms.many;
+  return form.replace("{n}", String(n));
 }
