@@ -8,6 +8,7 @@ import { UnreadBadge } from "@/components/UnreadBadge";
 import { formatTime, relativeDays } from "@/lib/format";
 import { usePresence } from "@/lib/motion";
 import { cx } from "@/lib/ui";
+import { hrefFor } from "@/lib/i18n/locales";
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 
@@ -61,11 +62,7 @@ export function NotificationMenu() {
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
           aria-haspopup="menu"
-          aria-label={
-            unreadCount > 0
-              ? `Notifications, ${unreadCount} unread`
-              : "Notifications"
-          }
+          aria-label={t(locale, "notif.aria")}
           className="relative flex size-11 items-center justify-center rounded-none text-charcoal/75 transition-colors duration-[140ms] ease-out hover:bg-oatmeal hover:text-charcoal"
         >
           <BellIcon size={19} />
@@ -75,7 +72,7 @@ export function NotificationMenu() {
         {menu.mounted && (
           <div
             role="menu"
-            aria-label="Notifications"
+            aria-label={t(locale, "notif.aria")}
             data-origin="top-right"
             data-state={menu.state}
             className="menu-pop absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-none bg-white border border-rule-2"
@@ -126,7 +123,7 @@ export function NotificationMenu() {
               ))}
             </ul>
             <Link
-              href="/notifications"
+              href={hrefFor(locale, "/notifications")}
               onClick={() => setOpen(false)}
               className="block border-t border-sand/60 px-4 py-3 text-center text-[12.5px] font-semibold text-charcoal transition-colors duration-[140ms] hover:bg-ivory"
             >
