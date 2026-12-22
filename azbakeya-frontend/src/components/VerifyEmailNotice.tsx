@@ -14,6 +14,8 @@ import { useEffect, useState } from "react";
 import { apiGet, apiMutate, ApiError } from "@/lib/api";
 import { AlertIcon, CheckIcon, SpinnerIcon, XIcon } from "@/components/icons";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 /** Session scope: put away for this visit, back on the next one while the address is unconfirmed. */
 const DISMISSED_KEY = "azb-verify-email-dismissed";
@@ -21,6 +23,8 @@ const DISMISSED_KEY = "azb-verify-email-dismissed";
 type State = "loading" | "hidden" | "shown" | "sending" | "sent" | "error";
 
 export function VerifyEmailNotice({ className }: { className?: string }) {
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const [state, setState] = useState<State>("loading");
   const [email, setEmail] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -73,13 +77,13 @@ export function VerifyEmailNotice({ className }: { className?: string }) {
         return;
       }
       setState("error");
-      setMessage("The email could not be sent just now. Try again in a minute.");
+      setMessage(tr("verify.failed"));
     } catch (cause: unknown) {
       setState("error");
       setMessage(
         cause instanceof ApiError && cause.status === 429
-          ? "A few links have gone out already. Wait a minute before asking for another."
-          : "The email could not be sent just now. Try again in a minute.",
+          ? tr("verify.throttled")
+          : tr("verify.failed"),
       );
     }
   }
@@ -88,7 +92,7 @@ export function VerifyEmailNotice({ className }: { className?: string }) {
 
   return (
     <section
-      aria-label="Confirm your email address"
+      aria-label={tr("verify.title")}
       className={cx("border border-rule-2 bg-cream-2", className)}
     >
       <div className="flex flex-wrap items-start gap-4 px-4 py-4 sm:px-5">
@@ -98,7 +102,7 @@ export function VerifyEmailNotice({ className }: { className?: string }) {
 
         <div className="min-w-0 flex-1 basis-full sm:basis-0">
           <p className="text-[9.5px] font-medium tracking-[0.2em] uppercase text-accent">
-            {state === "sent" ? "Confirmation sent" : "Email not confirmed"}
+            {state === "sent" ? tr("verify.badgeSent") : tr("verify.badge")}
           </p>
           <p className="mt-1.5 max-w-2xl text-[13.5px] leading-relaxed break-words text-brown">
             {state === "sent" ? (
@@ -130,13 +134,13 @@ export function VerifyEmailNotice({ className }: { className?: string }) {
               className={cx(pillBase, pillSize.md, pill.oatmeal)}
             >
               {state === "sending" && <SpinnerIcon size={15} className="animate-spin" />}
-              {state === "sending" ? "Sending…" : "Resend the link"}
+              {state === "sending" ? tr("verify.sending") : tr("verify.resend")}
             </button>
           )}
           <button
             type="button"
             onClick={dismiss}
-            aria-label="Dismiss this notice"
+            aria-label={tr("verify.dismiss")}
             className="flex size-11 items-center justify-center border border-transparent text-muted transition-colors duration-[140ms] ease-out hover:border-rule hover:text-brown"
           >
             <XIcon size={16} />

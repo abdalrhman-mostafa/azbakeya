@@ -58,6 +58,7 @@ export const TRANSLATED_ROUTES = new Set([
   "/ar/favorites",
   "/ar/about",
   "/ar/plans",
+  "/ar/dashboard",
 ]);
 
 /** Arabic routes that have an English twin under the bare path. */

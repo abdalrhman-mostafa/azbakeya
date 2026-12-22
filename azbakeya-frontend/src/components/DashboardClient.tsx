@@ -21,6 +21,9 @@ import type { BookListing, ListingStatus } from "@/data/types";
 import { formatCount, formatDate } from "@/lib/format";
 import type { SellerNumbers } from "@/lib/live";
 import { cx, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
+import { hrefFor } from "@/lib/i18n/locales";
 
 // The moves the seller may actually make, matching ListingTransitions in the API. The dashboard used
 // to offer Hide, which no seller-assignable status exists for (pressing it sent ACTIVE while the row
@@ -52,6 +55,8 @@ export function DashboardClient({
   numbers: SellerNumbers;
 }) {
   const router = useRouter();
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const [items, setItems] = useState<BookListing[]>(seed);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -65,7 +70,7 @@ export function DashboardClient({
       setFailure(null);
       router.refresh();
     } catch (cause) {
-      setFailure(cause instanceof Error ? cause.message : "That status change did not go through.");
+      setFailure(cause instanceof Error ? cause.message : tr("dash.statusFailed"));
     }
   }
   const [pendingDelete, setPendingDelete] = useState<BookListing | null>(null);
@@ -91,13 +96,13 @@ export function DashboardClient({
   return (
     <div>
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <Metric label="Active listings" value={metrics.active} icon={<BookIcon size={17} />} />
-        <Metric label="Reserved" value={metrics.reserved} icon={<BookIcon size={17} />} />
-        <Metric label="Sold" value={metrics.sold} icon={<BookIcon size={17} />} />
-        <Metric label="Total favorites" value={metrics.favorites} icon={<HeartIcon size={17} />} />
-        <Metric label="Listing views" value={metrics.views} icon={<EyeIcon size={17} />} />
+        <Metric label={tr("dash.metricActive")} value={metrics.active} icon={<BookIcon size={17} />} />
+        <Metric label={tr("dash.statusReserved")} value={metrics.reserved} icon={<BookIcon size={17} />} />
+        <Metric label={tr("dash.statusSold")} value={metrics.sold} icon={<BookIcon size={17} />} />
+        <Metric label={tr("dash.metricFavorites")} value={metrics.favorites} icon={<HeartIcon size={17} />} />
+        <Metric label={tr("dash.metricViews")} value={metrics.views} icon={<EyeIcon size={17} />} />
         <Metric
-          label="Contacts asked for"
+          label={tr("dash.metricContacts")}
           value={metrics.contacts}
           icon={<MessageIcon size={17} />}
         />
@@ -111,10 +116,10 @@ export function DashboardClient({
 
       <section className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className={sectionTitle}>My Listings</h2>
-          <Link href="/sell" className={cx(pillBase, pillSize.md, pill.coral)}>
+          <h2 className={sectionTitle}>{tr("dash.listTitle")}</h2>
+          <Link href={hrefFor(locale, "/sell")} className={cx(pillBase, pillSize.md, pill.coral)}>
             <PlusIcon size={16} />
-            Create a listing
+            {tr("dash.createListing")}
           </Link>
         </div>
 
@@ -143,14 +148,20 @@ export function DashboardClient({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
-                        href={`/books/${listing.id}`}
+                        href={hrefFor(locale, `/books/${listing.id}`)}
                         className="truncate text-[14.5px] font-semibold text-charcoal hover:underline"
                       >
                         {listing.title}
                       </Link>
                       <StatusBadge
                         status={listing.status}
-                        label={listing.status === "Expired" ? "Removed" : undefined}
+                        label={
+                          listing.status === "Expired"
+                            ? tr("dash.statusRemoved")
+                            : listing.status === "Reserved"
+                              ? tr("dash.statusReserved")
+                              : undefined
+                        }
                       />
                     </div>
                     <p className="mt-0.5 truncate text-[12.5px] text-author">
@@ -202,7 +213,7 @@ export function DashboardClient({
                             : pill.oatmeal,
                       )}
                     >
-                      {labelFor(status)}
+                      {labelFor(status, tr)}
                     </button>
                   ))}
 
@@ -215,7 +226,7 @@ export function DashboardClient({
                   </Link>
 
                   <Link
-                    href={`/books/${listing.id}`}
+                    href={hrefFor(locale, `/books/${listing.id}`)}
                     className={cx(pillBase, pillSize.sm, pill.ghost)}
                   >
                     View
@@ -246,8 +257,8 @@ export function DashboardClient({
       <Modal
         open={pendingDelete !== null}
         onClose={() => setPendingDelete(null)}
-        title="Delete this listing?"
-        description="It leaves the shop and moves to the bottom of this list as Removed. You can publish it again whenever you want."
+        title={tr("dash.deleteTitle")}
+        description={tr("dash.deleteBody")}
         size="sm"
         footer={
           <div className="flex gap-2">
@@ -256,7 +267,7 @@ export function DashboardClient({
               onClick={() => setPendingDelete(null)}
               className={cx(pillBase, pillSize.md, pill.oatmeal, "flex-1")}
             >
-              Keep listing
+              {tr("dash.keepListing")}
             </button>
             <button
               type="button"
@@ -268,7 +279,7 @@ export function DashboardClient({
               }}
               className={cx(pillBase, pillSize.md, pill.coral, "flex-1")}
             >
-              Delete listing
+              {tr("dash.deleteListing")}
             </button>
           </div>
         }
@@ -277,16 +288,16 @@ export function DashboardClient({
   );
 }
 
-function labelFor(status: ListingStatus): string {
+function labelFor(status: ListingStatus, tr: (id: StringId) => string): string {
   switch (status) {
     case "Active":
-      return "Publish";
+      return tr("dash.publish");
     case "Reserved":
-      return "Mark reserved";
+      return tr("dash.markReserved");
     case "Sold":
-      return "Mark sold";
+      return tr("dash.markSold");
     case "Hidden":
-      return "Hide";
+      return tr("dash.hide");
     default:
       return status;
   }
