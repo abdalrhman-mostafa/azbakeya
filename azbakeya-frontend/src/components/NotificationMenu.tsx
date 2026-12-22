@@ -127,7 +127,7 @@ export function NotificationMenu() {
               onClick={() => setOpen(false)}
               className="block border-t border-sand/60 px-4 py-3 text-center text-[12.5px] font-semibold text-charcoal transition-colors duration-[140ms] hover:bg-ivory"
             >
-              See all notifications
+              {t(locale, "notif.seeAll")}
             </Link>
           </div>
         )}
