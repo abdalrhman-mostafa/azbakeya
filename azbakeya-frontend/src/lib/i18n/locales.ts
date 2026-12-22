@@ -88,6 +88,17 @@ export function hasTranslation(pathname: string): boolean {
   );
 }
 
+/**
+ * The same page in the other language. A reader who switches language is reading a page, not
+ * looking for a home page, so the switch has to land where they were.
+ */
+export function otherLocalePath(pathname: string): string {
+  if (pathname === "/") return "/ar";
+  if (pathname === "/ar") return "/";
+  if (pathname.startsWith("/ar/")) return pathname.slice(3);
+  return `/ar${pathname}`;
+}
+
 /** The catalogue's path in the language of the page you are on. */
 export function browseBase(pathname: string): string {
   return pathname.startsWith("/ar") ? "/ar/browse" : "/browse";

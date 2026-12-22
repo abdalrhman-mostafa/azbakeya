@@ -20,7 +20,7 @@ import { NotificationMenu } from "@/components/NotificationMenu";
 import { UnreadBadge } from "@/components/UnreadBadge";
 import { useNotifications } from "@/components/notifications-store";
 import { Wordmark, WordmarkLatin } from "@/components/Wordmark";
-import { hrefFor, LOCALE_LABEL, hasTranslation, otherLocale } from "@/lib/i18n/locales";
+import { hrefFor, LOCALE_LABEL, hasTranslation, otherLocale, otherLocalePath } from "@/lib/i18n/locales";
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { usePresence } from "@/lib/motion";
@@ -34,8 +34,7 @@ function LocaleSwitch({ locale }: { locale: "ar" | "en" }) {
   // The switch names the other language, so it has to land on the same page in it rather than on a
   // home page: a reader who is browsing the catalogue switches the catalogue.
   const pathname = usePathname();
-  const href =
-    locale === "ar" ? (pathname === "/" ? "/ar" : `/ar${pathname}`) : pathname.slice(3) || "/";
+  const href = otherLocalePath(pathname);
   return (
     <Link
       href={href}
@@ -304,7 +303,7 @@ export function SiteNav() {
 
           {switchLocale && (
             <Link
-              href={switchLocale === "ar" ? "/ar" : pathname.startsWith("/ar/") ? pathname.slice(3) : "/"}
+              href={otherLocalePath(pathname)}
               hrefLang={switchLocale}
               lang={switchLocale}
               onClick={() => setMobileOpen(false)}
