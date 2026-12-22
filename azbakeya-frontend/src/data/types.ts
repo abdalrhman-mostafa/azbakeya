@@ -162,6 +162,9 @@ export interface AppNotification {
   at: string;
   unread: boolean;
   href: string;
+  /** The same line in Arabic, written by the API with the notification. Falls back to English. */
+  titleAr?: string | null;
+  bodyAr?: string | null;
 }
 
 export interface Report {

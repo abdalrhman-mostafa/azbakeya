@@ -57,6 +57,8 @@ interface ApiNotification {
   type: string;
   titleEn: string;
   bodyEn: string;
+  titleAr?: string | null;
+  bodyAr?: string | null;
   entityId: string | null;
   readAt: string | null;
   createdAt: string;
@@ -104,6 +106,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           kind: KINDS[item.type] ?? "listing-status",
           title: item.titleEn,
           body: item.bodyEn,
+          titleAr: item.titleAr ?? null,
+          bodyAr: item.bodyAr ?? null,
           at: item.createdAt,
           unread: item.readAt === null,
           href: hrefFor(item),

@@ -109,10 +109,10 @@ export function NotificationMenu() {
                     />
                     <span className="min-w-0">
                       <span className="block truncate text-[13px] font-semibold text-charcoal">
-                        {item.title}
+                        {locale === "ar" ? item.titleAr || item.title : item.title}
                       </span>
                       <span className="mt-0.5 block line-clamp-2 text-[12px] text-taupe">
-                        {item.body}
+                        {locale === "ar" ? item.bodyAr || item.body : item.body}
                       </span>
                       <span className="mt-1 block text-[11px] text-taupe tabular-nums">
                         {relativeDays(item.at, undefined, locale)} · {formatTime(item.at)}

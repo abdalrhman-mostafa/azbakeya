@@ -83,10 +83,10 @@ export function NotificationsClient() {
               />
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-semibold text-charcoal">
-                  {item.title}
+                  {locale === "ar" ? item.titleAr || item.title : item.title}
                 </p>
                 <p className="mt-1 text-[13px] leading-relaxed break-words text-taupe">
-                  {item.body}
+                  {locale === "ar" ? item.bodyAr || item.body : item.body}
                 </p>
                 <p className="mt-1.5 text-[11.5px] text-taupe tabular-nums">
                   {relativeDays(item.at, undefined, locale)} · {formatTime(item.at)}
