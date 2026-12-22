@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { authorMatches, normaliseTitle, titleMatches, titleWords } from "./covers.ts";
+import { authorMatches, firstCover, normaliseTitle, titleMatches, titleWords } from "./covers.ts";
 
 /**
  * The title matcher is the only thing standing between a listing and someone else's cover, so it is
@@ -54,4 +54,33 @@ test("a title alone cannot carry a listing to someone else's edition", () => {
   // With the author given, the same title still has to be the same author.
   assert.equal(authorMatches("Paulo Coelho", "Paulo Coelho"), true);
   assert.equal(authorMatches("Paulo Coelho", "Ben Jonson"), false);
+});
+
+/**
+ * What a chain of sources may conclude. The difference between "no cover" and "could not ask" is
+ * the difference between an answer the site may remember for an hour and one it has to ask again,
+ * and a spent Google quota must not turn every Arabic title into the second.
+ */
+test("a source that refused to be asked does not erase another source's miss", async () => {
+  const answer = await firstCover([
+    { source: "open-library", run: async () => ({ kind: "none" as const }) },
+    { source: "google-books", run: async () => ({ kind: "silent" as const }) },
+  ]);
+  assert.deepEqual(answer, { cover: null, definite: true });
+});
+
+test("nothing but silence is not a fact", async () => {
+  const answer = await firstCover([
+    { source: "open-library", run: async () => ({ kind: "silent" as const }) },
+    { source: "google-books", run: async () => ({ kind: "silent" as const }) },
+  ]);
+  assert.deepEqual(answer, { cover: null, definite: false });
+});
+
+test("a source that failed still ends the chain without an answer", async () => {
+  const answer = await firstCover([
+    { source: "open-library", run: async () => ({ kind: "none" as const }) },
+    { source: "google-books", run: async () => ({ kind: "unknown" as const }) },
+  ]);
+  assert.deepEqual(answer, { cover: null, definite: false });
 });

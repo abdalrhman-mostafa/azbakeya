@@ -90,7 +90,12 @@ export type CoverAnswer = { cover: Cover | null; definite: boolean };
  * What one upstream said. The difference between the last two is the whole point: a book with no
  * cover upstream is a fact worth remembering, while a timeout or a spent quota is not an answer.
  */
-type Attempt = { kind: "cover"; bytes: Buffer } | { kind: "none" } | { kind: "unknown" };
+type Attempt =
+  | { kind: "cover"; bytes: Buffer }
+  | { kind: "none" }
+  /** The source was not asked at all, because it is known to be refusing everyone right now. */
+  | { kind: "silent" }
+  | { kind: "unknown" };
 
 const pending = new Map<string, Promise<CoverAnswer>>();
 /** Failed lookups, in memory only, so one page view does not pay for the same timeout twice. */
@@ -161,15 +166,19 @@ interface Source {
  * ends the chain with no answer rather than handing the book to the next source: that substitution
  * is what put two different pictures on one ISBN.
  */
-async function firstCover(sources: Source[]): Promise<CoverAnswer> {
+export async function firstCover(sources: Source[]): Promise<CoverAnswer> {
+  let asked = 0;
   for (const source of sources) {
     const attempt = await source.run();
     if (attempt.kind === "cover") {
       return { cover: { bytes: attempt.bytes, source: source.source }, definite: true };
     }
     if (attempt.kind === "unknown") return { cover: null, definite: false };
+    // A source that refused to be asked is not a source that said no: it cannot make the answer a
+    // fact, and it cannot take away the fact another source gave.
+    if (attempt.kind === "none") asked++;
   }
-  return { cover: null, definite: true };
+  return { cover: null, definite: asked > 0 };
 }
 
 /** Runs one lookup per key, sharing an in-flight request and remembering the answer on disk. */
@@ -227,8 +236,12 @@ function largestThumbnail(thumbnail: string): string {
     .replace(/&edge=curl/, "");
 }
 
-async function googleVolumes(query: string): Promise<{ items: GoogleVolume[] | null; failed: boolean }> {
-  if (!googleBooksAllowed()) return { items: null, failed: true };
+async function googleVolumes(
+  query: string,
+): Promise<{ items: GoogleVolume[] | null; failed: boolean; skipped: boolean }> {
+  // A spent quota is not this book's answer. Saying so lets the other source's "no cover" stand,
+  // and a miss that is a fact is one the browser and the disk are allowed to remember.
+  if (!googleBooksAllowed()) return { items: null, failed: false, skipped: true };
   try {
     const response = await fetch(
       `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=5&country=US`,
@@ -239,18 +252,21 @@ async function googleVolumes(query: string): Promise<{ items: GoogleVolume[] | n
     );
     if (!response.ok) {
       noteGoogleStatus(response.status);
-      return { items: null, failed: true };
+      // A spent quota or a throttled address is the same thing: Google is not answering anyone for
+      // the next hour, so this book's "no cover" from the other source stands.
+      const refusing = response.status === 429 || response.status === 403;
+      return { items: null, failed: !refusing, skipped: refusing };
     }
     const body = (await response.json()) as { items?: GoogleVolume[] };
-    return { items: body.items ?? [], failed: false };
+    return { items: body.items ?? [], failed: false, skipped: false };
   } catch {
-    return { items: null, failed: true };
+    return { items: null, failed: true, skipped: false };
   }
 }
 
 async function fromGoogleBooksIsbn(isbn: string): Promise<Attempt> {
-  const { items, failed } = await googleVolumes(`isbn:${isbn}`);
-  if (!items) return failed ? { kind: "unknown" } : { kind: "none" };
+  const { items, failed, skipped } = await googleVolumes(`isbn:${isbn}`);
+  if (!items) return skipped ? { kind: "silent" } : failed ? { kind: "unknown" } : { kind: "none" };
 
   for (const item of items) {
     const info = item.volumeInfo;
@@ -408,8 +424,8 @@ async function fromOpenLibrarySearch(title: string, author: string | null): Prom
 
 async function fromGoogleBooksSearch(title: string, author: string | null): Promise<Attempt> {
   const query = author ? `intitle:"${title}" inauthor:"${author}"` : `intitle:"${title}"`;
-  const { items, failed } = await googleVolumes(query);
-  if (!items) return failed ? { kind: "unknown" } : { kind: "none" };
+  const { items, failed, skipped } = await googleVolumes(query);
+  if (!items) return skipped ? { kind: "silent" } : failed ? { kind: "unknown" } : { kind: "none" };
 
   for (const item of items) {
     const info = item.volumeInfo;
