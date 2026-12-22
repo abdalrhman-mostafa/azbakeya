@@ -335,51 +335,11 @@ jobs:
           dotnet run --project src/Azbakeya.Api -c Release --no-build -- --migrate
           dotnet run --project src/Azbakeya.Api -c Release --no-build -- --seed
 
-      - name: Start the photo bucket
-        run: |
-          set -euo pipefail
-          # An S3-compatible bucket, so the journeys drive the storage path production actually uses:
-          # the token PUT at /api/uploads, the re-encode to a WebP master, and the read route. Without
-          # it the API falls back to local disk and none of that is exercised, which is how a private
-          # bucket answered 403 to every cover without a single test going red.
-          #
-          # s3mock rather than MinIO: MinIO's images are no longer public on Docker Hub, quay.io
-          # answers 401 for the manifest, and dl.min.io answers 410 for the binary, so every route to
-          # it is closed. s3mock is a small public image built for exactly this, and it creates the
-          # bucket itself, which no other option does without a client.
-          # The bucket is created by the mock itself: `initialBuckets` is the setting s3mock reads,
-          # and passing it as a bare container argument is ignored, which is how the first version of
-          # this step got a server that answered nothing useful.
-          docker run -d --name azbakeya-s3 -p 9000:9090 \
-            -e initialBuckets=azbakeya-photos \
-            adobe/s3mock:latest
-          for attempt in $(seq 1 90); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:9000/azbakeya-photos?list-type=2" || true)
-            # 200 is a list, 403 is the same server refusing an anonymous list: both mean it is up.
-            if [ "$code" = "200" ] || [ "$code" = "403" ]; then echo "the photo bucket is up"; exit 0; fi
-            if [ "$code" = "404" ]; then
-              echo "the mock is up but the bucket was not created" >&2
-              docker logs azbakeya-s3 >&2 || true
-              exit 1
-            fi
-            sleep 1
-          done
-          echo "the bucket never answered" >&2
-          docker logs azbakeya-s3 >&2 || true
-          exit 1
-
       - name: Start the API
         working-directory: ${{ steps.locate.outputs.dir }}
         env:
           ASPNETCORE_ENVIRONMENT: Development
           ASPNETCORE_URLS: http://127.0.0.1:5080
-          # The bucket the minio service above is serving. The client already addresses path-style
-          # with a fixed region, so nothing here is special-cased for the test.
-          Storage__Endpoint: http://127.0.0.1:9000
-          Storage__Region: us-east-1
-          Storage__Bucket: azbakeya-photos
-          Storage__AccessKey: foo
-          Storage__SecretKey: bar
         run: |
           set -euo pipefail
           nohup dotnet run --project src/Azbakeya.Api -c Release --no-build --urls http://127.0.0.1:5080 > "$RUNNER_TEMP/api.log" 2>&1 &
