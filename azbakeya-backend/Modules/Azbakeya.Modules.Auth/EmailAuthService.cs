@@ -73,25 +73,18 @@ public sealed class EmailAuthService
 
         await _tokens.IssueAsync(user.Id, EmailTokenPurposes.VerifyEmail, _tokenService.Hash(token), expiresAt, ip, ct);
 
-        var link = $"{Site}/verify-email?token={Uri.EscapeDataString(token)}";
-        await _email.SendAsync(new EmailMessage(
-            user.Email,
+        var link = EmailCopy.Link(Site, user.PreferredLanguage, $"/verify-email?token={Uri.EscapeDataString(token)}");
+        var hours = Math.Max(_options.VerifyTokenHours, 1);
+        var copy = EmailCopy.Build(
+            user.PreferredLanguage,
             "Confirm your email address on Azbakeya",
-            $"""
-            Hello {user.FullName},
-
-            Confirm this address so buyers and sellers know the account is yours. The link works once
-            and expires in {Math.Max(_options.VerifyTokenHours, 1)} hours:
-
-            {link}
-
-            أهلاً {user.FullName}،
-            اضغط على الرابط لتأكيد بريدك على أزبكية. الرابط يشتغل مرة واحدة وينتهي بعد {Math.Max(_options.VerifyTokenHours, 1)} ساعة.
-
-            If you did not create an Azbakeya account, ignore this message: nothing has changed.
-            """,
-            $"<p>Hello {user.FullName},</p><p>Confirm this address so buyers and sellers know the account is yours. The link works once and expires in {Math.Max(_options.VerifyTokenHours, 1)} hours.</p><p><a href=\"{link}\">Confirm my email address</a></p><p dir=\"rtl\">اضغط على الرابط لتأكيد بريدك على أزبكية. الرابط يشتغل مرة واحدة وينتهي بعد {Math.Max(_options.VerifyTokenHours, 1)} ساعة.</p><p>If you did not create an Azbakeya account, ignore this message.</p>"),
-            ct);
+            $"Hello {user.FullName},\n\nConfirm this address so buyers and sellers know the account is yours. The link works once and expires in {hours} hours.\n\nIf you did not create an Azbakeya account, ignore this message: nothing has changed.",
+            "أكّد بريدك",
+            "أهلاً بك في أزبكية. أكّد بريدك من الرابط أدناه ليصبح حسابك جاهزًا.",
+            "Confirm my email address",
+            link,
+            "أكّد بريدي");
+        await _email.SendAsync(new EmailMessage(user.Email, copy.Subject, copy.TextBody, copy.HtmlBody), ct);
 
         return true;
     }
@@ -105,7 +98,34 @@ public sealed class EmailAuthService
             _tokenService.Hash(token.Trim()), EmailTokenPurposes.VerifyEmail, _clock.UtcNow, ct);
         if (userId is not { } id) return false;
 
-        return await _users.SetEmailVerifiedAsync(id, _clock.UtcNow, ct);
+        var confirmed = await _users.SetEmailVerifiedAsync(id, _clock.UtcNow, ct);
+        if (!confirmed) return false;
+
+        // The confirmation is done whether or not the welcome goes out, so a mail server that is
+        // down cannot turn a spent link into a failed one.
+        try
+        {
+            var user = await _users.FindByIdAsync(id, ct);
+            if (user?.Email is not null)
+            {
+                var welcome = EmailCopy.Build(
+                    user.PreferredLanguage,
+                    "Your Azbakeya account is ready",
+                    $"Hello {user.FullName},\n\nYour account is ready. List your first book, and listing is free.",
+                    "حسابك جاهز",
+                    "حسابك جاهز. اعرض أول كتاب، والعرض مجاني.",
+                    "List a book",
+                    EmailCopy.Link(Site, user.PreferredLanguage, "/sell"),
+                    "اعرض كتابًا");
+                await _email.SendAsync(new EmailMessage(user.Email, welcome.Subject, welcome.TextBody, welcome.HtmlBody), ct);
+            }
+        }
+        catch
+        {
+            // Nothing to do: the address is confirmed either way.
+        }
+
+        return true;
     }
 
     // ------------------------------------------------------------------ password reset
@@ -131,24 +151,17 @@ public sealed class EmailAuthService
 
         await _tokens.IssueAsync(user.Id, EmailTokenPurposes.ResetPassword, _tokenService.Hash(token), expiresAt, ip, ct);
 
-        var link = $"{Site}/reset-password?token={Uri.EscapeDataString(token)}";
-        await _email.SendAsync(new EmailMessage(
-            user.Email,
+        var link = EmailCopy.Link(Site, user.PreferredLanguage, $"/reset-password?token={Uri.EscapeDataString(token)}");
+        var copy = EmailCopy.Build(
+            user.PreferredLanguage,
             "Choose a new Azbakeya password",
-            $"""
-            Hello {user.FullName},
-
-            Someone asked to reset the password on this address. The link works once and expires in
-            {minutes} minutes:
-
-            {link}
-
-            Choosing a new password signs out every other device.
-
-            إذا لم تطلب هذا، تجاهل الرسالة: كلمة السر القديمة لم تتغير.
-            """,
-            $"<p>Hello {user.FullName},</p><p>Someone asked to reset the password on this address. The link works once and expires in {minutes} minutes.</p><p><a href=\"{link}\">Choose a new password</a></p><p>Choosing a new password signs out every other device.</p><p dir=\"rtl\">إذا لم تطلب هذا، تجاهل الرسالة: كلمة السر القديمة لم تتغير.</p>"),
-            ct);
+            $"Hello {user.FullName},\n\nSomeone asked to reset the password on this address. The link works once and expires in {minutes} minutes. Choosing a new password signs out every other device.",
+            "تغيير كلمة المرور",
+            "طلبت تغيير كلمة المرور. الرابط أدناه صالح لساعة واحدة. إن لم تطلبه، تجاهل هذه الرسالة.",
+            "Choose a new password",
+            link,
+            "اختر كلمة مرور جديدة");
+        await _email.SendAsync(new EmailMessage(user.Email, copy.Subject, copy.TextBody, copy.HtmlBody), ct);
     }
 
     /// <summary>
