@@ -1005,7 +1005,14 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
   await page.waitForTimeout(700);
   // At phone width the sign-in link lives in the drawer, so open it first when the link is hidden.
   async function openDrawerIfNeeded(selector) {
-    const visible = page.locator(`${selector}:visible`).first();
+    // Every alternative needs its own :visible. Appending it to a comma-separated list binds it to
+    // the last one only, so the first alternative matches a link hidden in the phone drawer and the
+    // click waits on an element that will never appear.
+    const onlyVisible = selector
+      .split(',')
+      .map((part) => `${part.trim()}:visible`)
+      .join(', ');
+    const visible = page.locator(onlyVisible).first();
     if (await visible.count()) return visible;
     const burger = page.locator('button[aria-label="Open menu"]:visible').first();
     if (await burger.count()) {
@@ -1013,7 +1020,7 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
       // The drawer animates open; clicking before it settles finds the link but not the click.
       await page.waitForTimeout(800);
     }
-    return page.locator(`${selector}:visible`).first();
+    return page.locator(onlyVisible).first();
   }
   // A drawer link can be visible while its own container still swallows the pointer, so a click
   // that will not land falls back to focusing the link and pressing Enter, which is the same
