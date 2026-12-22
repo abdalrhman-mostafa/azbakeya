@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default async function ProfilePage() {
   const me = await apiGetServer<{ user: ProfileUser }>("/api/auth/me");
-  if (!me) redirect("/login");
+  if (!me) redirect("/login?next=/profile");
 
   const locations = await liveLocations();
 

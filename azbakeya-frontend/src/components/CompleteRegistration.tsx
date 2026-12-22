@@ -147,7 +147,7 @@ export function CompleteRegistration({
         />
       </Field>
       <p className="-mt-2 text-[11.5px] text-muted">
-        This is the number a buyer opens on WhatsApp when they want a book you listed.
+        {tr("reg.phoneHint")}.
       </p>
 
       <div className="grid grid-cols-2 gap-3">
