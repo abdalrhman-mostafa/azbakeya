@@ -347,12 +347,21 @@ jobs:
           # answers 401 for the manifest, and dl.min.io answers 410 for the binary, so every route to
           # it is closed. s3mock is a small public image built for exactly this, and it creates the
           # bucket itself, which no other option does without a client.
+          # The bucket is created by the mock itself: `initialBuckets` is the setting s3mock reads,
+          # and passing it as a bare container argument is ignored, which is how the first version of
+          # this step got a server that answered nothing useful.
           docker run -d --name azbakeya-s3 -p 9000:9090 \
-            adobe/s3mock:latest -initialBuckets=azbakeya-photos
-          for attempt in $(seq 1 60); do
+            -e initialBuckets=azbakeya-photos \
+            adobe/s3mock:latest
+          for attempt in $(seq 1 90); do
             code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:9000/azbakeya-photos?list-type=2" || true)
             # 200 is a list, 403 is the same server refusing an anonymous list: both mean it is up.
             if [ "$code" = "200" ] || [ "$code" = "403" ]; then echo "the photo bucket is up"; exit 0; fi
+            if [ "$code" = "404" ]; then
+              echo "the mock is up but the bucket was not created" >&2
+              docker logs azbakeya-s3 >&2 || true
+              exit 1
+            fi
             sleep 1
           done
           echo "the bucket never answered" >&2
