@@ -232,7 +232,7 @@ export default async function ArabicBookPage({
               {[place(seller.district), place(seller.governorate)].filter(Boolean).join(", ") ||
                 [book.district, book.governorate].filter(Boolean).join(", ") ||
                 "Egypt"}
-              {seller.joinedAt ? ` · Joined ${formatDate(seller.joinedAt)}` : ""}
+              {seller.joinedAt ? ` · عضو منذ ${formatDate(seller.joinedAt, "ar")}` : ""}
             </p>
 
             {seller.branches && seller.branches.length > 0 && (
@@ -250,7 +250,7 @@ export default async function ArabicBookPage({
                 href={`/sellers/${seller.id}`}
                 className="t-label inline-flex h-10 items-center border border-rule-2 px-4 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown"
               >
-                Seller profile
+                ملف البائع
               </Link>
               <ReportListingLink book={book} />
             </div>
