@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 export default async function ArabicMessagesPage({ searchParams }: PageProps<"/messages">) {
   const sp = await searchParams;
   const me = await liveMe();
-  if (!me) redirect("/login");
+  if (!me) redirect("/ar/login?next=/ar/messages");
   const threads = await liveConversationsFor((await cookies()).toString(), me.id);
   const books = await liveListingsByIds(threads.map((thread) => thread.listingId));
   const conversationId = readParam(sp.c);

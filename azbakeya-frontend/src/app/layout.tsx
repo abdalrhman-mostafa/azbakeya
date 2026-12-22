@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import "./globals.css";
 import { LocaleDocument } from "@/components/LocaleDocument";
 import { SiteNav } from "@/components/SiteNav";
@@ -34,9 +35,14 @@ export const viewport: Viewport = {
 // then shows up on the next page load instead of waiting for the next image.
 export const dynamic = "force-dynamic";
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // The path decides the document's language, not a client effect: a document that says "en" on an
+  // Arabic page lays out its header, nav and footer left to right whatever the page body says.
+  const pathname = (await headers()).get("x-pathname") ?? "/";
+  const locale = pathname.startsWith("/ar") ? "ar" : "en";
+
   return (
-    <html lang="en" dir="ltr" className="h-full">
+    <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className="h-full">
       <head>
         <link rel="stylesheet" href="/fonts.css" />
         <link

@@ -17,7 +17,7 @@ export default async function ShelfPhotoPage() {
     user: { accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" };
   }>("/api/auth/me");
 
-  if (!me) redirect("/login");
+  if (!me) redirect("/login?next=/sell/photo");
 
   const [genres, locations] = await Promise.all([liveGenres(), liveLocations()]);
 

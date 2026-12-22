@@ -21,7 +21,7 @@ export default async function ArabicDashboardPage() {
   const me = await apiGetServer<{
     user: { id: string; accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" };
   }>("/api/auth/me");
-  if (!me) redirect("/login");
+  if (!me) redirect("/ar/login?next=/ar/dashboard");
 
   const isBookstore = me.user.accountType === "BOOKSTORE";
 

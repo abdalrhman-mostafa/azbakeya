@@ -9,7 +9,7 @@ import { cx, pill, pillBase, pillSize } from "@/lib/ui";
  */
 export function ArabicHome({ books, total }: { books: BookListing[]; total: number }) {
   return (
-    <div lang="ar" dir="rtl" className="pb-16">
+    <div className="pb-16">
       <div className="shell pt-10">
         <p className="t-label text-muted">كتب مستعملة يعرضها أصحابها والمكتبات في القاهرة.</p>
         <h1 className="t-display mt-4 text-brown">

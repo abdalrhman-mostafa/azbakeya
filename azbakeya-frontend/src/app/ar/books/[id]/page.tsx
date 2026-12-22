@@ -88,7 +88,7 @@ export default async function ArabicBookPage({
     typeof book.catalogNo === "number" ? `No. ${String(book.catalogNo).padStart(4, "0")}` : null;
 
   return (
-    <div lang="ar" dir="rtl" className="shell section pb-24">
+    <div className="shell section pb-24">
       <Link
         href="/ar/browse"
         className="t-label inline-flex items-center gap-1.5 py-1 text-muted transition-colors duration-[140ms] hover:text-brown"

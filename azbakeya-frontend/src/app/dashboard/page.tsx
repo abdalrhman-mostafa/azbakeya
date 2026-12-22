@@ -17,7 +17,7 @@ export default async function DashboardPage() {
   const me = await apiGetServer<{
     user: { id: string; accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" };
   }>("/api/auth/me");
-  if (!me) redirect("/login");
+  if (!me) redirect("/login?next=/dashboard");
 
   // Only a bookstore account has a store to manage; an individual account that saw this link
   // landed on a page describing somebody else's shop.

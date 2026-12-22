@@ -42,7 +42,7 @@ export default async function ArabicSellPage({
 
   // Selling needs an account, exactly as it does in English. There is no Arabic sign-in page yet,
   // so this lands on the English one and comes back here.
-  if (!me) redirect("/login?next=/ar/sell");
+  if (!me) redirect("/ar/login?next=/ar/sell");
 
   const editing = editingId ? await liveListing(editingId) : null;
   const refused = Boolean(editingId) && (!editing || editing.sellerId !== me?.user.id);

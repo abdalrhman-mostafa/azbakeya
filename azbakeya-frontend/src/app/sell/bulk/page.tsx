@@ -15,7 +15,7 @@ export default async function BulkImportPage() {
     user: { accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" };
   }>("/api/auth/me");
 
-  if (!me) redirect("/login");
+  if (!me) redirect("/login?next=/sell/bulk");
 
   return (
     <div className="shell section pb-24">

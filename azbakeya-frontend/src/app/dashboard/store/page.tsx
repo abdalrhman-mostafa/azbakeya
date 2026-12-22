@@ -22,7 +22,7 @@ interface StoreAccount {
 
 export default async function StorePage() {
   const me = await apiGetServer<{ user: StoreAccount }>("/api/auth/me");
-  if (!me) redirect("/login");
+  if (!me) redirect("/login?next=/dashboard/store");
 
   // There is no upgrade path from an individual account to a bookstore one, so this page says
   // what the account is rather than showing a store manager that belongs to nobody.
