@@ -135,7 +135,7 @@ public static class EngagementEndpoints
         }).WithName("GetMessages");
 
         chat.MapPost("/conversations/{id:guid}/messages", async (Guid id, SendMessageRequest request, HttpContext http,
-            IChatRepository repo, IConfiguration config, CancellationToken ct) =>
+            IChatRepository repo, IListingRepository listings, INotices notices, IConfiguration config, CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
 
@@ -169,6 +169,18 @@ public static class EngagementEndpoints
                 return RateLimited($"You have sent {perPerson} messages to this person in the last day.");
 
             var message = await repo.AddMessageAsync(id, userId, recipientId, body, ct);
+
+            // One notice per thread, not one per message: the recipient hears about the first
+            // unread message and then nothing until they open the conversation.
+            try
+            {
+                if (await repo.CountUnreadInConversationAsync(id, recipientId, ct) == 1)
+                {
+                    var listingTitle = (await listings.GetByIdAsync(conversation.ListingId, ct))?.Title ?? "";
+                    await notices.NewMessageAsync(recipientId, message.Id, listingTitle, ct);
+                }
+            }
+            catch { /* a notice never fails the message it describes */ }
 
             return Results.Created($"/api/chat/conversations/{id}/messages",
                 new MessageResponse(message.Id, message.ConversationId, message.SenderId, message.MessageType,

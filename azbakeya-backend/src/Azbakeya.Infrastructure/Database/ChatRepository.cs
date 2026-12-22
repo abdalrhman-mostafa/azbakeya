@@ -180,6 +180,15 @@ public sealed class ChatRepository : IChatRepository
         return row;
     }
 
+    public async Task<int> CountUnreadInConversationAsync(Guid conversationId, Guid readerId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteScalarAsync<int>("""
+            select count(*) from chat.messages
+             where conversation_id = @conversationId and sender_id <> @readerId and read_at is null
+            """, new { conversationId, readerId });
+    }
+
     public async Task MarkReadAsync(Guid conversationId, Guid readerId, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);

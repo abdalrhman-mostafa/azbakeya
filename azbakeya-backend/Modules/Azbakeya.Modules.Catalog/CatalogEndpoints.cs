@@ -305,7 +305,7 @@ public static class CatalogEndpoints
         }).RequireAuthorization(Policies.VerifiedEmail).WithName("UpdateListing");
 
         catalog.MapPost("/listings/{id:guid}/status", async (Guid id, ChangeStatusRequest request, HttpContext http,
-            IListingRepository repo, CancellationToken ct) =>
+            IListingRepository repo, INotices notices, CancellationToken ct) =>
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
 
@@ -328,6 +328,15 @@ public static class CatalogEndpoints
             await repo.UpdateStatusAsync(id, userId, target, soldAt, ct);
 
             var updated = await repo.GetByIdAsync(id, ct);
+
+            // A listing going live for the first time: the seller gets its link to share. Nothing is
+            // said about a status they set on a listing that was already published, and nothing at
+            // all about a listing they mark sold or remove themselves.
+            if (target == ListingStatus.ACTIVE && current.Status == ListingStatus.DRAFT && updated is not null)
+            {
+                try { await notices.PublishedAsync(updated, ct); }
+                catch { /* a notice never fails the change it describes */ }
+            }
             return Results.Ok(new { listing = ListingMapper.ToResponse(updated!, await repo.GetPhotosAsync(id, ct)) });
         }).RequireAuthorization(Policies.VerifiedEmail).WithName("ChangeListingStatus");
 

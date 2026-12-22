@@ -78,6 +78,8 @@ builder.Services.AddScoped<EmailAuthService>();
 builder.Services.AddScoped<GoogleAuthService>();
 
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IEmailNoticeGate, EmailNoticeRepository>();
+builder.Services.AddScoped<INotices, EmailNotices>();
 builder.Services.AddScoped<ISessionRepository, SessionRepository>();
 builder.Services.AddScoped<ILocationRepository, LocationRepository>();
 builder.Services.AddScoped<AuthService>();

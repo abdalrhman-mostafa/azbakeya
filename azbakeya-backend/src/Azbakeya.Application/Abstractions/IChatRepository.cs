@@ -28,6 +28,12 @@ public interface IChatRepository
     Task<IReadOnlyList<ChatMessage>> GetMessagesAsync(Guid conversationId, DateTimeOffset? before, int limit, CancellationToken ct);
     Task<ChatMessage> AddMessageAsync(Guid conversationId, Guid senderId, Guid recipientId, string body, CancellationToken ct);
     Task MarkReadAsync(Guid conversationId, Guid readerId, CancellationToken ct);
+
+    /// <summary>
+    /// How many messages in this conversation are waiting for this reader. The first one is what
+    /// the notice is about; the ones after it wait until the thread has been opened.
+    /// </summary>
+    Task<int> CountUnreadInConversationAsync(Guid conversationId, Guid readerId, CancellationToken ct);
     Task<ChatUnread> GetUnreadAsync(Guid userId, CancellationToken ct);
 
     /// <summary>True when either of the two has blocked the other: a block stops messages both ways.</summary>

@@ -33,7 +33,7 @@ public static class ModerationEndpoints
         var moderation = app.MapGroup("/api/moderation").WithTags("Moderation").RequireAuthorization();
 
         moderation.MapPost("/reports", async (ReportListingRequest request, HttpContext http,
-            IModerationRepository repo, IListingRepository listings, CancellationToken ct) =>
+            IModerationRepository repo, IListingRepository listings, INotices notices, CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
 
@@ -49,6 +49,11 @@ public static class ModerationEndpoints
             var (created, report) = await repo.CreateReportAsync(request.ListingId, userId, request.Reason,
                 request.Details, ct);
             if (!created) return Results.Problem("You have already reported this listing.", statusCode: 409);
+
+            // The reporter hears that the report arrived, once. The seller is never told who reported
+            // them, and never told at all until a moderator acts.
+            try { await notices.ReportReceiptAsync(userId, listing, report!.Id, ct); }
+            catch { /* a notice never fails the report it describes */ }
 
             return Results.Created($"/api/moderation/reports/{report!.Id}", new { report });
         }).RequireAuthorization(Policies.VerifiedEmail).RequireRateLimiting("member-write").WithName("ReportListing");
@@ -101,13 +106,23 @@ public static class ModerationEndpoints
         }).WithName("ReviewReport");
 
         admin.MapPost("/listings/{id:guid}/hide", async (Guid id, AdminReasonRequest request, HttpContext http,
-            IModerationRepository repo, CancellationToken ct) =>
+            IModerationRepository repo, IListingRepository listings, INotices notices, CancellationToken ct) =>
         {
             if (UserId(http) is not { } adminId) return Results.Unauthorized();
             var reason = Reason(request.Reason);
 
             var hidden = await repo.SetListingStatusAsync(id, adminId, null, "HIDE_LISTING", reason, true, ct);
-            return hidden ? Results.NoContent() : Results.NotFound();
+            if (!hidden) return Results.NotFound();
+
+            // Taking a listing down is the one removal the seller did not do themselves, so it is
+            // the one worth telling them about.
+            var removed = await listings.GetByIdAsync(id, ct);
+            if (removed is not null)
+            {
+                try { await notices.RemovedAsync(removed, ct); }
+                catch { /* a notice never fails the action it describes */ }
+            }
+            return Results.NoContent();
         }).WithName("HideListing");
 
         admin.MapPost("/listings/{id:guid}/restore", async (Guid id, AdminReasonRequest request, HttpContext http,
