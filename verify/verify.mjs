@@ -1026,14 +1026,20 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
       await page.keyboard.press('Enter');
     }
   }
-  const signIn = await openDrawerIfNeeded('a[href^="/login"]');
+  // The Arabic header sends the reader to the Arabic sign-in, not the English one: the link carries
+  // the locale as well as the destination.
+  const signIn = await openDrawerIfNeeded('a[href^="/ar/login"], a[href^="/login"]');
   if (!(await signIn.count())) {
     rec.issues.push('the Arabic header offers no sign-in link');
   } else {
+    const signInHref = await signIn.getAttribute('href');
+    if (!/^\/ar\/login/.test(signInHref || '')) {
+      rec.issues.push('the Arabic header sends the reader to the English sign-in: ' + signInHref);
+    }
     await pressOrClick(signIn);
     await page.waitForTimeout(900);
     const loginUrl = at();
-    if (!/^\/login/.test(loginUrl)) rec.issues.push('the Arabic sign-in link went to ' + loginUrl);
+    if (!/^\/ar\/login/.test(loginUrl)) rec.issues.push('the Arabic sign-in link went to ' + loginUrl);
     if (!/next=%2Far|next=\/ar/.test(loginUrl)) {
       rec.issues.push('the sign-in link from Arabic carries no return path: ' + loginUrl);
     }
@@ -1044,6 +1050,7 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
       page.click('button[type=submit]'),
     ]);
     await page.waitForTimeout(1600);
+    // The return path the Arabic sign-in carried is what brings the reader back to /ar.
     expectUrl('/ar', 'signing in from the Arabic home');
   }
 
