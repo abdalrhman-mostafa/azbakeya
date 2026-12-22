@@ -765,7 +765,7 @@ export const dictionary = {
     "bulk.sheet": "الجدول",
     "bulk.oneFile": "ملف واحد، حتى 500 صف",
     "bulk.whoCan": "يمكن للأفراد والمكتبات الاستيراد. حد العروض لديك هو نفسه الذي يستخدمه النموذج.",
-    "bulk.csvNote": "A CSV with one row per book. Excel opens and saves CSV: use Save as, then CSV UTF-8.",
+    "bulk.csvNote": "ملف CSV فيه صف واحد لكل كتاب. إكسل يفتح CSV ويحفظه: اختر «حفظ باسم» ثم CSV UTF-8.",
     "bulk.downloadTemplate": "نزّل القالب",
     "bulk.nothingUploaded": "لا يُرفع أي شيء: يُقرأ الملف هنا في المتصفح ويُرسل مرة واحدة فقط، كصفوف مفحوصة.",
     "bulk.choose": "اختر ملف CSV",
