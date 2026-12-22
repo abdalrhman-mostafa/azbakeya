@@ -11,6 +11,8 @@ import { checkPhone } from "@/lib/phone";
 import type { Locations } from "@/lib/live-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { SpinnerIcon } from "@/components/icons";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 /**
  * The registration details a Google sign-in never asks for, in one form: phone, governorate and
@@ -31,6 +33,8 @@ export function CompleteRegistration({
 }) {
   const router = useRouter();
   const { refresh } = useSession();
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
 
   const [sellerType, setSellerType] = useState<"Individual" | "Bookstore">(
     accountType === "BOOKSTORE" ? "Bookstore" : "Individual",
@@ -60,11 +64,11 @@ export function CompleteRegistration({
 
     const next: Record<string, string> = {};
     if (phone.problem) next.phone = phone.problem;
-    if (!form.governorate) next.governorate = "Choose your governorate.";
-    if (!form.district || !district) next.district = "Choose your district.";
+    if (!form.governorate) next.governorate = tr("reg.errGovernorate");
+    if (!form.district || !district) next.district = tr("reg.errDistrict");
     if (sellerType === "Bookstore" && !form.storeName.trim())
       next.storeName = "Enter your store name.";
-    if (!form.terms) next.terms = "Accept the terms and privacy policy to continue.";
+    if (!form.terms) next.terms = tr("reg.terms");
 
     setErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -103,7 +107,7 @@ export function CompleteRegistration({
     <form onSubmit={submit} className="space-y-4" noValidate>
       {canChooseType && (
         <fieldset>
-          <legend className={label}>Account type</legend>
+          <legend className={label}>{tr("reg.accountType")}</legend>
           <div className="flex gap-2">
             {(["Individual", "Bookstore"] as const).map((type) => (
               <button
@@ -116,7 +120,7 @@ export function CompleteRegistration({
                   sellerType === type ? "bg-lavender text-white" : "bg-oatmeal text-charcoal hover:bg-sand",
                 )}
               >
-                {type}
+                {tr(type === "Individual" ? "reg.individual" : "reg.bookstore")}
               </button>
             ))}
           </div>
@@ -129,7 +133,7 @@ export function CompleteRegistration({
         </p>
       )}
 
-      <Field id="complete-phone" label="Phone number" error={errors.phone}>
+      <Field id="complete-phone" label={tr("reg.phone")} error={errors.phone}>
         <input
           id="complete-phone"
           name="phone"
@@ -147,7 +151,7 @@ export function CompleteRegistration({
       </p>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field id="complete-governorate" label="Governorate" error={errors.governorate}>
+        <Field id="complete-governorate" label={tr("reg.governorate")} error={errors.governorate}>
           <select
             id="complete-governorate"
             name="governorate"
@@ -157,7 +161,7 @@ export function CompleteRegistration({
             }
             className={field}
           >
-            <option value="">Choose</option>
+            <option value="">{tr("reg.choose")}</option>
             {locations.governorates.map((g) => (
               <option key={g.id} value={g.name}>
                 {g.name}
@@ -165,7 +169,7 @@ export function CompleteRegistration({
             ))}
           </select>
         </Field>
-        <Field id="complete-district" label="District" error={errors.district}>
+        <Field id="complete-district" label={tr("reg.district")} error={errors.district}>
           <select
             id="complete-district"
             name="district"
@@ -174,7 +178,7 @@ export function CompleteRegistration({
             onChange={(event) => setForm({ ...form, district: event.target.value })}
             className={cx(field, "disabled:opacity-50")}
           >
-            <option value="">Choose</option>
+            <option value="">{tr("reg.choose")}</option>
             {districts.map((d) => (
               <option key={d.id} value={d.name}>
                 {d.name}
@@ -185,7 +189,7 @@ export function CompleteRegistration({
       </div>
 
       {sellerType === "Bookstore" && (
-        <Field id="complete-store" label="Store name" error={errors.storeName}>
+        <Field id="complete-store" label={tr("reg.storeName")} error={errors.storeName}>
           <input
             id="complete-store"
             name="storeName"
@@ -193,7 +197,7 @@ export function CompleteRegistration({
             value={form.storeName}
             onChange={(event) => setForm({ ...form, storeName: event.target.value })}
             className={field}
-            placeholder="Diwan Bookstore"
+            placeholder={tr("reg.storeNameExample")}
           />
         </Field>
       )}
@@ -208,15 +212,31 @@ export function CompleteRegistration({
             className="mt-0.5 size-4 shrink-0 accent-[#8879b0]"
           />
           <span>
-            I agree to the{" "}
-            <Link href="/about#terms" className="font-semibold text-charcoal hover:underline">
-              Terms of Service
-            </Link>{" "}
-            and{" "}
-            <Link href="/about#privacy" className="font-semibold text-charcoal hover:underline">
-              Privacy Policy
-            </Link>
-            . Listings are free and Azbakeya takes no commission.
+            {locale === "ar" ? (
+              <>
+                اقبل{" "}
+                <Link href="/about#terms" className="font-semibold text-charcoal hover:underline">
+                  الشروط
+                </Link>{" "}
+                و
+                <Link href="/about#privacy" className="font-semibold text-charcoal hover:underline">
+                  سياسة الخصوصية
+                </Link>{" "}
+                للمتابعة.
+              </>
+            ) : (
+              <>
+                I agree to the{" "}
+                <Link href="/about#terms" className="font-semibold text-charcoal hover:underline">
+                  Terms of Service
+                </Link>{" "}
+                and{" "}
+                <Link href="/about#privacy" className="font-semibold text-charcoal hover:underline">
+                  Privacy Policy
+                </Link>
+                . Listings are free and Azbakeya takes no commission.
+              </>
+            )}
           </span>
         </label>
         {errors.terms && (
@@ -228,7 +248,7 @@ export function CompleteRegistration({
 
       <button type="submit" disabled={pending || skipping} className={cx(pillBase, pillSize.lg, pill.lavender, "w-full")}>
         {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
-        {pending ? "Saving…" : "Finish setting up"}
+        {pending ? tr("auth.saving") : tr("reg.finish")}
       </button>
 
       <p className="pt-1 text-center text-[12.5px] text-taupe">
@@ -238,9 +258,9 @@ export function CompleteRegistration({
           disabled={pending || skipping}
           className="font-semibold text-charcoal underline"
         >
-          {skipping ? "Taking you in…" : "I will do this later"}
+          {skipping ? tr("reg.takingYouIn") : tr("reg.later")}
         </button>{" "}
-        — you can add both from your profile at any time.
+        {tr("reg.laterNote")}
       </p>
     </form>
   );

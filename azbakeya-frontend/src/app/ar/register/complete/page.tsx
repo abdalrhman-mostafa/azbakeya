@@ -37,7 +37,7 @@ export default async function ArabicCompleteRegistrationPage({
   const returnTo = safeReturnTo(readParam(sp.returnTo));
 
   const me = await apiGetServer<{ user: SessionUser }>("/api/auth/me");
-  if (!me?.user) redirect(`/login?next=${encodeURIComponent(returnTo)}`);
+  if (!me?.user) redirect("/ar/login?next=/ar/register/complete");
   if (!me.user.needsOnboarding) redirect(returnTo);
 
   const locations = await liveLocations();
