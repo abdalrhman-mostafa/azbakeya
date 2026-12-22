@@ -1,4 +1,4 @@
-import { count } from "@/lib/i18n/plural";
+import { count } from "./i18n/plural.ts";
 
 export function formatEgp(value: number): string {
   return new Intl.NumberFormat("en-EG", {
