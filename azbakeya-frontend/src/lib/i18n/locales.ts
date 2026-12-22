@@ -77,7 +77,15 @@ export function hrefFor(locale: Locale, path: string): string {
 }
 
 export function hasTranslation(pathname: string): boolean {
-  return TRANSLATED_ROUTES.has(pathname) || TRANSLATED_PREFIXES.some((p) => pathname.startsWith(p));
+  // Both directions count: an English page whose Arabic twin exists can offer the switch, and
+  // without that an English reader could reach the Arabic catalogue but never come back.
+  const arabic = pathname.startsWith("/ar") ? pathname : `/ar${pathname === "/" ? "" : pathname}`;
+  const english = pathname.startsWith("/ar/") ? pathname.slice(3) : pathname;
+  return (
+    TRANSLATED_ROUTES.has(arabic) ||
+    TRANSLATED_ROUTES.has(english) ||
+    TRANSLATED_PREFIXES.some((p) => arabic.startsWith(p) || english.startsWith(p.replace(/^\/ar/, "")))
+  );
 }
 
 /** The catalogue's path in the language of the page you are on. */
