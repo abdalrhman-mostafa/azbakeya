@@ -966,6 +966,150 @@ await flow('admin-console-for-an-admin', async (page, rec, bag) => {
   rec.notes.push('admin console filed, hid and restored through the moderation API');
 });
 
+await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
+  // A reader who is reading Arabic should still be reading Arabic after every click: opening a
+  // book, signing in, opening the account menu, and switching language. The text on a page can be
+  // right-to-left and the reader still lose their language one link later, which is what happened
+  // twice, so this journey checks the address at each step rather than the words.
+  const at = () => page.url().replace(BASE, '');
+  const expectUrl = (want, where) => {
+    const got = at();
+    if (got !== want) rec.issues.push(`${where}: expected ${want}, landed on ${got}`);
+  };
+  const isArabic = async () => (await page.evaluate(() => document.documentElement.lang || '')).startsWith('ar');
+
+  // 1. The Arabic home.
+  await page.goto(BASE + '/ar', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(900);
+  expectUrl('/ar', 'the Arabic home');
+  if (!(await isArabic())) rec.issues.push('the Arabic home does not say it is Arabic');
+
+  // 2. A book opened from the Arabic catalogue stays Arabic.
+  await page.goto(BASE + '/ar/browse', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  expectUrl('/ar/browse', 'the Arabic catalogue');
+  const firstBook = page.locator('a[href^="/ar/books/"]').first();
+  if (!(await firstBook.count())) {
+    rec.issues.push('the Arabic catalogue offers no book link that stays in Arabic');
+  } else {
+    const href = await firstBook.getAttribute('href');
+    await firstBook.click();
+    await page.waitForTimeout(1400);
+    if (!/^\/ar\/books\/[^/]+$/.test(at())) rec.issues.push('a book opened from Arabic left Arabic: ' + at());
+    if (href && at() !== href) rec.issues.push('the book link said ' + href + ' and went to ' + at());
+    if (!(await isArabic())) rec.issues.push('the Arabic book page does not say it is Arabic');
+  }
+
+  // 3. Signing in from an Arabic page comes back to it.
+  await page.goto(BASE + '/ar', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(700);
+  // At phone width the sign-in link lives in the drawer, so open it first when the link is hidden.
+  async function openDrawerIfNeeded(selector) {
+    const visible = page.locator(`${selector}:visible`).first();
+    if (await visible.count()) return visible;
+    const burger = page.locator('button[aria-label="Open menu"]:visible').first();
+    if (await burger.count()) { await burger.click(); await page.waitForTimeout(400); }
+    return page.locator(`${selector}:visible`).first();
+  }
+  const signIn = await openDrawerIfNeeded('a[href^="/login"]');
+  if (!(await signIn.count())) {
+    rec.issues.push('the Arabic header offers no sign-in link');
+  } else {
+    await signIn.click();
+    await page.waitForTimeout(900);
+    const loginUrl = at();
+    if (!/^\/login/.test(loginUrl)) rec.issues.push('the Arabic sign-in link went to ' + loginUrl);
+    if (!/next=%2Far|next=\/ar/.test(loginUrl)) {
+      rec.issues.push('the sign-in link from Arabic carries no return path: ' + loginUrl);
+    }
+    await page.fill('input[name=email]', 'nour.hassan@azbakeya.test');
+    await page.fill('input[name=password]', PASS_WORD);
+    await Promise.all([
+      page.waitForLoadState('networkidle').catch(() => {}),
+      page.click('button[type=submit]'),
+    ]);
+    await page.waitForTimeout(1600);
+    expectUrl('/ar', 'signing in from the Arabic home');
+  }
+
+  // 4. The account menu keeps a signed-in Arabic reader in Arabic where the page exists.
+  await page.goto(BASE + '/ar', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  // The account menu is the desktop menu; at phone width the same links live in the drawer, so the
+  // journey follows whichever one this width shows.
+  const accountButton = page.locator('button[aria-controls="account-panel"]').first();
+  const accountVisible = await accountButton.count() && await accountButton.isVisible();
+  if (!accountVisible) {
+    const burger = page.locator('button[aria-label="Open menu"]').first();
+    if (await burger.count()) { await burger.click(); await page.waitForTimeout(500); }
+    const drawerLinks = await page.locator('nav[aria-label="Mobile"] a').evaluateAll(nodes => nodes.map(n => n.getAttribute('href')));
+    for (const want of ['/ar/dashboard', '/ar/messages', '/ar/favorites']) {
+      if (!drawerLinks.includes(want)) rec.issues.push(`the Arabic drawer does not offer ${want} (saw ${drawerLinks.join(', ')})`);
+    }
+    if (drawerLinks.includes('/ar/profile')) rec.issues.push('the Arabic drawer points at /ar/profile, which does not exist');
+    for (const want of ['/ar/dashboard', '/ar/messages', '/ar/favorites']) {
+      await page.goto(BASE + '/ar', { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(900);
+      const open = page.locator('button[aria-label="Open menu"]').first();
+      if (await open.count()) { await open.click(); await page.waitForTimeout(400); }
+      const link = page.locator(`nav[aria-label="Mobile"] a[href="${want}"]`).first();
+      if (!(await link.count())) { rec.issues.push('the drawer lost its ' + want + ' link after opening'); continue; }
+      await link.click();
+      await page.waitForTimeout(1600);
+      expectUrl(want, `the drawer link to ${want}`);
+      if (!(await isArabic())) rec.issues.push(`${want} does not say it is Arabic`);
+    }
+  } else {
+    await accountButton.click();
+    await page.waitForTimeout(500);
+    const panel = page.locator('#account-panel');
+    if (!(await panel.count())) {
+      rec.issues.push('the account menu did not open');
+    } else {
+      const links = await panel.locator('a').evaluateAll(nodes => nodes.map(n => n.getAttribute('href')));
+      const arabicPages = ['/ar/dashboard', '/ar/messages', '/ar/favorites'];
+      for (const want of arabicPages) {
+        if (!links.includes(want)) rec.issues.push(`the Arabic account menu does not offer ${want} (saw ${links.join(', ')})`);
+      }
+      // A page with no Arabic twin must stay on its English one rather than 404.
+      const profile = links.find(h => h === '/profile' || h === '/ar/profile');
+      if (profile === '/ar/profile') rec.issues.push('the account menu points at /ar/profile, which does not exist');
+      for (const want of ['/ar/dashboard', '/ar/messages', '/ar/favorites']) {
+        await page.goto(BASE + '/ar', { waitUntil: 'domcontentloaded' });
+        await page.waitForTimeout(900);
+        await page.locator('button[aria-controls="account-panel"]').first().click();
+        await page.waitForTimeout(400);
+        await page.locator(`#account-panel a[href="${want}"]`).first().click();
+        await page.waitForTimeout(1600);
+        expectUrl(want, `the account menu link to ${want}`);
+        if (!(await isArabic())) rec.issues.push(`${want} does not say it is Arabic`);
+      }
+    }
+  }
+
+  // 5. The language switch lands on the same page in the other language, not on a home page.
+  await page.goto(BASE + '/ar/browse', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  const switcher = page.locator('a[hrefLang="en"]').first();
+  if (!(await switcher.count())) {
+    rec.issues.push('the Arabic catalogue offers no switch to English');
+  } else {
+    await switcher.click();
+    await page.waitForTimeout(1400);
+    expectUrl('/browse', 'the switch from the Arabic catalogue');
+    const back = page.locator('a[hrefLang="ar"]').first();
+    if (await back.count()) {
+      await back.click();
+      await page.waitForTimeout(1400);
+      expectUrl('/ar/browse', 'the switch back from the English catalogue');
+    } else {
+      rec.issues.push('the English catalogue offers no switch back to Arabic');
+    }
+  }
+
+  rec.notes.push('walked the Arabic chrome at ' + (RUN === 'mobile' ? 'phone' : 'desktop') + ' width, checking the address at each step');
+});
+
 await browser.close();
 const bad = results.filter(r => !r.ok || r.issues.length || r.console.length || r.pageerrors.length || r.failed.length || r.http.length);
 console.log(`\n${results.length} journeys, ${results.filter(r => r.ok).length} passed, ${bad.length} with something recorded`);

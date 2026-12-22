@@ -3,7 +3,7 @@
 import { apiMutate, ApiError } from "@/lib/api";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useShake } from "@/lib/motion";
 import { CheckIcon, SpinnerIcon } from "@/components/icons";
@@ -51,8 +51,20 @@ export function fieldErrors(cause: unknown): Record<string, string> {
   return next;
 }
 
+/**
+ * Where to go once a person is signed in. A page can send them here with ?next=, which is how a
+ * reader who was on an Arabic page stays in Arabic, and only a path on this site is accepted: a
+ * value that could point somewhere else is dropped rather than followed.
+ */
+function useReturnPath(fallback: string): string {
+  const params = useSearchParams();
+  const next = params.get("next") ?? "";
+  return next.startsWith("/") && !next.startsWith("//") ? next : fallback;
+}
+
 export function LoginForm() {
   const router = useRouter();
+  const returnTo = useReturnPath("/dashboard");
   const { signIn } = useSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -73,7 +85,7 @@ export function LoginForm() {
     setError(null);
     setPending(true);
     signIn(email, password)
-      .then(() => router.push("/dashboard"))
+      .then(() => router.push(returnTo))
       .catch((cause: unknown) => {
         setError(cause instanceof Error ? cause.message : "Could not sign in.");
         setPending(false);
@@ -163,6 +175,7 @@ export function LoginForm() {
 
 export function RegisterForm({ initialType }: { initialType?: string }) {
   const router = useRouter();
+  const returnTo = useReturnPath("/dashboard");
   const { adoptUser } = useSession();
   const { locations, ready } = useLocations();
   const [sellerType, setSellerType] = useState<"Individual" | "Bookstore">(
@@ -283,7 +296,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
         setSentTo(email);
         setDone(true);
         setPending(false);
-        window.setTimeout(() => router.push("/dashboard"), 800);
+        window.setTimeout(() => router.push(returnTo), 800);
       })
       .catch((cause: unknown) => {
         setErrors(fieldErrors(cause));

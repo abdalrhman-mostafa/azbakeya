@@ -31,7 +31,11 @@ import { useSession } from "@/components/session";import { cx } from "@/lib/ui";
  * its own language, so nobody has to read a language name they cannot read.
  */
 function LocaleSwitch({ locale }: { locale: "ar" | "en" }) {
-  const href = locale === "ar" ? "/ar" : "/";
+  // The switch names the other language, so it has to land on the same page in it rather than on a
+  // home page: a reader who is browsing the catalogue switches the catalogue.
+  const pathname = usePathname();
+  const href =
+    locale === "ar" ? (pathname === "/" ? "/ar" : `/ar${pathname}`) : pathname.slice(3) || "/";
   return (
     <Link
       href={href}
@@ -239,13 +243,13 @@ export function SiteNav() {
             ) : (
               <div className="hidden items-center gap-3 sm:flex">
                 <Link
-                  href="/login"
+                  href={`/login?next=${encodeURIComponent(pathname)}`}
                   className="flex h-11 items-center px-1 text-[10px] tracking-[0.2em] uppercase text-brown-2 transition-colors duration-[140ms] hover:text-brown"
                 >
                   {tr("nav.signIn")}
                 </Link>
                 <Link
-                  href="/register"
+                  href={`/register?next=${encodeURIComponent(pathname)}`}
                   className="flex h-11 items-center border border-brown px-4 text-[10px] tracking-[0.2em] uppercase text-brown transition-colors duration-[140ms] ease-out hover:bg-brown hover:text-cream-2"
                 >
                   {tr("nav.signUp")}
@@ -353,14 +357,14 @@ export function SiteNav() {
             ) : (
               <>
                 <Link
-                  href="/login"
+                  href={`/login?next=${encodeURIComponent(pathname)}`}
                   onClick={() => setMobileOpen(false)}
                   className="flex h-12 items-center justify-center border border-rule-2 text-[10px] tracking-[0.2em] uppercase text-brown-2"
                 >
                   {tr("nav.signIn")}
                 </Link>
                 <Link
-                  href="/register"
+                  href={`/register?next=${encodeURIComponent(pathname)}`}
                   onClick={() => setMobileOpen(false)}
                   className="flex h-12 items-center justify-center bg-brown text-[10px] tracking-[0.2em] uppercase text-cream-2"
                 >
@@ -384,9 +388,12 @@ function MenuLink({
   icon: React.ReactNode;
   children: React.ReactNode;
 }) {
+  // The account menu is part of the chrome, so it keeps the reader in their language whenever the
+  // page it points at has one. A page without an Arabic twin keeps its English link.
+  const locale = useLocale();
   return (
     <Link
-      href={href}
+      href={hrefFor(locale, href)}
       className="flex items-center gap-2.5 px-3.5 py-2.5 text-[10px] tracking-[0.16em] uppercase text-brown-2 transition-colors duration-[140ms] hover:bg-cream hover:text-brown"
     >
       <span className="text-muted">{icon}</span>
