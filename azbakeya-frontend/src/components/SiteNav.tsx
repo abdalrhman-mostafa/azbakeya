@@ -171,7 +171,7 @@ export function SiteNav() {
             {user ? (
               <>
                 <Link
-                  href="/messages"
+                  href={hrefFor(locale, "/messages")}
                   aria-label={
                     unreadMessages > 0 ? `Messages, ${unreadMessages} unread` : "Messages"
                   }

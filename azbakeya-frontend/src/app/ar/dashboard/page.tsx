@@ -47,7 +47,7 @@ export default async function ArabicDashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/exchanges" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+          <Link href="/ar/exchanges" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
             <SwapIcon size={16} />
             تبادل الكتب
             {pendingExchanges > 0 && (

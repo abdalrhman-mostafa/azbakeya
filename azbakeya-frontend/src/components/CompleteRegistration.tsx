@@ -13,6 +13,7 @@ import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { SpinnerIcon } from "@/components/icons";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { hrefFor } from "@/lib/i18n/locales";
 
 /**
  * The registration details a Google sign-in never asks for, in one form: phone, governorate and
@@ -215,11 +216,11 @@ export function CompleteRegistration({
             {locale === "ar" ? (
               <>
                 اقبل{" "}
-                <Link href="/about#terms" className="font-semibold text-charcoal hover:underline">
+                <Link href={hrefFor(locale, "/about#terms")} className="font-semibold text-charcoal hover:underline">
                   الشروط
                 </Link>{" "}
                 و
-                <Link href="/about#privacy" className="font-semibold text-charcoal hover:underline">
+                <Link href={hrefFor(locale, "/about#privacy")} className="font-semibold text-charcoal hover:underline">
                   سياسة الخصوصية
                 </Link>{" "}
                 للمتابعة.
@@ -227,11 +228,11 @@ export function CompleteRegistration({
             ) : (
               <>
                 I agree to the{" "}
-                <Link href="/about#terms" className="font-semibold text-charcoal hover:underline">
+                <Link href={hrefFor(locale, "/about#terms")} className="font-semibold text-charcoal hover:underline">
                   Terms of Service
                 </Link>{" "}
                 and{" "}
-                <Link href="/about#privacy" className="font-semibold text-charcoal hover:underline">
+                <Link href={hrefFor(locale, "/about#privacy")} className="font-semibold text-charcoal hover:underline">
                   Privacy Policy
                 </Link>
                 . Listings are free and Azbakeya takes no commission.
