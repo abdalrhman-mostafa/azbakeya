@@ -25,6 +25,12 @@ public interface IObjectStorage
     string PublicUrl(string objectKey);
 
     /// <summary>
+    /// The key the browser should read for an object the seller uploaded: the smaller copy the API
+    /// re-encoded beside it when there is one, and the object itself when there is not.
+    /// </summary>
+    Task<string> ServedKeyAsync(string objectKey, CancellationToken ct);
+
+    /// <summary>
     /// The object key behind a public URL this storage issued, or null when the URL is not ours.
     /// Deleting a photo needs it: the row holds the URL, the bucket holds the object.
     /// </summary>

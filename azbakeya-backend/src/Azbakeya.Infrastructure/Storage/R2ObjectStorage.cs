@@ -166,10 +166,40 @@ public sealed class R2ObjectStorage : IObjectStorage, IDisposable
         }
     }
 
+    /// <summary>
+    /// The re-encoded copy sits beside the original under the same name and a WebP extension, so a
+    /// listing that was uploaded before the copy existed still resolves to its original.
+    /// </summary>
+    public async Task<string> ServedKeyAsync(string objectKey, CancellationToken ct)
+    {
+        var copy = PhotoMaster.KeyFor(objectKey);
+        if (!string.Equals(copy, objectKey, StringComparison.Ordinal) && await StatAsync(copy, ct) is not null)
+            return copy;
+        return objectKey;
+    }
+
     public async Task DeleteAsync(string objectKey, CancellationToken ct)
     {
         var client = _client ?? throw new InvalidOperationException("Object storage is not configured.");
-        await client.DeleteObjectAsync(new DeleteObjectRequest { BucketName = _bucket, Key = objectKey }, ct);
+
+        // A photo is two objects: the original the seller sent and the copy the site serves. Deleting
+        // one and leaving the other behind would quietly keep the megabytes the resize was meant to
+        // save, so the stem is listed and everything under it goes. Keys are a GUID under a listing
+        // id, so a stem matches one photo and nothing else.
+        var keys = new List<string> { objectKey };
+        try
+        {
+            var stem = Path.ChangeExtension(objectKey, null);
+            if (!string.IsNullOrEmpty(stem))
+                keys.AddRange((await ListAsync(stem, ct)).Select(item => item.Key));
+        }
+        catch (AmazonS3Exception)
+        {
+            // The listing is a tidy-up. The object the caller named still has to go.
+        }
+
+        foreach (var key in keys.Distinct(StringComparer.Ordinal))
+            await client.DeleteObjectAsync(new DeleteObjectRequest { BucketName = _bucket, Key = key }, ct);
     }
 
     public async Task<IReadOnlyList<StoredObjectInfo>> ListAsync(string prefix, CancellationToken ct)

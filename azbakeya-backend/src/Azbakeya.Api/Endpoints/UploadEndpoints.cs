@@ -53,6 +53,18 @@ public static class UploadEndpoints
             var cleaned = ImageMetadata.Strip(buffer.ToArray(), contentType);
             await remote.WriteAsync(key, contentType, cleaned.Length, new MemoryStream(cleaned), ct);
 
+            // The copy the site serves: 800px wide WebP, a tenth of the bytes of the original. The
+            // original stays in the bucket beside it, so nothing is lost and a later change of size
+            // can be re-made without asking the seller for the photograph again. A file that cannot
+            // be decoded is simply served as it arrived, which is what happened before this existed.
+            var master = await PhotoMaster.TryBuildAsync(cleaned, ct);
+            if (master is not null)
+            {
+                await remote.WriteAsync(
+                    PhotoMaster.KeyFor(key), PhotoMaster.ContentType, master.Length,
+                    new MemoryStream(master), ct);
+            }
+
             return Results.NoContent();
         }).AllowAnonymous().WithName("UploadPhoto");
 
@@ -62,8 +74,10 @@ public static class UploadEndpoints
             if (storage is not R2ObjectStorage remote) return Results.NotFound();
             if (await remote.OpenReadAsync(key, ct) is not { } found) return Results.NotFound();
 
-            // A key's bytes never change (a new upload gets a new key), so the browser may keep them.
-            response.Headers.CacheControl = "public, max-age=300";
+            // A key's bytes never change (a new upload gets a new key), so the browser may keep them
+            // for as long as it likes: a cover that comes back from the cache is a cover the phone
+            // does not download again on the next page.
+            response.Headers.CacheControl = "public, max-age=31536000, immutable";
             // Never let a browser second-guess the type: an HTML file served as an image is then
             // an image that fails to load, not a page that runs.
             response.Headers["X-Content-Type-Options"] = "nosniff";

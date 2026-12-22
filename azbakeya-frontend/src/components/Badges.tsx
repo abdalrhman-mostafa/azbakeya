@@ -83,9 +83,10 @@ const EXCHANGE_STYLE: Record<ExchangeStatus, string> = {
 };
 
 export function ExchangeBadge({ status }: { status: ExchangeStatus }) {
+  const locale = useLocale();
   return (
     <span className={cx(BASE, "border border-rule px-2 py-1", EXCHANGE_STYLE[status])}>
-      {status}
+      {t(locale, `xch.status.${status}` as StringId)}
     </span>
   );
 }

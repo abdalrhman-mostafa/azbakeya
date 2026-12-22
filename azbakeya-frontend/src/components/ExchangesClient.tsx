@@ -10,13 +10,25 @@ import { ArrowRightIcon, SwapIcon } from "@/components/icons";
 import type { ExchangeProposal } from "@/data/types";
 import { formatDate } from "@/lib/format";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
+import { hrefFor } from "@/lib/i18n/locales";
 
-const TABS = ["All", "Incoming", "Outgoing"] as const;
+/** The three filters. The value is what the row carries; the label is the reader's language. */
+const TABS = [
+  { value: "All", label: "xch.tabAll" },
+  { value: "Incoming", label: "xch.tabIncoming" },
+  { value: "Outgoing", label: "xch.tabOutgoing" },
+] as const satisfies readonly { value: "All" | "Incoming" | "Outgoing"; label: StringId }[];
+
+type Tab = (typeof TABS)[number]["value"];
 
 export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
   const router = useRouter();
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const [items, setItems] = useState(seed);
-  const [tab, setTab] = useState<(typeof TABS)[number]>("All");
+  const [tab, setTab] = useState<Tab>("All");
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -31,7 +43,7 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
       setError(null);
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "That did not go through.");
+      setError(cause instanceof Error ? cause.message : tr("xch.error"));
     } finally {
       setBusyId(null);
     }
@@ -48,20 +60,20 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
   return (
     <div>
       <div className="flex gap-1.5">
-        {TABS.map((name) => (
+        {TABS.map(({ value, label }) => (
           <button
-            key={name}
+            key={value}
             type="button"
-            onClick={() => setTab(name)}
-            aria-pressed={tab === name}
+            onClick={() => setTab(value)}
+            aria-pressed={tab === value}
             className={cx(
               "h-9 rounded-none px-4 text-[13px] font-semibold transition-colors duration-[140ms] ease-out",
-              tab === name
+              tab === value
                 ? "bg-charcoal text-ivory"
                 : "bg-oatmeal text-charcoal hover:bg-sand",
             )}
           >
-            {name}
+            {tr(label)}
           </button>
         ))}
       </div>
@@ -78,11 +90,10 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
             <SwapIcon size={22} />
           </span>
           <p className="mt-3 text-[15px] font-semibold text-charcoal">
-            No exchange proposals here yet
+            {tr("xch.emptyTitle")}
           </p>
           <p className="mx-auto mt-1.5 max-w-sm text-[13px] text-taupe">
-            Open any book listed as Exchange or Sale or Exchange and propose a
-            swap from its page.
+            {tr("xch.emptyBody")}
           </p>
         </div>
       ) : (
@@ -97,7 +108,7 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
                   {proposal.targetTone && (
                     <BookCover
                       tone={proposal.targetTone}
-                      title={proposal.targetTitle ?? "Listing"}
+                      title={proposal.targetTitle ?? tr("xch.fallbackTitle")}
                       author={proposal.targetAuthor ?? ""}
                       coverUrl={proposal.targetCoverUrl ?? null}
                       isbn={proposal.targetIsbn}
@@ -108,20 +119,21 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="truncate text-[14.5px] font-semibold text-charcoal">
-                        {proposal.targetTitle || "Listing"}
+                        {proposal.targetTitle || tr("xch.fallbackTitle")}
                       </p>
                       <ExchangeBadge status={proposal.status} />
                       <span className="text-[11.5px] text-taupe">
-                        {proposal.direction === "incoming" ? "From" : "To"}{" "}
+                        {proposal.direction === "incoming" ? tr("xch.from") : tr("xch.to")}{" "}
                         {proposal.counterpartName}
                       </span>
                     </div>
                     <p className="mt-1 text-[13px] text-charcoal/85">
-                      Offered: {proposal.offeredTitle} by {proposal.offeredAuthor}
+                      {tr("xch.offered")} {proposal.offeredTitle} {tr("xch.by")}{" "}
+                      {proposal.offeredAuthor}
                       {proposal.cashDifferenceEgp !== null && (
                         <span className="tabular-nums">
                           {" "}
-                          + {proposal.cashDifferenceEgp} EGP
+                          + {proposal.cashDifferenceEgp} {tr("xch.egp")}
                         </span>
                       )}
                     </p>
@@ -129,7 +141,7 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
                       {proposal.message}
                     </p>
                     <p className="mt-1.5 text-[11.5px] text-taupe tabular-nums">
-                      {formatDate(proposal.createdAt)}
+                      {formatDate(proposal.createdAt, locale)}
                     </p>
                   </div>
                 </div>
@@ -144,7 +156,7 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
                           onClick={() => void act(proposal.id, "accept", "Accepted")}
                           className={cx(pillBase, pillSize.sm, pill.sage)}
                         >
-                          Accept
+                          {tr("xch.accept")}
                         </button>
                         <button
                           type="button"
@@ -152,7 +164,7 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
                           onClick={() => void act(proposal.id, "decline", "Rejected")}
                           className={cx(pillBase, pillSize.sm, pill.coral)}
                         >
-                          Reject
+                          {tr("xch.reject")}
                         </button>
                       </>
                     )}
@@ -164,17 +176,17 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
                         onClick={() => void act(proposal.id, "cancel", "Cancelled")}
                         className={cx(pillBase, pillSize.sm, pill.oatmeal)}
                       >
-                        Cancel proposal
+                        {tr("xch.cancel")}
                       </button>
                     )}
                   {proposal.status === "Accepted" && (
                     <>
                       <Link
-                        href="/messages"
+                        href={hrefFor(locale, "/messages")}
                         className={cx(pillBase, pillSize.sm, pill.oatmeal)}
                       >
-                        Arrange the handover
-                        <ArrowRightIcon size={14} />
+                        {tr("xch.arrange")}
+                        <ArrowRightIcon size={14} className="rtl:-scale-x-100" />
                       </Link>
                       <button
                         type="button"
@@ -182,7 +194,7 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
                         onClick={() => void act(proposal.id, "complete", "Completed")}
                         className={cx(pillBase, pillSize.sm, pill.sage)}
                       >
-                        Mark as completed
+                        {tr("xch.complete")}
                       </button>
                     </>
                   )}

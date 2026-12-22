@@ -67,6 +67,7 @@ export const TRANSLATED_ROUTES = new Set([
   "/ar/register",
   "/ar/register/complete",
   "/ar/sell/bulk",
+  "/ar/exchanges",
 ]);
 
 /** Arabic routes that have an English twin under the bare path. */

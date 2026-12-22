@@ -30,12 +30,16 @@ const MONTHS = [
  *
  * It used to read the UTC date, so anything published between midnight and 02:00 in Cairo carried
  * the previous day's date, and a listing created at 00:30 on the 21st said the 20th.
+ *
+ * The month name follows the reader's language, and the digits stay Latin in both: the interface
+ * counts in Latin digits everywhere, and Arabic-Indic digits on one page would be the only place
+ * they appear. `ar-EG-u-nu-latn` is what gives "21 ديسمبر 2026" rather than "٢١ ديسمبر ٢٠٢٦".
  */
-export function formatDate(iso: string): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
+export function formatDate(iso: string, locale: "ar" | "en" = "en"): string {
+  const parts = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", {
     timeZone: "Africa/Cairo",
     day: "numeric",
-    month: "short",
+    month: locale === "ar" ? "long" : "short",
     year: "numeric",
   }).formatToParts(new Date(iso));
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";

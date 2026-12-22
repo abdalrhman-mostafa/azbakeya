@@ -137,6 +137,10 @@ public sealed class LocalObjectStorage : IObjectStorage
         return Task.FromResult<StoredObject?>(new StoredObject(info.Length, ContentTypeFor(objectKey)));
     }
 
+    /// <summary>Development keeps one copy on disk, so the object is what the browser reads.</summary>
+    public Task<string> ServedKeyAsync(string objectKey, CancellationToken ct) =>
+        Task.FromResult(objectKey);
+
     public Task DeleteAsync(string objectKey, CancellationToken ct)
     {
         var path = PathFor(objectKey);

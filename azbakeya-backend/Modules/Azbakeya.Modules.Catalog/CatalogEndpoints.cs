@@ -419,7 +419,11 @@ public static class CatalogEndpoints
 
             var count = await repo.CountPhotosAsync(id, ct);
             var sortOrder = request.SortOrder ?? (short)(count + 1);
-            var url = storage.PublicUrl(key);
+
+            // The uploaded object is the original; the copy the site serves is the smaller one the
+            // upload route re-encoded beside it. When there is no copy (a file that could not be
+            // decoded, or one already small enough), the original is what the browser gets.
+            var url = storage.PublicUrl(await storage.ServedKeyAsync(key, ct));
             var photo = await repo.AddPhotoAsync(id, url, sortOrder, ct);
 
             if (await repo.IsCoverMissingAsync(id, ct)) await repo.SetCoverAsync(id, url, ct);
