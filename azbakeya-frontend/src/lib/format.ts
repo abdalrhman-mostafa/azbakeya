@@ -40,15 +40,46 @@ export function formatDate(iso: string): string {
   return `${get("day")} ${get("month")} ${get("year")}`;
 }
 
-export function relativeDays(iso: string, todayIso = todayInCairo()): string {
+const AR_RELATIVE = {
+  today: "اليوم",
+  yesterday: "أمس",
+  days: (n: number) => `قبل ${n} أيام`,
+  weekOne: "قبل أسبوع",
+  weekTwo: "قبل أسبوعين",
+  weeks: (n: number) => `قبل ${n} أسابيع`,
+  monthOne: "قبل شهر",
+  monthTwo: "قبل شهرين",
+  months: (n: number) => `قبل ${n} أشهر`,
+};
+
+/**
+ * How long ago, in the reader's language. The Arabic phrase carries its own preposition, so it
+ * stands alone: منذ does not sit in front of اليوم or أمس.
+ */
+export function relativeDays(iso: string, todayIso = todayInCairo(), locale = "en"): string {
   const then = new Date(iso).getTime();
   const now = new Date(todayIso).getTime();
   const days = Math.max(0, Math.round((now - then) / 86_400_000));
+  const weeks = Math.floor(days / 7);
+  const months = Math.floor(days / 30);
+  if (locale === "ar") {
+    if (days === 0) return AR_RELATIVE.today;
+    if (days === 1) return AR_RELATIVE.yesterday;
+    if (days < 7) return AR_RELATIVE.days(days);
+    if (days < 30) {
+      if (weeks === 1) return AR_RELATIVE.weekOne;
+      if (weeks === 2) return AR_RELATIVE.weekTwo;
+      return AR_RELATIVE.weeks(weeks);
+    }
+    if (months === 1) return AR_RELATIVE.monthOne;
+    if (months === 2) return AR_RELATIVE.monthTwo;
+    return AR_RELATIVE.months(months);
+  }
   if (days === 0) return "today";
   if (days === 1) return "yesterday";
-  if (days < 7) return `${days} days ago`;
-  if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
-  return `${Math.floor(days / 30)} months ago`;
+  if (days < 7) return `${days} day${days === 1 ? "" : "s"} ago`;
+  if (days < 30) return `${weeks} week${weeks === 1 ? "" : "s"} ago`;
+  return `${months} month${months === 1 ? "" : "s"} ago`;
 }
 
 /**

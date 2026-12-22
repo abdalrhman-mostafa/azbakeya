@@ -9,6 +9,9 @@ import type { BookListing } from "@/data/types";
 import type { Conversation, Message } from "@/data/types";
 import { formatTime, initials, relativeDays } from "@/lib/format";
 import { cx, field } from "@/lib/ui";
+import { t, type StringId } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
+import { hrefFor } from "@/lib/i18n/locales";
 
 export function MessagesClient({
   seed,
@@ -25,6 +28,8 @@ export function MessagesClient({
   /** Whose messages these are, so a polled message knows which side of the thread it is on. */
   meId?: string;
 }) {
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   // Who this person has blocked. Loaded once, because a block is not something that changes while
   // a thread is open except by this person's own hand.
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
@@ -206,7 +211,7 @@ export function MessagesClient({
       setDraft("");
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The message did not send.");
+      setError(cause instanceof Error ? cause.message : tr("msg.sendFailed"));
     }
   }
 
@@ -218,6 +223,16 @@ export function MessagesClient({
           active ? "hidden lg:block" : "block",
         )}
       >
+        {threads.length === 0 && (
+          // Nothing has arrived yet. Without this the panel is blank, which reads as a page that
+          // failed rather than an inbox with nothing in it.
+          <div className="px-3 py-8 text-center">
+            <p className="text-[14px] font-semibold text-charcoal">{tr("empty.inboxTitle")}</p>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-taupe">
+              {tr("empty.inboxBody")}
+            </p>
+          </div>
+        )}
         <ul>
           {threads.map((thread) => {
             const book = books.find((item) => item.id === thread.listingId);
@@ -242,11 +257,11 @@ export function MessagesClient({
                         {thread.buyerName}
                       </span>
                       <span className="shrink-0 text-[11px] text-taupe tabular-nums">
-                        {last ? relativeDays(last.at) : ""}
+                        {last ? relativeDays(last.at, undefined, locale) : ""}
                       </span>
                     </span>
                     <span className="mt-0.5 block truncate text-[12px] text-taupe">
-                      {book?.title ?? "Listing"}
+                      {book?.title ?? tr("msg.listing")}
                     </span>
                     <span className="mt-0.5 block truncate text-[12px] text-taupe">
                       {last?.body}
@@ -274,7 +289,7 @@ export function MessagesClient({
                 setDraft("");
                 setError(null);
               }}
-              aria-label="Back to conversations"
+              aria-label={tr("msg.back")}
               className="flex size-9 items-center justify-center rounded-none bg-oatmeal text-charcoal lg:hidden"
             >
               <ChevronLeftIcon size={17} />
@@ -284,10 +299,13 @@ export function MessagesClient({
                 {active.buyerName}
               </p>
               <Link
-                href={`/books/${active.listingId}`}
+                href={hrefFor(locale, `/books/${active.listingId}`)}
                 className="block truncate text-[12px] text-taupe hover:underline"
               >
-                About {books.find((item) => item.id === active.listingId)?.title ?? "this listing"}
+                {tr("msg.about").replace(
+                  "{title}",
+                  books.find((item) => item.id === active.listingId)?.title ?? "this listing",
+                )}
               </Link>
             </div>
             {active.counterpartId && (
@@ -303,7 +321,7 @@ export function MessagesClient({
                   blockPending && "opacity-60",
                 )}
               >
-                {blockedIds.includes(active.counterpartId) ? "Unblock" : "Block"}
+                {blockedIds.includes(active.counterpartId) ? tr("msg.unblock") : tr("msg.block")}
               </button>
             )}
           </div>
@@ -378,7 +396,7 @@ export function MessagesClient({
             }}
           >
             <label htmlFor="message-input" className="sr-only">
-              Write a message
+              {tr("msg.placeholder")}
             </label>
             <textarea
               id="message-input"
@@ -390,7 +408,7 @@ export function MessagesClient({
                   event.currentTarget.form?.requestSubmit();
                 }
               }}
-              placeholder="Write a message"
+              placeholder={tr("msg.placeholder")}
               autoComplete="off"
               rows={3}
               className={cx(field, "min-h-11 max-h-40 resize-y py-2.5 [field-sizing:content]")}
@@ -399,7 +417,7 @@ export function MessagesClient({
               type="submit"
               className="h-11 shrink-0 rounded-none bg-coral px-5 text-[13.5px] font-semibold text-white transition-[transform,background-color] duration-[140ms] ease-out hover:bg-coral-deep active:scale-[0.97]"
             >
-              Send
+              {tr("msg.send")}
             </button>
           </form>
           )}
@@ -410,10 +428,10 @@ export function MessagesClient({
             <MessageIcon size={22} />
           </span>
           <p className="mt-3 text-[14.5px] font-semibold text-charcoal">
-            Pick a conversation
+            {tr("empty.messagesPick")}
           </p>
           <p className="mt-1.5 max-w-xs text-[13px] text-taupe">
-            Messages from buyers and sellers about your listings land here.
+            {tr("empty.messagesBody")}
           </p>
         </div>
       )}

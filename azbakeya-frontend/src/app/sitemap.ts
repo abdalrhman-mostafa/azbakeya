@@ -15,6 +15,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const about = { ar: `${BASE}/ar/about`, en: `${BASE}/about`, "x-default": `${BASE}/ar/about` };
   const plans = { ar: `${BASE}/ar/plans`, en: `${BASE}/plans`, "x-default": `${BASE}/ar/plans` };
   const dashboard = { ar: `${BASE}/ar/dashboard`, en: `${BASE}/dashboard`, "x-default": `${BASE}/ar/dashboard` };
+  const messages = { ar: `${BASE}/ar/messages`, en: `${BASE}/messages`, "x-default": `${BASE}/ar/messages` };
   return [
     { url: `${BASE}/`, lastModified: new Date(), changeFrequency: "daily", priority: 1, alternates: { languages: both } },
     { url: `${BASE}/ar`, lastModified: new Date(), changeFrequency: "daily", priority: 1, alternates: { languages: both } },
@@ -29,5 +30,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${BASE}/plans`, changeFrequency: "monthly", priority: 0.4, alternates: { languages: plans } },
     { url: `${BASE}/ar/plans`, changeFrequency: "monthly", priority: 0.4, alternates: { languages: plans } },
     { url: `${BASE}/ar/dashboard`, changeFrequency: "weekly", priority: 0.3, alternates: { languages: dashboard } },
+    { url: `${BASE}/ar/messages`, changeFrequency: "weekly", priority: 0.3, alternates: { languages: messages } },
   ];
 }

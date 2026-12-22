@@ -1,0 +1,52 @@
+import type { Metadata } from "next";
+import { MessagesClient } from "@/components/MessagesClient";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { liveConversationsFor } from "@/lib/live-chat";
+import { liveMe, liveListingsByIds } from "@/lib/live";
+import { readParam } from "@/lib/browse";
+import { contactMessage } from "@/lib/contact";
+import { pageTitle } from "@/lib/ui";
+import { t } from "@/lib/i18n/dictionary";
+
+export const metadata: Metadata = {
+  title: { absolute: "الرسائل — أزبكية" },
+  description: "رسائل المشترين وأصحاب الكتب عن عروضك.",
+  alternates: {
+    canonical: "/ar/messages",
+    languages: { ar: "/ar/messages", en: "/messages", "x-default": "/ar/messages" },
+  },
+};
+
+export default async function ArabicMessagesPage({ searchParams }: PageProps<"/messages">) {
+  const sp = await searchParams;
+  const me = await liveMe();
+  if (!me) redirect("/login");
+  const threads = await liveConversationsFor((await cookies()).toString(), me.id);
+  const books = await liveListingsByIds(threads.map((thread) => thread.listingId));
+  const conversationId = readParam(sp.c);
+  const selected = threads.find((thread) => thread.id === conversationId);
+  const listing = books.find((book) => book.id === selected?.listingId);
+  const initialDraft = readParam(sp.compose) === "1" && selected?.messages.length === 0 && listing
+    ? contactMessage(selected.buyerName, listing.title, listing.priceAsEntered || null)
+    : "";
+
+  return (
+    <div className="mx-auto max-w-[1100px] px-4 py-10 sm:px-6">
+      <h1 className={pageTitle}>الرسائل</h1>
+      <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-taupe">
+        {t("ar", "msg.intro")}
+      </p>
+      <div className="mt-6">
+        <MessagesClient
+          seed={threads}
+          books={books}
+          key={JSON.stringify([conversationId, readParam(sp.compose)])}
+          openConversationId={conversationId}
+          initialDraft={initialDraft}
+          meId={me?.id ?? ""}
+        />
+      </div>
+    </div>
+  );
+}
