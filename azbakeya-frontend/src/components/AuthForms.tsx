@@ -98,7 +98,7 @@ export function LoginForm() {
         // A wrong password is the error an Arabic reader meets most often, and the API answers
         // it in English: say it in the reader's language instead.
         setError(
-          cause instanceof ApiError && cause.status === 401
+          cause instanceof ApiError && cause.status === 401 && locale === "ar"
             ? tr("auth.badCredentials")
             : cause instanceof Error
               ? cause.message
