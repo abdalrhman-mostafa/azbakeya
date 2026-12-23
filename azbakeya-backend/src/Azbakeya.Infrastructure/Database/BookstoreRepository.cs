@@ -16,8 +16,11 @@ public sealed class BookstoreRepository : IBookstoreRepository
         district_id AS DistrictId, lat AS Lat, lng AS Lng, phone AS Phone, working_hours::text AS WorkingHours
         """;
 
-    /// <summary>The free ceiling: what an account has when it has bought nothing.</summary>
-    private readonly int _freeCap;
+    /// <summary>
+    /// The free ceiling: what an account has when it has bought nothing. Null means the
+    /// configuration asked for no ceiling at all, which is not the same as a ceiling of zero.
+    /// </summary>
+    private readonly int? _freeCap;
 
     private readonly IDbConnectionFactory _factory;
 
@@ -27,7 +30,7 @@ public sealed class BookstoreRepository : IBookstoreRepository
         // 25 published books for everyone who has bought nothing, unless configuration says
         // otherwise. A ceiling of 0 or less would be a bug, so it is read as no ceiling at all.
         var free = config.GetValue("ListingPlans:FreeCap", 25);
-        _freeCap = free > 0 ? free : 0;
+        _freeCap = free > 0 ? free : null;
     }
 
     public async Task<BookstoreProfile?> GetProfileAsync(Guid userId, CancellationToken ct)
@@ -98,7 +101,7 @@ public sealed class BookstoreRepository : IBookstoreRepository
         using var db = await _factory.OpenAsync(ct);
         return await db.ExecuteScalarAsync<int>("""
             select count(*) from catalog.listings
-             where seller_id = @userId and status in ('ACTIVE','RESERVED')
+             where seller_id = @userId and status in ('ACTIVE','RESERVED') and deleted_at is null
             """, new { userId });
     }
 
@@ -182,7 +185,8 @@ public sealed class BookstoreRepository : IBookstoreRepository
         var state = await db.QuerySingleAsync<PlanState>("""
             select
               (select count(*) from catalog.listings l
-                where l.seller_id = @userId and l.status in ('ACTIVE','RESERVED'))::int as Published,
+                where l.seller_id = @userId and l.status in ('ACTIVE','RESERVED')
+                  and l.deleted_at is null)::int as Published,
               case
                 when exists (select 1 from auth.bookstore_profiles b
                               where b.user_id = @userId and b.listing_cap is not null)
@@ -193,7 +197,7 @@ public sealed class BookstoreRepository : IBookstoreRepository
                           from ads.subscriptions s join ads.plans p on p.id = s.plan_id
                          where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now()
                          order by s.ends_at desc limit 1)
-                else @freeCap
+                else @freeCap::int
               end as Cap,
               p.code as PlanCode, p.name as PlanName, live.ends_at as EndsAt
               from (select 1) one

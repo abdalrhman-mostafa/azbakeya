@@ -1,3 +1,4 @@
+using System.Data;
 using Azbakeya.Application.Abstractions;
 using Dapper;
 using Npgsql;
@@ -175,7 +176,7 @@ public sealed class ModerationRepository : IModerationRepository
     /// Every active administrator row, locked, so a decision taken from the count cannot be taken
     /// twice at the same moment by two administrators.
     /// </summary>
-    private static async Task<int> ActiveAdminsLockedAsync(NpgsqlConnection db, NpgsqlTransaction tx)
+    private static async Task<int> ActiveAdminsLockedAsync(IDbConnection db, IDbTransaction tx)
     {
         var ids = await db.QueryAsync<Guid>("""
             select id from auth.users

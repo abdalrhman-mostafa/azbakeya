@@ -129,29 +129,30 @@ public static class CatalogEndpoints
             return Results.Ok(new { listing = ListingMapper.ToResponse(listing, photos) });
         }).WithName("GetListing");
 
+        // What the account may keep published, and what it already has: the sell form shows this
+        // before the seller fills it in, so being at the ceiling is a fact they read rather than a
+        // refusal they discover at the end. Registered beside the other reads, not inside the create
+        // handler - a route mapped from inside another request is a route that does not exist yet.
+        catalog.MapGet("/listings/limits", async (HttpContext http, IBookstoreRepository bookstores,
+            CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
+            var cap = await bookstores.GetListingCapAsync(userId, ct);
+            var used = await bookstores.CountActiveListingsAsync(userId, ct);
+            return Results.Ok(new
+            {
+                cap,
+                published = used,
+                remaining = cap is null ? (int?)null : Math.Max(cap.Value - used, 0)
+            });
+        }).RequireAuthorization().WithName("GetListingLimits");
+
         catalog.MapPost("/listings", async (CreateListingRequest request, HttpContext http,
             IListingRepository repo, ICatalogRepository catalogRepo, IBookstoreRepository bookstores,
             ILocationRepository locations, IObjectStorage storage, CancellationToken ct) =>
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
             var accountType = http.User.FindFirstValue("account_type");
-            // What the account may keep published, and what it already has: the form shows this
-            // before the seller fills it in, so being at the ceiling is a fact they read rather
-            // than a refusal they discover at the end.
-            catalog.MapGet("/listings/limits", async (HttpContext http, IBookstoreRepository bookstores,
-                CancellationToken ct) =>
-            {
-                if (UserId(http) is not { } userId) return Results.Unauthorized();
-                var cap = await bookstores.GetListingCapAsync(userId, ct);
-                var used = await bookstores.CountActiveListingsAsync(userId, ct);
-                return Results.Ok(new
-                {
-                    cap,
-                    published = used,
-                    remaining = cap is null ? (int?)null : Math.Max(cap.Value - used, 0)
-                });
-            }).RequireAuthorization().WithName("GetListingLimits");
-
             // Everyone who can be signed in can sell, an administrator included: moderation is a
             // role, not a reason to lose the ability to use the marketplace. See AccountRoles.
             if (!AccountRoles.CanSell(accountType))

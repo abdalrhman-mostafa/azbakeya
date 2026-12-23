@@ -57,8 +57,8 @@ public sealed class BookstorePlanSync(IDbConnectionFactory factory, IConfigurati
                 "update ads.plans set is_active = false where code <> all(@codes)", new { codes });
         }
 
-        // Plans the configuration does not mention are left exactly as they are: the console and
-        // the tests add plans by hand, and a boot must not quietly switch them off.
+        // A plan the configuration no longer lists is switched off above and never deleted, and a
+        // subscription that points at it keeps its cap until the subscription ends.
         logs.CreateLogger("Azbakeya.Plans").LogInformation("Bookstore plans synced from configuration: {Count}.", written);
         return written;
     }
