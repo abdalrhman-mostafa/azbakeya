@@ -183,7 +183,7 @@ export function PlanPanel({
                   .finally(() => setSaving(false));
               }}
             >
-              {saving ? "Saving…" : chosen ? `Yes, put them on ${chosen.name}` : "Choose a plan first"}
+              {saving ? "Saving…" : chosen ? `Yes, grant ${chosen.name}` : "Choose a plan first"}
             </button>
             <button type="button" onClick={reset} className={cx(pillBase, pillSize.md, pill.outline)}>
               Cancel
