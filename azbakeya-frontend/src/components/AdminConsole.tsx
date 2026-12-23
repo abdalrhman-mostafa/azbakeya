@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n/dictionary";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiGet, apiMutate } from "@/lib/api";
 import { AdminClient, type AdminReport } from "@/components/AdminClient";
+import { PlanPanel, type PlanOption, type PlanState } from "@/components/PlanPanel";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 
 /**
@@ -201,6 +202,7 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
           {detail && (
             <div ref={panelRef} className="scroll-mt-24">
             <UserPanel
+              key={detail.user.id}
               detail={detail}
               genres={genres}
               busy={busy}
@@ -262,6 +264,25 @@ function UserPanel({
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ListingRow | null>(null);
   const [deleting, setDeleting] = useState<ListingRow | null>(null);
+  const [plan, setPlan] = useState<PlanState | null>(null);
+  const [catalogue, setCatalogue] = useState<PlanOption[]>([]);
+
+  // The plan is read for the account that is open, and the menu of plans with it. Both are the
+  // server's answer, so the panel never guesses what an account may publish.
+  const userId = detail.user.id;
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const [state, plans] = await Promise.all([
+        apiGet<PlanState>(`/api/moderation/admin/users/${userId}/plan`),
+        apiGet<{ items: PlanOption[] }>("/api/moderation/admin/plans"),
+      ]);
+      if (!live) return;
+      setPlan(state);
+      setCatalogue(plans?.items ?? []);
+    })();
+    return () => { live = false; };
+  }, [userId]);
 
   const run = async (path: string, body: unknown, message: string) => {
     setError(null);
@@ -299,6 +320,30 @@ function UserPanel({
         </button>
         <button type="button" disabled={busy} onClick={() => setAction({ kind: "delete-user" })}
           className={cx(pillBase, pillSize.md, pill.accent)}>{t(locale, "adm.deleteAccount")}</button>
+      </div>
+
+      <div className="px-4">
+        <PlanPanel
+          name={detail.user.fullName}
+          email={detail.user.email}
+          state={plan}
+          catalogue={catalogue}
+          busy={busy}
+          onGrant={async (planCode, days, why) => {
+            await apiMutate(`/api/moderation/admin/users/${detail.user.id}/plan`, "POST", {
+              planCode, days, reason: why,
+            });
+            const state = await apiGet<PlanState>(`/api/moderation/admin/users/${detail.user.id}/plan`);
+            setPlan(state);
+            await onChanged(`${detail.user.fullName} is now on the plan you chose.`, detail.user.id);
+          }}
+          onRevoke={async (why) => {
+            await apiMutate(`/api/moderation/admin/users/${detail.user.id}/plan/revoke`, "POST", { reason: why });
+            const state = await apiGet<PlanState>(`/api/moderation/admin/users/${detail.user.id}/plan`);
+            setPlan(state);
+            await onChanged(`${detail.user.fullName}'s plan has ended.`, detail.user.id);
+          }}
+        />
       </div>
 
       {roleOpen && (

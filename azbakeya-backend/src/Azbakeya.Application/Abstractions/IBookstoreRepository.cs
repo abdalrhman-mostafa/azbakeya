@@ -39,19 +39,29 @@ public interface IBookstoreRepository
     /// Puts a store on a plan from today for a number of days, replacing whatever it was on.
     /// This is the seam a payment provider plugs into: a checkout that succeeds writes this row.
     /// </summary>
-    Task<StorePlan?> GrantPlanAsync(Guid userId, string planCode, int days, CancellationToken ct);
+    Task<StorePlan?> GrantPlanAsync(Guid userId, string planCode, int days, Guid adminId, string reason,
+        CancellationToken ct);
 
     /// <summary>Ends the store's plan now. Nothing is deleted, so the store keeps its books.</summary>
-    Task<bool> RevokePlanAsync(Guid userId, CancellationToken ct);
+    Task<bool> RevokePlanAsync(Guid userId, Guid adminId, string reason, CancellationToken ct);
 
-    /// <summary>Every store with the plan it is on, for the console.</summary>
-    Task<IReadOnlyList<StorePlanRow>> ListStorePlansAsync(CancellationToken ct);
+    /// <summary>Every plan an administrator can put an account on, for the console's menu.</summary>
+    Task<IReadOnlyList<PlanCatalogueRow>> ListPlanCatalogueAsync(CancellationToken ct);
+
+    /// <summary>
+    /// What one account may keep published, what it has published, and the plan it is on right now.
+    /// Asked of any account: a person and a shop are the same question here.
+    /// </summary>
+    Task<PlanState> GetPlanStateAsync(Guid userId, CancellationToken ct);
 }
 
 /// <summary>A store's live plan: which one, when it started and when it ends.</summary>
 public sealed record StorePlan(short PlanId, string PlanCode, string PlanName, decimal PriceEgp, int? ListingCap,
     DateTimeOffset StartsAt, DateTimeOffset EndsAt);
 
-/// <summary>One row of the console's list: the store, its plan and when it ends, if it has one.</summary>
-public sealed record StorePlanRow(Guid StoreUserId, string StoreName, string? PlanCode, string? PlanName,
+/// <summary>One plan an administrator can grant: what it is called, what it costs and what it allows.</summary>
+public sealed record PlanCatalogueRow(string Code, string Name, decimal PriceEgp, int? ListingCap);
+
+/// <summary>An account's ceiling and plan as the console shows them. A null cap means no ceiling.</summary>
+public sealed record PlanState(int Published, int? Cap, string? PlanCode, string? PlanName,
     DateTimeOffset? EndsAt);

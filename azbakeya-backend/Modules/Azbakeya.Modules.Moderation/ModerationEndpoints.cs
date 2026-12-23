@@ -64,27 +64,43 @@ public static class ModerationEndpoints
         var admin = moderation.MapGroup("/admin").RequireAuthorization("Admin");
 
         // Plans are granted by hand until there is a payment provider: the admin decides who is on
-        // one and for how long, and the store's own page says what it is on and until when.
-        admin.MapGet("/bookstores/plans", async (IBookstoreRepository stores, CancellationToken ct) =>
-            Results.Ok(new { items = await stores.ListStorePlansAsync(ct) })).WithName("ListStorePlans");
+        // one and for how long, and the account's own page says what it is on and until when. A plan
+        // is what an account may publish, so it is granted to an account - a person and a shop are
+        // asked the same question, and the console finds either one by searching its name.
+        admin.MapGet("/plans", async (IBookstoreRepository stores, CancellationToken ct) =>
+            Results.Ok(new { items = await stores.ListPlanCatalogueAsync(ct) })).WithName("ListPlans");
 
-        admin.MapPost("/bookstores/{userId:guid}/plan", async (Guid userId, GrantPlanRequest request,
+        admin.MapGet("/users/{userId:guid}/plan", async (Guid userId, IBookstoreRepository stores,
+            CancellationToken ct) =>
+            Results.Ok(await stores.GetPlanStateAsync(userId, ct))).WithName("GetUserPlan");
+
+        admin.MapPost("/users/{userId:guid}/plan", async (Guid userId, GrantPlanRequest request, HttpContext http,
             IBookstoreRepository stores, CancellationToken ct) =>
         {
+            if (UserId(http) is not { } adminId) return Results.Unauthorized();
             if (string.IsNullOrWhiteSpace(request.PlanCode))
                 return Results.ValidationProblem(Problem("planCode", "Choose a plan."));
+            if (string.IsNullOrWhiteSpace(request.Reason))
+                return Results.ValidationProblem(Problem("reason", "Say why this account is getting a plan."));
             var days = request.Days is > 0 and <= 3650 ? request.Days!.Value : 30;
 
-            var granted = await stores.GrantPlanAsync(userId, request.PlanCode.Trim(), days, ct);
+            var granted = await stores.GrantPlanAsync(userId, request.PlanCode.Trim(), days, adminId,
+                request.Reason.Trim(), ct);
             return granted is null
                 ? Results.ValidationProblem(Problem("planCode", "Unknown plan."))
                 : Results.Ok(new { plan = granted });
-        }).WithName("GrantStorePlan");
+        }).WithName("GrantUserPlan");
 
-        admin.MapDelete("/bookstores/{userId:guid}/plan", async (Guid userId, IBookstoreRepository stores,
-            CancellationToken ct) =>
-            await stores.RevokePlanAsync(userId, ct) ? Results.NoContent() : Results.NotFound())
-            .WithName("RevokeStorePlan");
+        admin.MapPost("/users/{userId:guid}/plan/revoke", async (Guid userId, AdminReasonRequest request,
+            HttpContext http, IBookstoreRepository stores, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } adminId) return Results.Unauthorized();
+            if (string.IsNullOrWhiteSpace(request.Reason))
+                return Results.ValidationProblem(Problem("reason", "Say why the plan is ending."));
+
+            var revoked = await stores.RevokePlanAsync(userId, adminId, request.Reason.Trim(), ct);
+            return revoked ? Results.NoContent() : Results.NotFound();
+        }).WithName("RevokeUserPlan");
 
         admin.MapGet("/reports", async (string? status, IModerationRepository repo, CancellationToken ct) =>
         {
@@ -303,4 +319,4 @@ public static class ModerationEndpoints
 }
 
 /// <summary>A plan to put a store on, and how long for. Days defaults to thirty when omitted.</summary>
-public sealed record GrantPlanRequest(string? PlanCode, int? Days);
+public sealed record GrantPlanRequest(string? PlanCode, int? Days, string? Reason);

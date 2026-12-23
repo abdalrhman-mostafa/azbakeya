@@ -116,11 +116,13 @@ public sealed class BookstoreRepository : IBookstoreRepository
             """, new { userId });
     }
 
-    public async Task<StorePlan?> GrantPlanAsync(Guid userId, string planCode, int days, CancellationToken ct)
+    public async Task<StorePlan?> GrantPlanAsync(Guid userId, string planCode, int days, Guid adminId,
+        string reason, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
+        using var tx = db.BeginTransaction();
         var planId = await db.ExecuteScalarAsync<short?>(
-            "select id from ads.plans where code = @planCode and is_active", new { planCode });
+            "select id from ads.plans where code = @planCode and is_active", new { planCode }, tx);
         if (planId is null) return null;
 
         // One live plan per store: granting replaces whatever was running. A provider's checkout
@@ -130,37 +132,78 @@ public sealed class BookstoreRepository : IBookstoreRepository
              where store_user_id = @userId and status = 'ACTIVE' and ends_at > now();
             insert into ads.subscriptions (store_user_id, plan_id, starts_at, ends_at, status)
             values (@userId, @planId, now(), now() + (@days || ' days')::interval, 'ACTIVE');
-            """, new { userId, planId = planId.Value, days });
+            """, new { userId, planId = planId.Value, days }, tx);
+
+        // A plan is what an account may publish and how much room it buys, so the record keeps who
+        // decided it, why, and which plan for how long - the same shape as a role change.
+        await db.ExecuteAsync("""
+            insert into moderation.actions (target_user_id, admin_id, action_type, reason)
+            values (@userId, @adminId, 'GRANT_PLAN', @reason)
+            """, new { userId, adminId, reason = $"{reason} [{planCode}, {days} days]" }, tx);
+
+        tx.Commit();
         return await GetActivePlanAsync(userId, ct);
     }
 
-    public async Task<bool> RevokePlanAsync(Guid userId, CancellationToken ct)
+    public async Task<bool> RevokePlanAsync(Guid userId, Guid adminId, string reason, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
+        using var tx = db.BeginTransaction();
         var affected = await db.ExecuteAsync("""
             update ads.subscriptions set status = 'CANCELLED', ends_at = now()
              where store_user_id = @userId and status = 'ACTIVE' and ends_at > now()
-            """, new { userId });
-        return affected > 0;
+            """, new { userId }, tx);
+        if (affected == 0) return false;
+
+        await db.ExecuteAsync("""
+            insert into moderation.actions (target_user_id, admin_id, action_type, reason)
+            values (@userId, @adminId, 'REVOKE_PLAN', @reason)
+            """, new { userId, adminId, reason }, tx);
+
+        tx.Commit();
+        return true;
     }
 
-    public async Task<IReadOnlyList<StorePlanRow>> ListStorePlansAsync(CancellationToken ct)
+    public async Task<IReadOnlyList<PlanCatalogueRow>> ListPlanCatalogueAsync(CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
-        var rows = await db.QueryAsync<StorePlanRow>("""
-            select b.user_id as StoreUserId, b.store_name as StoreName,
-                   p.code as PlanCode, p.name as PlanName,
-                   (select max(s.ends_at) from ads.subscriptions s
-                     where s.store_user_id = b.user_id and s.status = 'ACTIVE' and s.ends_at > now()) as EndsAt
-              from auth.bookstore_profiles b
-              left join lateral (
-                  select s.plan_id from ads.subscriptions s
-                   where s.store_user_id = b.user_id and s.status = 'ACTIVE' and s.ends_at > now()
-                   order by s.ends_at desc limit 1) live on true
-              left join ads.plans p on p.id = live.plan_id
-             order by b.store_name
+        var rows = await db.QueryAsync<PlanCatalogueRow>("""
+            select code as Code, name as Name, price_egp as PriceEgp, listing_cap as ListingCap
+              from ads.plans
+             where is_active
+             order by price_egp
             """);
         return rows.ToList();
+    }
+
+    public async Task<PlanState> GetPlanStateAsync(Guid userId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var state = await db.QuerySingleAsync<PlanState>("""
+            select
+              (select count(*) from catalog.listings l
+                where l.seller_id = @userId and l.status in ('ACTIVE','RESERVED'))::int as Published,
+              case
+                when exists (select 1 from auth.bookstore_profiles b
+                              where b.user_id = @userId and b.listing_cap is not null)
+                  then (select b.listing_cap from auth.bookstore_profiles b where b.user_id = @userId)
+                when exists (select 1 from ads.subscriptions s
+                              where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now())
+                  then (select p.listing_cap
+                          from ads.subscriptions s join ads.plans p on p.id = s.plan_id
+                         where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now()
+                         order by s.ends_at desc limit 1)
+                else @freeCap
+              end as Cap,
+              p.code as PlanCode, p.name as PlanName, live.ends_at as EndsAt
+              from (select 1) one
+              left join lateral (
+                  select s.plan_id, s.ends_at from ads.subscriptions s
+                   where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now()
+                   order by s.ends_at desc limit 1) live on true
+              left join ads.plans p on p.id = live.plan_id
+            """, new { userId, freeCap = _freeCap });
+        return state;
     }
 
     /// <summary>
@@ -172,15 +215,20 @@ public sealed class BookstoreRepository : IBookstoreRepository
     {
         using var db = await _factory.OpenAsync(ct);
         return await db.ExecuteScalarAsync<int?>("""
-            select coalesce(
-                (select listing_cap from auth.bookstore_profiles where user_id = @userId),
-                (select p.listing_cap
-                   from ads.subscriptions s
-                   join ads.plans p on p.id = s.plan_id
-                  where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now()
-                  order by s.ends_at desc
-                  limit 1),
-                @freeCap)
+            select case
+                when exists (select 1 from auth.bookstore_profiles b
+                              where b.user_id = @userId and b.listing_cap is not null)
+                  then (select b.listing_cap from auth.bookstore_profiles b where b.user_id = @userId)
+                when exists (select 1 from ads.subscriptions s
+                              where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now())
+                  then (select p.listing_cap
+                          from ads.subscriptions s
+                          join ads.plans p on p.id = s.plan_id
+                         where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now()
+                         order by s.ends_at desc
+                         limit 1)
+                else @freeCap
+              end
             """, new { userId, freeCap = _freeCap });
     }
 }
