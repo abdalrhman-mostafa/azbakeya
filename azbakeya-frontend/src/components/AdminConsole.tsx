@@ -458,7 +458,7 @@ function EditListing({
         setSaving(true);
         setError(null);
         apiMutate(`/api/moderation/admin/listings/${listing.id}`, "PATCH", changes)
-          .then(() => onSaved(`Saved ${count} change${count === 1 ? "" : "s"} to "${listing.title}".`))
+          .then(() => onSaved(t(locale, "adm.savedTo").replace("{n}", String(count)).replace("{title}", listing.title)))
           .catch((cause) => setError(cause instanceof Error ? cause.message : t(locale, "adm.didNotSave")))
           .finally(() => setSaving(false));
       }}
@@ -486,7 +486,17 @@ function EditListing({
       {error && <p className="mt-2 text-[12px] text-coral">{error}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="submit" disabled={saving || count === 0} className={cx(pillBase, pillSize.md, pill.accent)}>
-          {saving ? t(locale, "adm.saving") : count === 0 ? t(locale, "adm.nothingChangedShort") : `Save ${count} change${count === 1 ? "" : "s"}`}
+          {saving
+            ? t(locale, "adm.saving")
+            : count === 0
+              ? t(locale, "adm.nothingChangedShort")
+              : count === 1
+                ? t(locale, "adm.saveOne")
+                : count === 2
+                  ? t(locale, "adm.saveTwo")
+                  : count <= 10
+                    ? t(locale, "adm.saveFew").replace("{n}", String(count))
+                    : t(locale, "adm.saveMany").replace("{n}", String(count))}
         </button>
         <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.cancel")}</button>
       </div>
@@ -507,12 +517,10 @@ function DeleteListing({
 
   return (
     <div className="mt-3 border border-coral/60 bg-oatmeal/60 px-4 py-3">
-      <p className="text-[14px] font-medium text-charcoal">Delete “{listing.title}”?</p>
-      <p className="mt-1 text-[12.5px] leading-relaxed text-taupe">
-        It comes off the site completely: no Browse entry, no book page, and it cannot be sold. The row
-        stays in the database with the time it was deleted, so this can be undone there, but nothing in
-        this console can undo it.
+      <p className="text-[14px] font-medium text-charcoal">
+        {t(locale, "adm.deleteConfirmTitle").replace("{title}", listing.title)}
       </p>
+      <p className="mt-1 text-[12.5px] leading-relaxed text-taupe">{t(locale, "adm.deleteConfirmBody")}</p>
       <label className="mt-3 block">
         <span className={label}>{t(locale, "adm.why")}</span>
         <input className={field} value={reason} onChange={(event) => setReason(event.target.value)}
@@ -527,7 +535,7 @@ function DeleteListing({
           onClick={() => {
             setError(null);
             apiMutate(`/api/moderation/admin/listings/${listing.id}`, "DELETE", { reason })
-              .then(() => onDeleted(`Deleted "${listing.title}".`))
+              .then(() => onDeleted(t(locale, "adm.deletedItem").replace("{title}", listing.title)))
               .catch((cause) => setError(cause instanceof Error ? cause.message : t(locale, "adm.failed")));
           }}
         >{t(locale, "adm.yesDelete")}</button>
