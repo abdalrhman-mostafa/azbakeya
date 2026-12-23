@@ -111,8 +111,8 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
           </p>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {listings.map((book, index) => (
-              <BookCard key={book.id} book={book} index={index} placeNames={placeNames} />
+            {listings.map((book) => (
+              <BookCard key={book.id} book={book} placeNames={placeNames} />
             ))}
           </div>
         )}
