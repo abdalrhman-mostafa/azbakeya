@@ -95,7 +95,15 @@ export function LoginForm() {
     signIn(email, password)
       .then(() => router.push(returnTo))
       .catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : tr("reg.errSignIn"));
+        // A wrong password is the error an Arabic reader meets most often, and the API answers
+        // it in English: say it in the reader's language instead.
+        setError(
+          cause instanceof ApiError && cause.status === 401
+            ? tr("auth.badCredentials")
+            : cause instanceof Error
+              ? cause.message
+              : tr("reg.errSignIn"),
+        );
         setPending(false);
       });
   }

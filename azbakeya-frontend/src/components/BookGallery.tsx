@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PLATE_TONE } from "@/components/BookCover";
 import { ANGLE_LABEL, COVER_ANGLES, CoverView } from "@/components/CoverView";
 import type { BookListing } from "@/data/types";
 import { cx } from "@/lib/ui";
+import { t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 /**
  * The gallery.
@@ -17,6 +19,21 @@ import { cx } from "@/lib/ui";
  */
 export function BookGallery({ book }: { book: BookListing }) {
   const [active, setActive] = useState(0);
+  const locale = useLocale();
+  // A photo row can outlive the object it points at. When the image fails, the page shows the
+  // drawn plate instead of a broken frame; the row is not deleted from here.
+  const [failed, setFailed] = useState<string[]>([]);
+  const mainRef = useRef<HTMLImageElement | null>(null);
+
+  // An image that failed before React attached its handler never fires onError: the browser gave up
+  // while the page was still server-rendered. Check the one that is on screen once it mounts.
+  useEffect(() => {
+    const img = mainRef.current;
+    if (img && img.complete && img.naturalWidth === 0) {
+      const src = img.currentSrc || img.src;
+      setFailed((f) => (f.includes(src) ? f : [...f, src]));
+    }
+  }, [active, failed.length]);
 
   const photos = book.photos ?? [];
   if (photos.length > 0) {
@@ -25,21 +42,34 @@ export function BookGallery({ book }: { book: BookListing }) {
       <div>
         <div className="flex min-h-[420px] items-center justify-center sm:min-h-[480px]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={current.url}
-            alt={`${book.title}, photo ${Math.min(active, photos.length - 1) + 1} of ${photos.length}`}
-            className="max-h-[480px] w-auto max-w-full border border-rule-2 object-contain"
-          />
+          {failed.includes(current.url) ? (
+            <div
+              className={cx(
+                "flex min-h-[420px] w-[280px] items-center justify-center border border-rule-2 p-6 text-center sm:min-h-[480px]",
+                PLATE_TONE.good,
+              )}
+            >
+              <span className="t-display-sm text-brown">{book.title}</span>
+            </div>
+          ) : (
+            <img
+              ref={mainRef}
+              src={current.url}
+              alt={book.title}
+              onError={() => setFailed((f) => (f.includes(current.url) ? f : [...f, current.url]))}
+              className="max-h-[480px] w-auto max-w-full border border-rule-2 object-contain"
+            />
+          )}
         </div>
 
         {photos.length > 1 && (
-          <ul className="mt-6 flex flex-wrap gap-4" aria-label="Photos">
+          <ul className="mt-6 flex flex-wrap gap-4" aria-label={t(locale, "gallery.photos")}>
             {photos.map((photo, index) => (
               <li key={photo.id}>
                 <button
                   type="button"
                   onClick={() => setActive(index)}
-                  aria-label={`Photo ${index + 1} of ${photos.length}`}
+                  aria-label={t(locale, "gallery.caption").replace("{n}", String(index + 1)).replace("{m}", String(photos.length))}
                   aria-pressed={index === active}
                   className="group block text-left"
                 >
@@ -53,7 +83,7 @@ export function BookGallery({ book }: { book: BookListing }) {
                     <img src={photo.url} alt="" className="h-full w-full object-cover" />
                   </span>
                   <span className="plate-caption mt-1.5 block whitespace-nowrap">
-                    Photo {index + 1} of {photos.length}
+                    {t(locale, "gallery.caption").replace("{n}", String(index + 1)).replace("{m}", String(photos.length))}
                   </span>
                 </button>
               </li>
