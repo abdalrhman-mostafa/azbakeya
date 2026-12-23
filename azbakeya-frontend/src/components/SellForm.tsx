@@ -1281,8 +1281,9 @@ export function SellForm({
 
       {restoredDraft && !existing && (
         <p className="text-[12px] leading-relaxed text-taupe">
-          Your draft from this browser was put back. Photos are not kept: add them again if you had
-          chosen any.
+          {locale === "ar"
+            ? "أُعيدت مسودتك من هذا المتصفح. الصور لا تُحفظ: أضفها مرة أخرى إن كنت قد اخترتها."
+            : "Your draft from this browser was put back. Photos are not kept: add them again if you had chosen any."}
         </p>
       )}
 

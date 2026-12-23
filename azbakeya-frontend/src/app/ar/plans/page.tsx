@@ -25,6 +25,16 @@ interface Plan {
   features: string;
 }
 
+/**
+ * The tier names are the shop's own product names; their Arabic is the name, not a new tier.
+ * Anything the API sends that is not one of these three shows as the API spelled it.
+ */
+const TIER_AR: Record<string, string> = {
+  Starter: "البداية",
+  Shop: "المتجر",
+  Featured: "المميّز",
+};
+
 function included(features: string): { shopPage: boolean; promoted: boolean } {
   try {
     const parsed = JSON.parse(features) as { shopPage?: boolean; promoted?: boolean };
@@ -70,7 +80,7 @@ export default async function ArabicPlansPage() {
                 key={plan.id}
                 className="flex flex-col rounded-none bg-white p-5 border border-rule"
               >
-                <h2 className={sectionTitle}>{plan.name}</h2>
+                <h2 className={sectionTitle}>{TIER_AR[plan.name] ?? plan.name}</h2>
                 <p className="mt-2 flex items-baseline gap-1.5">
                   <span className="text-[26px] font-semibold text-charcoal tabular-nums">
                     {plan.priceEgp === 0 ? "مجانًا" : `${formatEgp(plan.priceEgp)} ج.م`}
