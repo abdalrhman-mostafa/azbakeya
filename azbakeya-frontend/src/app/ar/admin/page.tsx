@@ -38,6 +38,9 @@ export default async function ArabicAdminPage() {
       <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-taupe">
         نظرة على الموقع، والأشخاص عليه، والبلاغات المقدَّمة على العروض.
       </p>
+      <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-taupe">
+        حذف عرض أو حساب يزيله من الموقع للجميع، لكن السجل يبقى في قاعدة البيانات حتى يمكن تتبّع الخطأ والتراجع عنه هناك.
+      </p>
       <div className="mt-6">
         {stats ? <AdminConsole initialStats={stats} /> : <AdminRefusal />}
       </div>

@@ -270,7 +270,7 @@ function UserPanel({
       setAction(null);
       setReason("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "That did not work.");
+      setError(cause instanceof Error ? cause.message : t(locale, "adm.failed"));
     }
   };
 
@@ -309,8 +309,8 @@ function UserPanel({
             action.kind === "delete-user"
               ? `The account and all ${detail.listings.length} of its listings disappear from the site. The rows stay in the database so this can be undone there, but nothing here can undo it.`
               : action.kind === "suspend"
-                ? "They cannot sign in until an administrator suspends them back."
-                : "They cannot sign in, and the account stays banned until someone changes it in the database."
+                ? t(locale, "adm.suspendDetail")
+                : t(locale, "adm.banDetail")
           }
           reason={reason}
           onReason={setReason}
@@ -334,7 +334,7 @@ function UserPanel({
                 setAction(null);
                 setReason("");
               } catch (cause) {
-                setError(cause instanceof Error ? cause.message : "That did not work.");
+                setError(cause instanceof Error ? cause.message : t(locale, "adm.failed"));
               }
             })();
           }}
@@ -454,12 +454,12 @@ function EditListing({
       className="mt-3 border border-rule bg-oatmeal/40 px-4 py-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (count === 0) { setError("Nothing has changed."); return; }
+        if (count === 0) { setError(t(locale, "adm.nothingChanged")); return; }
         setSaving(true);
         setError(null);
         apiMutate(`/api/moderation/admin/listings/${listing.id}`, "PATCH", changes)
           .then(() => onSaved(`Saved ${count} change${count === 1 ? "" : "s"} to "${listing.title}".`))
-          .catch((cause) => setError(cause instanceof Error ? cause.message : "That did not save."))
+          .catch((cause) => setError(cause instanceof Error ? cause.message : t(locale, "adm.didNotSave")))
           .finally(() => setSaving(false));
       }}
     >
@@ -486,7 +486,7 @@ function EditListing({
       {error && <p className="mt-2 text-[12px] text-coral">{error}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="submit" disabled={saving || count === 0} className={cx(pillBase, pillSize.md, pill.accent)}>
-          {saving ? "Saving…" : count === 0 ? "Nothing changed" : `Save ${count} change${count === 1 ? "" : "s"}`}
+          {saving ? t(locale, "adm.saving") : count === 0 ? t(locale, "adm.nothingChangedShort") : `Save ${count} change${count === 1 ? "" : "s"}`}
         </button>
         <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.cancel")}</button>
       </div>
@@ -528,7 +528,7 @@ function DeleteListing({
             setError(null);
             apiMutate(`/api/moderation/admin/listings/${listing.id}`, "DELETE", { reason })
               .then(() => onDeleted(`Deleted "${listing.title}".`))
-              .catch((cause) => setError(cause instanceof Error ? cause.message : "That did not work."));
+              .catch((cause) => setError(cause instanceof Error ? cause.message : t(locale, "adm.failed")));
           }}
         >{t(locale, "adm.yesDelete")}</button>
         <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.cancel")}</button>

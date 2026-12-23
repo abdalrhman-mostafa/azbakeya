@@ -6,7 +6,7 @@ import { ShieldIcon } from "@/components/icons";
 import { ApiError, apiGet, apiMutate } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
-import { has, t } from "@/lib/i18n/dictionary";
+import { has, t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 
 /** One row of `GET /api/moderation/admin/reports`. */
@@ -22,18 +22,18 @@ export type AdminReport = {
   listingStatus: string;
 };
 
-const reasonLabel: Record<string, string> = {
-  PIRATED_COPY: "Pirated copy",
-  FAKE_PRICE: "Wrong price",
-  ALREADY_SOLD: "Already sold",
-  SPAM: "Spam",
-  INAPPROPRIATE: "Inappropriate",
+const reasonKey: Record<string, string> = {
+  PIRATED_COPY: "adm.reason.PIRATED_COPY",
+  FAKE_PRICE: "adm.reason.FAKE_PRICE",
+  ALREADY_SOLD: "adm.reason.ALREADY_SOLD",
+  SPAM: "adm.reason.SPAM",
+  INAPPROPRIATE: "adm.reason.INAPPROPRIATE",
 };
 
-const statusLabel: Record<string, string> = {
-  OPEN: "Open",
-  REVIEWED_VALID: "Valid",
-  DISMISSED: "Dismissed",
+const statusKey: Record<string, string> = {
+  OPEN: "adm.status.OPEN",
+  REVIEWED_VALID: "adm.status.REVIEWED_VALID",
+  DISMISSED: "adm.status.DISMISSED",
 };
 
 export function AdminRefusal() {
@@ -57,6 +57,7 @@ export function AdminRefusal() {
 }
 
 export function AdminClient({ initial }: { initial: AdminReport[] }) {
+  const locale = useLocale();
   const [reports, setReports] = useState<AdminReport[]>(initial);
   const [filter, setFilter] = useState<"Open" | "All">("Open");
   const [busy, setBusy] = useState<string | null>(null);
@@ -67,7 +68,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
       "/api/moderation/admin/reports?status=ALL",
     );
     if (!body) {
-      setError("Could not reload the reports. Try again.");
+      setError(t(locale, "adm.reloadFailed"));
       return;
     }
     setReports(body.items ?? []);
@@ -82,7 +83,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
       setError(
         caught instanceof ApiError
           ? caught.message
-          : "That did not go through. Try again.",
+          : t(locale, "adm.actionFailed"),
       );
     } finally {
       setBusy(null);
@@ -92,7 +93,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
 
   /** Hiding a listing settles the report it came from, so it leaves the Open queue. */
   async function hideListing(report: AdminReport) {
-    const label = reasonLabel[report.reason] ?? report.reason;
+    const label = reasonKey[report.reason] ? t(locale, reasonKey[report.reason] as StringId) : report.reason;
     setBusy(report.id);
     setError(null);
     try {
@@ -108,7 +109,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
       );
     } catch (caught) {
       setError(
-        caught instanceof ApiError ? caught.message : "That did not go through. Try again.",
+        caught instanceof ApiError ? caught.message : t(locale, "adm.actionFailed"),
       );
     } finally {
       setBusy(null);
@@ -137,12 +138,12 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
                   : "bg-oatmeal text-charcoal hover:bg-sand",
               )}
             >
-              {name}
+              {name === "Open" ? t(locale, "adm.filterOpen") : t(locale, "adm.filterAll")}
             </button>
           ))}
         </div>
         <Link href="/dashboard" className={cx(pillBase, pillSize.sm, pill.ghost)}>
-          Back to dashboard
+          {t(locale, "adm.backToDashboard")}
         </Link>
       </div>
 
@@ -154,9 +155,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
 
       {visible.length === 0 ? (
         <p className="mt-6 rounded-none border border-rule bg-white p-6 text-center text-[13.5px] text-taupe">
-          {filter === "Open"
-            ? "No open reports. Nothing is waiting on a moderator."
-            : "No reports have been filed yet."}
+          {filter === "Open" ? t(locale, "adm.noOpenReports") : t(locale, "adm.noReportsYet")}
         </p>
       ) : (
         <ul className="mt-4 space-y-2.5">
@@ -169,14 +168,14 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
             >
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-[14.5px] font-semibold text-charcoal">
-                  {report.listingTitle || "Listing removed"}
+                  {report.listingTitle || t(locale, "adm.listingRemoved")}
                 </p>
                 <span className="text-[11.5px] text-taupe">
                   Reported {formatDate(report.createdAt)}
                 </span>
               </div>
               <p className="mt-1.5 text-[13px] font-medium text-charcoal/85">
-                {reasonLabel[report.reason] ?? report.reason}
+                {reasonKey[report.reason] ? t(locale, reasonKey[report.reason] as StringId) : report.reason}
               </p>
               {report.details && (
                 <p className="mt-1 text-[12.5px] leading-relaxed text-taupe">
@@ -189,7 +188,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
                   href={`/books/${report.listingId}`}
                   className={cx(pillBase, pillSize.sm, pill.oatmeal)}
                 >
-                  Open listing
+                  {t(locale, "adm.openListing")}
                 </Link>
                 {!hidden && (
                 <button
@@ -198,7 +197,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
                   onClick={() => hideListing(report)}
                   className={cx(pillBase, pillSize.sm, pill.coral, "disabled:opacity-50")}
                 >
-                  Hide listing
+                  {t(locale, "adm.hideListing")}
                 </button>
                 )}
                 {hidden && (
@@ -214,7 +213,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
                   }
                   className={cx(pillBase, pillSize.sm, pill.sage, "disabled:opacity-50")}
                 >
-                  Restore listing
+                  {t(locale, "adm.restoreListing")}
                 </button>
                 )}
                 {report.status === "OPEN" && (
@@ -230,7 +229,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
                       }
                       className={cx(pillBase, pillSize.sm, pill.ghost, "disabled:opacity-50")}
                     >
-                      Mark valid
+                      {t(locale, "adm.markValid")}
                     </button>
                     <button
                       type="button"
@@ -243,12 +242,12 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
                       }
                       className={cx(pillBase, pillSize.sm, pill.ghost, "disabled:opacity-50")}
                     >
-                      Dismiss
+                      {t(locale, "adm.dismiss")}
                     </button>
                   </>
                 )}
                 <span className="ml-auto text-[11.5px] text-taupe">
-                  {statusLabel[report.status] ?? report.status}
+                  {statusKey[report.status] ? t(locale, statusKey[report.status] as StringId) : report.status}
                 </span>
               </div>
             </li>
