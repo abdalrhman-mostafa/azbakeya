@@ -16,6 +16,45 @@ import { allow, tooManyRequests } from "@/lib/rate-limit";
  */
 
 const CACHE_SECONDS = 60 * 60 * 24 * 7;
+const MAX_JSON_BYTES = 1024 * 1024;
+const UPSTREAM_TIMEOUT_MS = 8000;
+
+function isJsonContentType(header: string | null): boolean {
+  if (!header) return false;
+  const mediaType = header.split(";")[0]?.trim().toLowerCase() ?? "";
+  return mediaType === "application/json" || mediaType.endsWith("+json");
+}
+
+async function readJsonWithLimit<T>(response: Response, maxBytes: number): Promise<T | null> {
+  const contentLength = response.headers.get("content-length");
+  if (contentLength) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await response.body?.cancel().catch(() => undefined);
+      return null;
+    }
+  }
+  if (!response.body) return null;
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return JSON.parse(Buffer.concat(chunks, total).toString("utf8")) as T;
+}
 
 export interface IsbnBook {
   isbn: string;
@@ -32,16 +71,15 @@ export interface IsbnBook {
 
 function cleanIsbn(raw: string): string | null {
   const digits = raw.replace(/[^0-9Xx]/g, "").toUpperCase();
-  if (digits.length === 13) {
+  if (/^[0-9]{13}$/.test(digits)) {
     let sum = 0;
     for (let i = 0; i < 12; i++) sum += Number(digits[i]) * (i % 2 === 0 ? 1 : 3);
     return (10 - (sum % 10)) % 10 === Number(digits[12]) ? digits : null;
   }
-  if (digits.length === 10) {
+  if (/^[0-9]{9}[0-9X]$/.test(digits)) {
     let sum = 0;
     for (let i = 0; i < 10; i++) {
       const value = digits[i] === "X" ? 10 : Number(digits[i]);
-      if (Number.isNaN(value)) return null;
       sum += value * (10 - i);
     }
     return sum % 11 === 0 ? digits : null;
@@ -68,13 +106,25 @@ type Source = { book: IsbnBook | null; failed: boolean };
 
 async function fromGoogle(isbn: string): Promise<Source> {
   const response = await fetch(
-    `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&maxResults=5&country=US`,
-    { next: { revalidate: CACHE_SECONDS }, signal: AbortSignal.timeout(8000) },
+    `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(isbn)}&maxResults=5&country=US`,
+    {
+      next: { revalidate: CACHE_SECONDS },
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      redirect: "manual",
+    },
   );
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel().catch(() => undefined);
+    return { book: null, failed: true };
+  }
   // A quota refusal is the source being unavailable, not the book being unknown.
   if (!response.ok) return { book: null, failed: response.status === 429 || response.status >= 500 };
+  if (!isJsonContentType(response.headers.get("content-type"))) {
+    await response.body?.cancel().catch(() => undefined);
+    return { book: null, failed: true };
+  }
 
-  const body = (await response.json()) as {
+  const body = await readJsonWithLimit<{
     items?: {
       volumeInfo?: {
         title?: string;
@@ -88,7 +138,8 @@ async function fromGoogle(isbn: string): Promise<Source> {
         industryIdentifiers?: { type: string; identifier: string }[];
       };
     }[];
-  };
+  }>(response, MAX_JSON_BYTES);
+  if (!body) return { book: null, failed: true };
 
   for (const item of body.items ?? []) {
     const info = item.volumeInfo;
@@ -122,23 +173,38 @@ async function fromGoogle(isbn: string): Promise<Source> {
 
 async function fromOpenLibrary(isbn: string): Promise<Source> {
   const response = await fetch(
-    `https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`,
-    { next: { revalidate: CACHE_SECONDS }, signal: AbortSignal.timeout(8000) },
-  );
-  if (!response.ok) return { book: null, failed: response.status >= 500 };
-
-  const body = (await response.json()) as Record<
-    string,
+    `https://openlibrary.org/api/books?bibkeys=ISBN:${encodeURIComponent(isbn)}&format=json&jscmd=data`,
     {
-      title?: string;
-      authors?: { name: string }[];
-      publishers?: { name: string }[];
-      publish_date?: string;
-      number_of_pages?: number;
-      subjects?: { name: string }[];
-      cover?: { medium?: string; large?: string; small?: string };
-    }
-  >;
+      next: { revalidate: CACHE_SECONDS },
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      redirect: "manual",
+    },
+  );
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel().catch(() => undefined);
+    return { book: null, failed: true };
+  }
+  if (!response.ok) return { book: null, failed: response.status >= 500 };
+  if (!isJsonContentType(response.headers.get("content-type"))) {
+    await response.body?.cancel().catch(() => undefined);
+    return { book: null, failed: true };
+  }
+
+  const body = await readJsonWithLimit<
+    Record<
+      string,
+      {
+        title?: string;
+        authors?: { name: string }[];
+        publishers?: { name: string }[];
+        publish_date?: string;
+        number_of_pages?: number;
+        subjects?: { name: string }[];
+        cover?: { medium?: string; large?: string; small?: string };
+      }
+    >
+  >(response, MAX_JSON_BYTES);
+  if (!body) return { book: null, failed: true };
 
   const book = body[`ISBN:${isbn}`];
   if (!book?.title) return { book: null, failed: false };

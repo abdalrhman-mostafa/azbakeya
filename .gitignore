@@ -63,6 +63,17 @@ storage/
 tmp/
 .cache/
 
+# ---------------------------------------------------------------- terraform state and secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+*.tfplan
+terraform.tfvars
+*.auto.tfvars
+*.tfvars.json
+!terraform.tfvars.example
+
 # ---------------------------------------------------------------- editors, OS, logs
 .DS_Store
 Thumbs.db

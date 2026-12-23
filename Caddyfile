@@ -28,8 +28,35 @@
 {$SITE_ADDRESS:azbakeya.com} {
 	encode zstd gzip
 
+	# OpenAPI is for local development and internal inspection, not the public edge.
+	@openapi path /openapi /openapi/*
+	handle @openapi {
+		respond 404
+	}
+
+	# Shelf scan accepts up to 5 photos of 8 MiB plus multipart overhead (41 MiB in ShelfScanEndpoints).
+	@photo_scan path /api/listings/photo-scan
+	handle @photo_scan {
+		request_body {
+			max_size 42MB
+		}
+		reverse_proxy api:8080
+	}
+
+	# Photo uploads are capped at 5 MiB by Storage.MaxUploadBytes.
+	@uploads path /api/uploads/*
+	handle @uploads {
+		request_body {
+			max_size 6MB
+		}
+		reverse_proxy api:8080
+	}
+
 	@api path /api/* /health /health/*
 	handle @api {
+		request_body {
+			max_size 2MB
+		}
 		reverse_proxy api:8080
 	}
 

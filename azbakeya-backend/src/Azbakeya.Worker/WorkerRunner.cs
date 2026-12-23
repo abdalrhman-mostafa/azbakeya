@@ -19,18 +19,34 @@ public sealed class WorkerRunner
     {
         var results = new List<JobResult>
         {
-            await _jobs.ExpireListingsAsync(ct),
-            await _jobs.ExpireProposalsAsync(ct),
-            await _jobs.ProcessOutboxAsync(ct),
-            await _jobs.CleanupOrphanedUploadsAsync(ct),
-            await _jobs.RollupAdStatsAsync(ct),
-            await _jobs.EnsureAdPartitionsAsync(ct),
-            await _jobs.HousekeepingAsync(ct)
+            await RunJobAsync("expire-listings", _jobs.ExpireListingsAsync, ct),
+            await RunJobAsync("expire-proposals", _jobs.ExpireProposalsAsync, ct),
+            await RunJobAsync("process-outbox", token => _jobs.ProcessOutboxAsync(token), ct),
+            await RunJobAsync("cleanup-uploads", token => _jobs.CleanupOrphanedUploadsAsync(token), ct),
+            await RunJobAsync("rollup-ad-stats", token => _jobs.RollupAdStatsAsync(token), ct),
+            await RunJobAsync("ensure-ad-partitions", _jobs.EnsureAdPartitionsAsync, ct),
+            await RunJobAsync("housekeeping", _jobs.HousekeepingAsync, ct)
         };
 
         foreach (var result in results)
-            _logger.LogInformation("job {Job} affected {Affected} {Note}", result.Name, result.Affected, result.Note ?? string.Empty);
+        {
+            if (result.Succeeded)
+                _logger.LogInformation("job {Job} affected {Affected} {Note}", result.Name, result.Affected, result.Note ?? string.Empty);
+        }
 
         return results;
+    }
+
+    private async Task<JobResult> RunJobAsync(string name, Func<CancellationToken, Task<JobResult>> job, CancellationToken ct)
+    {
+        try
+        {
+            return await job(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "job {Job} failed", name);
+            return new JobResult(name, 0, Error: ex.Message);
+        }
     }
 }
