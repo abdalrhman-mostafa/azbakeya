@@ -4,7 +4,10 @@ using Dapper;
 
 namespace Azbakeya.Worker.Jobs;
 
-public sealed record JobResult(string Name, int Affected, string? Note = null);
+public sealed record JobResult(string Name, int Affected, string? Note = null, string? Error = null)
+{
+    public bool Succeeded => Error is null;
+}
 
 /// <summary>
 /// Every job here is idempotent: running it twice in a row leaves the database in the same state
