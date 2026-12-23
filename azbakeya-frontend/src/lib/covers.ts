@@ -60,6 +60,23 @@ const MAX_FAILURES = 500;
  * in twelve was being cut off and answered with a different source's picture.
  */
 const UPSTREAM_TIMEOUT_MS = 5000;
+/** Hard cap on a single downloaded cover image (bytes) to bound memory and bandwidth. */
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+/** Hard cap on a single JSON metadata response from Open Library or Google Books (bytes). */
+const MAX_JSON_BYTES = 1024 * 1024;
+/** Maximum manual redirect hops allowed for cover image fetches after host validation. */
+const MAX_REDIRECTS = 3;
+/** Allowed raster image content-types from cover upstreams (rejects HTML, JSON, SVG, etc.). */
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"]);
+/** Allowed exact or subdomain suffixes for outbound cover/API hosts (blocks SSRF/metadata IPs). */
+const ALLOWED_UPSTREAM_HOSTS = new Set([
+  "covers.openlibrary.org",
+  "openlibrary.org",
+  "www.googleapis.com",
+  "books.google.com",
+  "books.googleusercontent.com",
+  "archive.org",
+]);
 /** Anything smaller than this is a placeholder or a 1x1 pixel, not a cover. */
 const MIN_SIDE = 60;
 /** How long Google Books is left alone after it says the anonymous quota is spent. */
@@ -129,18 +146,119 @@ async function isUsableImage(bytes: Buffer): Promise<boolean> {
   }
 }
 
+function isAllowedUpstreamUrl(rawUrl: string): URL | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+  if (parsed.username || parsed.password) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (
+    !ALLOWED_UPSTREAM_HOSTS.has(host) &&
+    !host.endsWith(".archive.org")
+  ) {
+    return null;
+  }
+  return parsed;
+}
+
+function isAllowedImageContentType(header: string | null): boolean {
+  if (!header) return false;
+  const mediaType = header.split(";")[0]?.trim().toLowerCase() ?? "";
+  return ALLOWED_IMAGE_TYPES.has(mediaType);
+}
+
+function isJsonContentType(header: string | null): boolean {
+  if (!header) return false;
+  const mediaType = header.split(";")[0]?.trim().toLowerCase() ?? "";
+  return mediaType === "application/json" || mediaType.endsWith("+json");
+}
+
+async function readBodyWithLimit(response: Response, maxBytes: number): Promise<Buffer | null> {
+  const contentLength = response.headers.get("content-length");
+  if (contentLength) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await response.body?.cancel().catch(() => undefined);
+      return null;
+    }
+  }
+  if (!response.body) return Buffer.alloc(0);
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
+}
+
+function isValidIsbn(isbn: string): boolean {
+  if (/^[0-9]{13}$/.test(isbn)) {
+    let sum = 0;
+    for (let i = 0; i < 12; i++) sum += Number(isbn[i]) * (i % 2 === 0 ? 1 : 3);
+    return (10 - (sum % 10)) % 10 === Number(isbn[12]);
+  }
+  if (/^[0-9]{9}[0-9X]$/.test(isbn)) {
+    let sum = 0;
+    for (let i = 0; i < 10; i++) {
+      sum += (isbn[i] === "X" ? 10 : Number(isbn[i])) * (10 - i);
+    }
+    return sum % 11 === 0;
+  }
+  return false;
+}
+
 async function fetchImage(url: string): Promise<Attempt> {
   try {
-    const response = await fetch(url, {
-      next: { revalidate: CACHE_SECONDS },
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-      headers: { accept: "image/*" },
-    });
-    if (response.status === 404 || response.status === 410) return { kind: "none" };
-    if (!response.ok) return { kind: "unknown" };
+    let current = isAllowedUpstreamUrl(url);
+    if (!current) return { kind: "none" };
 
-    const bytes = Buffer.from(await response.arrayBuffer());
-    return (await isUsableImage(bytes)) ? { kind: "cover", bytes } : { kind: "none" };
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      const response = await fetch(current.toString(), {
+        next: { revalidate: CACHE_SECONDS },
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        redirect: "manual",
+        headers: { accept: "image/jpeg,image/png,image/webp,image/gif" },
+      });
+
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get("location");
+        await response.body?.cancel().catch(() => undefined);
+        if (!location || hop === MAX_REDIRECTS) return { kind: "none" };
+        const nextUrl = isAllowedUpstreamUrl(new URL(location, current).toString());
+        if (!nextUrl) return { kind: "none" };
+        current = nextUrl;
+        continue;
+      }
+
+      if (response.status === 404 || response.status === 410) return { kind: "none" };
+      if (!response.ok) return { kind: "unknown" };
+      if (!isAllowedImageContentType(response.headers.get("content-type"))) {
+        await response.body?.cancel().catch(() => undefined);
+        return { kind: "none" };
+      }
+
+      const bytes = await readBodyWithLimit(response, MAX_IMAGE_BYTES);
+      if (!bytes) return { kind: "none" };
+      return (await isUsableImage(bytes)) ? { kind: "cover", bytes } : { kind: "none" };
+    }
+    return { kind: "none" };
   } catch {
     // A timeout, a reset connection or a DNS blip: the book may well have a cover.
     return { kind: "unknown" };
@@ -228,7 +346,8 @@ async function resolve(key: string, sources: () => Source[]): Promise<CoverAnswe
 }
 
 async function fromOpenLibraryIsbn(isbn: string): Promise<Attempt> {
-  return fetchImage(`https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`);
+  if (!isValidIsbn(isbn)) return { kind: "none" };
+  return fetchImage(`https://covers.openlibrary.org/b/isbn/${encodeURIComponent(isbn)}-L.jpg?default=false`);
 }
 
 interface GoogleVolume {
@@ -260,8 +379,13 @@ async function googleVolumes(
       {
         next: { revalidate: CACHE_SECONDS },
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        redirect: "manual",
       },
     );
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => undefined);
+      return { items: null, failed: true, skipped: false };
+    }
     if (!response.ok) {
       noteGoogleStatus(response.status);
       // A spent quota or a throttled address is the same thing: Google is not answering anyone for
@@ -269,7 +393,13 @@ async function googleVolumes(
       const refusing = response.status === 429 || response.status === 403;
       return { items: null, failed: !refusing, skipped: refusing };
     }
-    const body = (await response.json()) as { items?: GoogleVolume[] };
+    if (!isJsonContentType(response.headers.get("content-type"))) {
+      await response.body?.cancel().catch(() => undefined);
+      return { items: null, failed: true, skipped: false };
+    }
+    const raw = await readBodyWithLimit(response, MAX_JSON_BYTES);
+    if (!raw) return { items: null, failed: true, skipped: false };
+    const body = JSON.parse(raw.toString("utf8")) as { items?: GoogleVolume[] };
     return { items: body.items ?? [], failed: false, skipped: false };
   } catch {
     return { items: null, failed: true, skipped: false };
@@ -277,6 +407,7 @@ async function googleVolumes(
 }
 
 async function fromGoogleBooksIsbn(isbn: string): Promise<Attempt> {
+  if (!isValidIsbn(isbn)) return { kind: "none" };
   const { items, failed, skipped } = await googleVolumes(`isbn:${isbn}`);
   if (!items) return skipped ? { kind: "silent" } : failed ? { kind: "unknown" } : { kind: "none" };
 
@@ -413,16 +544,28 @@ async function fromOpenLibrarySearch(title: string, author: string | null): Prom
       {
         next: { revalidate: CACHE_SECONDS },
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        redirect: "manual",
       },
     );
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => undefined);
+      return { kind: "unknown" };
+    }
     if (!response.ok) {
       console.warn(`[covers] Open Library answered ${response.status} for a title search.`);
       return { kind: "unknown" };
     }
+    if (!isJsonContentType(response.headers.get("content-type"))) {
+      await response.body?.cancel().catch(() => undefined);
+      return { kind: "unknown" };
+    }
 
-    const body = (await response.json()) as { docs?: OpenLibraryDoc[] };
+    const raw = await readBodyWithLimit(response, MAX_JSON_BYTES);
+    if (!raw) return { kind: "unknown" };
+    const body = JSON.parse(raw.toString("utf8")) as { docs?: OpenLibraryDoc[] };
     for (const doc of body.docs ?? []) {
       if (!doc.title || !doc.cover_i) continue;
+      if (!Number.isInteger(doc.cover_i) || doc.cover_i <= 0) continue;
       if (!titleMatches(title, doc.title)) continue;
       if (!authorMatches(author, doc.author_name?.[0])) continue;
 
@@ -438,7 +581,9 @@ async function fromOpenLibrarySearch(title: string, author: string | null): Prom
 }
 
 async function fromGoogleBooksSearch(title: string, author: string | null): Promise<Attempt> {
-  const query = author ? `intitle:"${title}" inauthor:"${author}"` : `intitle:"${title}"`;
+  const safeTitle = title.replace(/["\r\n]/g, " ").trim();
+  const safeAuthor = author?.replace(/["\r\n]/g, " ").trim() || null;
+  const query = safeAuthor ? `intitle:"${safeTitle}" inauthor:"${safeAuthor}"` : `intitle:"${safeTitle}"`;
   const { items, failed, skipped } = await googleVolumes(query);
   if (!items) return skipped ? { kind: "silent" } : failed ? { kind: "unknown" } : { kind: "none" };
 

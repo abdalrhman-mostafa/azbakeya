@@ -23,11 +23,10 @@ function isIsbn13(value: string): boolean {
 }
 
 function isIsbn10(value: string): boolean {
-  if (value.length !== 10) return false;
+  if (!/^[0-9]{9}[0-9X]$/.test(value)) return false;
   let sum = 0;
   for (let i = 0; i < 10; i++) {
     const digit = value[i] === "X" ? 10 : Number(value[i]);
-    if (Number.isNaN(digit)) return false;
     sum += digit * (10 - i);
   }
   return sum % 11 === 0;
