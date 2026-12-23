@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useLocale } from "@/lib/i18n/use-locale";
+import { t } from "@/lib/i18n/dictionary";
 import { useEffect, useState } from "react";
 import { FacebookMark, WhatsAppMark } from "@/components/brand-icons";
 import { useSession } from "@/components/session";
@@ -79,6 +81,7 @@ export function SellerContact({
   sellerName: string;
   path: string;
 }) {
+  const locale = useLocale();
   const { signedIn, contact, loaded, failed, retry } = useSellerContact(sellerId);
 
   // Signed out is also the server's answer, so the way to sign in is in the HTML a visitor gets
@@ -89,9 +92,7 @@ export function SellerContact({
         href={`/login?next=${encodeURIComponent(path)}`}
         className={cx(pillBase, pillSize.md, pill.accent)}
       >
-        <WhatsAppMark size={16} />
-        Sign in to contact
-      </Link>
+        <WhatsAppMark size={16} />{t(locale, "contact.signIn")}</Link>
     );
   }
 
@@ -101,10 +102,8 @@ export function SellerContact({
   if (!contact && failed) {
     return (
       <p className="t-meta max-w-[260px] text-muted">
-        The contact details did not load.{" "}
-        <button type="button" onClick={retry} className="font-semibold text-brown underline">
-          Try again
-        </button>
+        {t(locale, "contact.failedLead")}{" "}
+        <button type="button" onClick={retry} className="font-semibold text-brown underline">{t(locale, "contact.tryAgain")}</button>
       </p>
     );
   }
@@ -112,7 +111,7 @@ export function SellerContact({
   if (!contact) {
     return (
       <p className="t-meta max-w-[260px] text-muted" aria-live="polite">
-        {loaded ? "This seller's contact details are not available right now." : "Loading contact details…"}
+        {loaded ? t(locale, "contact.unavailable") : t(locale, "contact.loading")}
       </p>
     );
   }

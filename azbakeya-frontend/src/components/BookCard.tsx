@@ -1,9 +1,13 @@
+"use client";
+
 import Link from "next/link";
 import { BookCover } from "@/components/BookCover";
 import { ConditionBadge } from "@/components/Badges";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import type { BookListing } from "@/data/types";
 import { cx } from "@/lib/ui";
+import { useLocale } from "@/lib/i18n/use-locale";
+import { t } from "@/lib/i18n/dictionary";
 
 export function BookCard({
   book,
@@ -19,9 +23,10 @@ export function BookCard({
   /** Place names in the reader's language, when the page knows them. */
   placeNames?: Map<string, string>;
 }) {
+  const locale = useLocale();
   const place = (name: string) => (name ? (placeNames?.get(name) ?? name) : name);
   const price =
-    book.priceEgp === null ? "Exchange" : book.priceAsEntered;
+    book.priceEgp === null ? t(locale, "card.exchange") : book.priceAsEntered;
   const number =
     typeof index === "number" ? String(index + 1).padStart(2, "0") : null;
 
@@ -51,7 +56,7 @@ export function BookCard({
           </p>
           <p className="truncate text-[11px] text-muted">{book.author}</p>
           <p className="mt-1 font-display text-[13px] text-brown tabular-nums">
-            {price} {book.priceEgp === null ? "" : "EGP"}
+            {price} {book.priceEgp === null ? "" : t(locale, "card.currency")}
           </p>
           {/* The list view is the phone's default, so the marking has to be here too. */}
           {book.promoted && (
@@ -107,7 +112,7 @@ export function BookCard({
             {price}
             {book.priceEgp !== null && (
               <span className="ms-1 text-[8.5px] tracking-[0.2em] uppercase text-muted">
-                EGP
+                {t(locale, "card.currency")}
               </span>
             )}
           </p>
@@ -115,7 +120,7 @@ export function BookCard({
         </div>
 
         <p className="mt-1.5 text-[9.5px] tracking-[0.06em] uppercase break-words text-muted">
-          {[place(book.district), place(book.governorate), book.sellerType].filter(Boolean).join(" · ")}
+          {[place(book.district), place(book.governorate), book.sellerType ? t(locale, `seller.${book.sellerType}` as "seller.Individual" | "seller.Bookstore") : null].filter(Boolean).join(" · ")}
         </p>
         {/* Not a badge and not a colour of its own: one quiet line, so a promoted book is never
             mistaken for an ordinary one and never shouts over it either. */}

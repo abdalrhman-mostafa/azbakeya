@@ -73,7 +73,7 @@ export const TRANSLATED_ROUTES = new Set([
 ]);
 
 /** Arabic routes that have an English twin under the bare path. */
-export const TRANSLATED_PREFIXES = ["/ar/books/"];
+export const TRANSLATED_PREFIXES = ["/ar/books/", "/ar/sellers/"];
 
 /**
  * Where a link should point for a reader of this language. A route with an Arabic page goes to that

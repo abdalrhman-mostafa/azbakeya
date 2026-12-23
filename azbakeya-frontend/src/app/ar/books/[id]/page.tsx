@@ -247,7 +247,7 @@ export default async function ArabicBookPage({
 
             <div className="mt-4 flex items-center justify-between gap-3">
               <Link
-                href={`/sellers/${seller.id}`}
+                href={`/ar/sellers/${seller.id}`}
                 className="t-label inline-flex h-10 items-center border border-rule-2 px-4 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown"
               >
                 ملف البائع
