@@ -40,7 +40,7 @@ export default async function ArabicDashboardPage() {
           <h1 className={pageTitle}>عروضي</h1>
           <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-taupe">
             كل كتاب عرضته وحالته الآن. العرض مجاني، ولا نأخذ عمولة. اسمك وبيانات التواصل في{" "}
-            <Link href="/profile" className="font-semibold text-brown underline">
+            <Link href="/ar/profile" className="font-semibold text-brown underline">
               ملفك الشخصي
             </Link>
             .
@@ -56,7 +56,7 @@ export default async function ArabicDashboardPage() {
               </span>
             )}
           </Link>
-          <Link href="/profile" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+          <Link href="/ar/profile" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
             <UserIcon size={16} />
             ملفي الشخصي
           </Link>

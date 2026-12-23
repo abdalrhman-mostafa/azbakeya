@@ -1075,7 +1075,7 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
     for (const want of ['/ar/dashboard', '/ar/messages', '/ar/favorites']) {
       if (!drawerLinks.includes(want)) rec.issues.push(`the Arabic drawer does not offer ${want} (saw ${drawerLinks.join(', ')})`);
     }
-    if (drawerLinks.includes('/ar/profile')) rec.issues.push('the Arabic drawer points at /ar/profile, which does not exist');
+    if (!drawerLinks.includes('/ar/profile')) rec.issues.push('the Arabic drawer does not offer /ar/profile (saw ' + drawerLinks.join(', ') + ')');
     for (const want of ['/ar/dashboard', '/ar/messages', '/ar/favorites']) {
       await page.goto(BASE + '/ar', { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(900);
@@ -1100,9 +1100,9 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
       for (const want of arabicPages) {
         if (!links.includes(want)) rec.issues.push(`the Arabic account menu does not offer ${want} (saw ${links.join(', ')})`);
       }
-      // A page with no Arabic twin must stay on its English one rather than 404.
+      // The profile page has an Arabic twin now, so the Arabic menu must use it.
       const profile = links.find(h => h === '/profile' || h === '/ar/profile');
-      if (profile === '/ar/profile') rec.issues.push('the account menu points at /ar/profile, which does not exist');
+      if (profile !== '/ar/profile') rec.issues.push('the Arabic account menu does not point at /ar/profile (saw ' + String(profile) + ')');
       for (const want of ['/ar/dashboard', '/ar/messages', '/ar/favorites']) {
         await page.goto(BASE + '/ar', { waitUntil: 'domcontentloaded' });
         await page.waitForTimeout(900);
