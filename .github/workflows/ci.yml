@@ -22,7 +22,18 @@ name: CI
 on:
   push:
     branches: [main]
+    # A commit that cannot change a build does not get one. Every path here is prose: markdown,
+    # the operator's notes, the licence. Anything that runs, compiles, deploys or configures is
+    # deliberately absent, so this list stays short and a real change always runs the jobs.
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+      - ".github/ISSUE_TEMPLATE/**"
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+      - ".github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
 
 # Nothing here writes to the repository. The publish job asks for one more permission (packages:
@@ -123,6 +134,14 @@ jobs:
           file=$(find . -maxdepth 3 -name Azbakeya.slnx -print -quit)
           if [ -z "$file" ]; then echo "No Azbakeya.slnx found" >&2; exit 1; fi
           echo "dir=$(dirname "$file")" >> "$GITHUB_OUTPUT"
+
+      - name: NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -303,6 +322,14 @@ jobs:
           file=$(find . -maxdepth 3 -name Azbakeya.slnx -print -quit)
           if [ -z "$file" ]; then echo "No Azbakeya.slnx found" >&2; exit 1; fi
           echo "dir=$(dirname "$file")" >> "$GITHUB_OUTPUT"
+
+      - name: NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
 
       - uses: actions/setup-dotnet@v4
         with:
