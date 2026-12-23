@@ -7,6 +7,12 @@ import { NextResponse, type NextRequest } from "next/server";
  * right, whatever the page body says.
  */
 export function middleware(request: NextRequest) {
+  // There is one moderation console and it is English: admin-only surfaces are not localized, so an
+  // Arabic reader who reaches this path is sent to /admin rather than to a second, half-Arabic page.
+  if (request.nextUrl.pathname === "/ar/admin") {
+    return NextResponse.redirect(new URL("/admin", request.url));
+  }
+
   const headers = new Headers(request.headers);
   headers.set("x-pathname", request.nextUrl.pathname);
   return NextResponse.next({ request: { headers } });
