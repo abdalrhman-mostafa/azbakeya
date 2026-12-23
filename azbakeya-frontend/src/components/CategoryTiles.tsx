@@ -19,12 +19,25 @@ export function CategoryTiles({
   genres,
   counts,
   total,
+  base = "",
+  ariaLabel = "Browse by category",
+  allLabel = "All categories",
+  moreTemplate = "+ {n} more",
+  nameLang = "en",
 }: {
   active?: string;
   genres: ApiGenre[];
   counts?: Map<number, number>;
   /** The catalogue's total, for the phone row's leading chip. Omitted where it is not known. */
   total?: number;
+  /** The language's path prefix: "" for English, "/ar" for Arabic. */
+  base?: string;
+  ariaLabel?: string;
+  allLabel?: string;
+  /** The "and N more" control, with {n} where the number goes. Arabic is a phrase, not a sign. */
+  moreTemplate?: string;
+  /** Which of the API's two names a genre is shown by. */
+  nameLang?: "en" | "ar";
 }) {
   const shown = genres.slice(0, SHOWN);
   const hidden = genres.length - shown.length;
@@ -35,15 +48,15 @@ export function CategoryTiles({
   const phoneHidden = genres.length - phoneShown.length;
 
   return (
-    <nav aria-label="Browse by category" className="border-y border-rule-2">
+    <nav aria-label={ariaLabel} className="border-y border-rule-2">
       {/* the phone: one scrolling row, the first books a screen sooner */}
       <ul className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3 [mask-image:linear-gradient(to_right,#000_90%,transparent_100%)] sm:hidden">
         <li className="shrink-0">
           <Link
-            href="/browse"
+            href={`${base}/browse`}
             className="inline-flex h-8 items-center gap-2 border border-brown bg-brown px-2.5 text-[10px] tracking-[0.13em] uppercase text-cream-2"
           >
-            All categories
+            {allLabel}
             {typeof total === "number" && (
               <span className="font-display text-[12px] font-semibold tracking-normal text-rule">
                 {total}
@@ -57,7 +70,7 @@ export function CategoryTiles({
             <li key={genre.id} className="shrink-0">
               <Link
                 href={
-                  isActive ? "/browse" : `/browse?genre=${encodeURIComponent(genre.nameEn)}`
+                  isActive ? `${base}/browse` : `${base}/browse?genre=${encodeURIComponent(genre.nameEn)}`
                 }
                 aria-current={isActive ? "true" : undefined}
                 className={cx(
@@ -67,7 +80,7 @@ export function CategoryTiles({
                     : "border-rule-2 bg-cream-2 text-brown-2",
                 )}
               >
-                {genre.nameEn}
+                {nameLang === "ar" ? genre.nameAr || genre.nameEn : genre.nameEn}
                 <span
                   className={cx(
                     "font-display text-[12px] font-semibold tracking-normal",
@@ -86,7 +99,7 @@ export function CategoryTiles({
               href="/browse"
               className="inline-flex h-8 items-center px-2.5 text-[10px] tracking-[0.13em] uppercase whitespace-nowrap text-muted"
             >
-              + {phoneHidden} more
+              {moreTemplate.replace("{n}", String(phoneHidden))}
             </Link>
           </li>
         )}
@@ -100,7 +113,7 @@ export function CategoryTiles({
             <li key={genre.id} className="border-r border-b border-rule last:border-r-0">
               <Link
                 href={
-                  isActive ? "/browse" : `/browse?genre=${encodeURIComponent(genre.nameEn)}`
+                  isActive ? `${base}/browse` : `${base}/browse?genre=${encodeURIComponent(genre.nameEn)}`
                 }
                 aria-current={isActive ? "true" : undefined}
                 className={cx(
@@ -108,7 +121,7 @@ export function CategoryTiles({
                   isActive ? "bg-brown text-cream-2" : "text-brown-2 hover:bg-cream-2",
                 )}
               >
-                <span className="truncate">{genre.nameEn}</span>
+                <span className="truncate">{nameLang === "ar" ? genre.nameAr || genre.nameEn : genre.nameEn}</span>
                 <span
                   className={cx(
                     "ml-2 font-display text-[12px] tabular-nums",
@@ -124,11 +137,11 @@ export function CategoryTiles({
         {hidden > 0 && (
           <li className="border-b border-rule">
             <Link
-              href="/browse"
+              href={`${base}/browse`}
               className="flex h-11 items-center justify-between px-3.5 text-[10px] tracking-[0.14em] uppercase text-muted transition-colors duration-[140ms] ease-out hover:bg-cream-2 hover:text-brown"
             >
-              <span className="truncate">All categories</span>
-              <span className="ml-2 font-display text-[12px] tabular-nums">{hidden} more</span>
+              <span className="truncate">{allLabel}</span>
+              <span className="ml-2 font-display text-[12px] tabular-nums">{moreTemplate.replace("{n}", String(hidden))}</span>
             </Link>
           </li>
         )}

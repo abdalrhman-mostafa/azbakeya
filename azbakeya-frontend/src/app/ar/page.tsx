@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ArabicHome } from "@/components/ArabicHome";
-import { liveListings } from "@/lib/live";
+import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
 
 export const metadata: Metadata = {
   title: { absolute: "أزبكية — سوق الكتب المستعملة في القاهرة" },
@@ -13,10 +13,23 @@ export const metadata: Metadata = {
 };
 
 export default async function ArabicHomePage() {
-  const live = await liveListings("pageSize=12&sort=newest");
+  // The same two fetches the English home makes: the newest twelve, then the exchanges the second
+  // shelf needs. One fetch would leave that shelf empty.
+  const [live, exchange, genres, genreCounts] = await Promise.all([
+    liveListings("pageSize=12&sort=newest"),
+    liveListings("pageSize=8&listingType=EXCHANGE"),
+    liveGenres(),
+    liveGenreCounts(),
+  ]);
   return (
     <>
-      <ArabicHome books={live.listings} total={live.total} />
+      <ArabicHome
+        books={live.listings}
+        total={live.total}
+        exchanges={exchange.listings}
+        genres={genres}
+        genreCounts={genreCounts}
+      />
     </>
   );
 }

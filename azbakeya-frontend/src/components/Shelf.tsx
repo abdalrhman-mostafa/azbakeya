@@ -24,10 +24,28 @@ export function Shelf({
   books,
   label,
   note,
+  base = "",
+  captionOf = "of",
+  captionSwap = "swap",
+  captionCurrency = "EGP",
+  arrowPrev = "Previous books",
+  arrowNext = "More books",
+  swapWord = "Swap",
+  currency = "EGP",
 }: {
   books: BookListing[];
   label: string;
   note?: string;
+  /** The language's path prefix: "" for English, "/ar" for Arabic. */
+  base?: string;
+  /** The words the caption under the rule is built from, in the reader's language. */
+  captionOf?: string;
+  captionSwap?: string;
+  captionCurrency?: string;
+  arrowPrev?: string;
+  arrowNext?: string;
+  swapWord?: string;
+  currency?: string;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const sliderRef = useRef<Core | null>(null);
@@ -168,16 +186,10 @@ export function Shelf({
   };
 
   const current = books[settled] ?? books[0];
+  const position = String(settled + 1).padStart(3, "0");
+  const total = String(books.length).padStart(3, "0");
   // the caption under the rule: the folio, the book, the price or the swap
-  const caption = `${String(settled + 1).padStart(3, "0")} of ${String(books.length).padStart(3, "0")} · ${
-    current?.title ?? ""
-  }${
-    current?.priceEgp === null
-      ? " · swap"
-      : current
-        ? ` · ${current.priceAsEntered} EGP`
-        : ""
-  }`;
+  const title = current?.title ?? "";
 
   return (
     <div>
@@ -210,7 +222,7 @@ export function Shelf({
               <div className="shelf-slide" data-spine={withSpine ? "true" : undefined}>
                 <div className="flex w-full items-end">
                   <Link
-                    href={`/books/${book.id}`}
+                    href={`${base}/books/${book.id}`}
                     draggable={false}
                     onDragStart={(event) => event.preventDefault()}
                     className="group min-w-0 flex-1"
@@ -245,12 +257,12 @@ export function Shelf({
                     {/* the phone: the price under the caption, so the first books carry one */}
                     <p className="mt-1 font-display text-[15px] font-semibold leading-none text-brown tabular-nums sm:hidden">
                       {book.priceEgp === null ? (
-                        "Swap"
+                        swapWord
                       ) : (
                         <>
                           {book.priceAsEntered}
                           <span className="ms-1 align-baseline text-[9px] font-normal tracking-[0.14em] uppercase text-muted">
-                            EGP
+                            {currency}
                           </span>
                         </>
                       )}
@@ -265,7 +277,15 @@ export function Shelf({
 
       <div className="mt-4 flex flex-wrap items-baseline justify-between gap-3 border-t border-rule-2 pt-3">
         <p className="shelf-caption" data-shelf-caption aria-live="polite">
-          <SwapText text={caption} />
+          <SwapText
+            text={`${position} ${captionOf} ${total} · ${title}${
+              current?.priceEgp === null
+                ? ` · ${captionSwap}`
+                : current
+                  ? ` · ${current.priceAsEntered} ${captionCurrency}`
+                  : ""
+            }`}
+          />
         </p>
         <div className="flex items-center gap-4">
           <p className="shelf-caption hidden sm:block">{note ?? `${books.length} on the shelf`}</p>
@@ -274,7 +294,7 @@ export function Shelf({
               type="button"
               onClick={() => step(-1)}
               disabled={atStart}
-              aria-label="Previous books"
+              aria-label={arrowPrev}
               className="inline-flex h-9 w-9 items-center justify-center border border-rule-2 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown disabled:opacity-30 disabled:hover:border-rule-2"
             >
               <ChevronLeftIcon size={15} />
@@ -283,7 +303,7 @@ export function Shelf({
               type="button"
               onClick={() => step(1)}
               disabled={atEnd}
-              aria-label="More books"
+              aria-label={arrowNext}
               className="inline-flex h-9 w-9 items-center justify-center border border-rule-2 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown disabled:opacity-30 disabled:hover:border-rule-2"
             >
               <ChevronRightIcon size={15} />
