@@ -28,7 +28,7 @@ export function BookCard({
   // The folio the listing was given, printed the way the book page prints it: one number for one
   // book, on the grid and on its own page, not a position in whatever order the grid happens to be in.
   const number =
-    typeof book.catalogNo === "number" ? String(book.catalogNo).padStart(4, "0") : null;
+    typeof book.catalogNo === "number" ? `No. ${String(book.catalogNo).padStart(4, "0")}` : null;
 
   if (variant === "compact") {
     return (

@@ -74,7 +74,9 @@ export function Catalogue({
                   />
                 </div>
                 <p className="t-index mt-3 block">
-                  {String(startIndex + index + 1).padStart(3, "0")}
+                  {typeof book.catalogNo === "number"
+                    ? `No. ${String(book.catalogNo).padStart(4, "0")}`
+                    : ""}
                 </p>
                 <p className="t-h3 mt-1 text-brown">
                   <span className="link-draw">{book.title}</span>
