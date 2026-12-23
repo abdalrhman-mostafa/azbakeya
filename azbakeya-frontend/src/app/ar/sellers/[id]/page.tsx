@@ -74,7 +74,7 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
             {seller.bio && (
               <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-charcoal/85">{seller.bio}</p>
             )}
-            {seller.planName && (
+            {seller.type === "Bookstore" && seller.planName && (
               <p className="mt-2 text-[12.5px] text-taupe">
                 {t("ar", "seller.plan").replace("{plan}", seller.planName)}
                 {seller.planEndsAt

@@ -56,7 +56,7 @@ export default async function SellerPage({
             <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-charcoal/85">
               {seller.bio}
             </p>
-            {seller.planName && (
+            {seller.type === "Bookstore" && seller.planName && (
               <p className="mt-2 text-[12.5px] text-taupe">
                 On the {seller.planName} plan
                 {seller.planEndsAt ? ` until ${formatDate(seller.planEndsAt)}` : ""}
