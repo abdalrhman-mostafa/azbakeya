@@ -85,6 +85,14 @@ export function relativeDays(iso: string, todayIso = todayInCairo(), locale = "e
  */
 const CAIRO = "Africa/Cairo";
 
+/**
+ * A list of things in the reader's punctuation. Arabic uses ، between items, not the Latin comma,
+ * and the separator is a character in the sentence rather than a fact about the data.
+ */
+export function joinList(items: (string | null | undefined)[], locale: string = "en"): string {
+  return items.filter(Boolean).join(locale === "ar" ? "، " : ", ") as string;
+}
+
 export function formatTime(iso: string, locale: string = "en"): string {
   // en-US keeps the "11:05 PM" shape the site already had; en-GB would print "11:05 pm".
   // Arabic keeps Western digits, as the rest of the site does, and takes its own ص/م.

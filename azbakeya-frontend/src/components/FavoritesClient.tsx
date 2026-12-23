@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useFavorites } from "@/components/favorites-store";
 import { BookCover } from "@/components/BookCover";
+import { joinList } from "@/lib/format";
 import { ConditionBadge, StatusBadge } from "@/components/Badges";
 import { HeartIcon, MapPinIcon } from "@/components/icons";
 import type { BookListing } from "@/data/types";
@@ -93,7 +94,7 @@ export function FavoritesClient({
                 </div>
                 <p className="mt-1.5 flex items-center gap-1 text-[12px] text-taupe">
                   <MapPinIcon size={13} />
-                  {[book.district, book.governorate].filter(Boolean).map((place) => placeNames?.get(place) ?? place).join(", ")}
+                  {joinList([book.district, book.governorate].map((place) => (place ? placeNames?.get(place) ?? place : null)), locale)}
                 </p>
                 {!available && (
                   <p className="mt-2 text-[12px] font-medium text-coral">

@@ -15,7 +15,7 @@ import { ChevronRightIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/i
 import { liveListing, liveSeller } from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
 import { liveGenres } from "@/lib/live";
-import { formatCount, formatDate, relativeDays, todayInCairo } from "@/lib/format";
+import { formatCount, formatDate, relativeDays, todayInCairo, joinList } from "@/lib/format";
 import { cx } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 
@@ -199,7 +199,7 @@ export default async function ArabicBookPage({
               mono={Boolean(book.pageCount)}
             />
             <BiblioRow label={tr("book.row.seller")} value={seller.name} />
-            <BiblioRow label={tr("book.row.location")} value={[place(book.district), place(book.governorate)].filter(Boolean).join(", ")} />
+            <BiblioRow label={tr("book.row.location")} value={joinList([place(book.district), place(book.governorate)], "ar")} />
             <BiblioRow label={tr("book.row.genre")} value={genreName} />
             {book.isbn && <BiblioRow label="ISBN" value={book.isbn} mono />}
             <BiblioRow label={tr("book.row.copies")} value={`${book.quantity}`} mono />
@@ -229,9 +229,9 @@ export default async function ArabicBookPage({
 
             <p className="t-meta mt-3 flex items-center gap-1.5 text-muted">
               <MapPinIcon size={14} />
-              {[place(seller.district), place(seller.governorate)].filter(Boolean).join(", ") ||
-                [book.district, book.governorate].filter(Boolean).join(", ") ||
-                "Egypt"}
+              {joinList([place(seller.district), place(seller.governorate)], "ar") ||
+                joinList([book.district, book.governorate], "ar") ||
+                "مصر"}
               {seller.joinedAt ? ` · عضو منذ ${formatDate(seller.joinedAt, "ar")}` : ""}
             </p>
 
