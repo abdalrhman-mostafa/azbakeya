@@ -1,3 +1,6 @@
+import { t } from "@/lib/i18n/dictionary";
+import type { Locale } from "@/lib/i18n/locales";
+
 /**
  * The one place a phone number becomes E.164 in the browser: '+', a country code, then the
  * national number, 8 to 15 digits in all.
@@ -164,10 +167,10 @@ function splitCountryCode(digits: string): { code: string; national: string } | 
 }
 
 /** Checks a typed number and returns its E.164 shape, or the reason it is not one. */
-export function checkPhone(raw: string | null | undefined): PhoneCheck {
+export function checkPhone(raw: string | null | undefined, locale: Locale = "en"): PhoneCheck {
   const value = (raw ?? "").trim();
-  if (!value) return fail("Enter a phone number.");
-  if (value.length > 40) return fail("That phone number is too long.");
+  if (!value) return fail(t(locale, "val.phoneRequired"));
+  if (value.length > 40) return fail(t(locale, "val.phoneTooLong"));
 
   let digits = "";
   let plus = false;
@@ -194,10 +197,10 @@ export function checkPhone(raw: string | null | undefined): PhoneCheck {
       plus = true;
       continue;
     }
-    return fail("Use digits, spaces, dashes and a leading + only.");
+    return fail(t(locale, "val.phoneChars"));
   }
 
-  if (!digits) return fail("Enter a phone number.");
+  if (!digits) return fail(t(locale, "val.phoneRequired"));
 
   let candidate: string;
 
@@ -209,27 +212,27 @@ export function checkPhone(raw: string | null | undefined): PhoneCheck {
     if (EGYPTIAN_MOBILE_LOCAL.test(digits)) {
       candidate = EGYPT + digits.slice(1);
     } else {
-      return fail("Start with + and the country code, for example +20 100 123 4567.");
+      return fail(t(locale, "val.phoneNeedPlus"));
     }
   } else if (EGYPTIAN_MOBILE_NO_TRUNK.test(digits)) {
     candidate = EGYPT + digits;
   } else if (digits.length >= 10) {
     candidate = digits;
   } else {
-    return fail("Include the country code, for example +20 100 123 4567.");
+    return fail(t(locale, "val.phoneNeedCountry"));
   }
 
   if (candidate.startsWith("0") || candidate.length < 8 || candidate.length > 15) {
-    return fail("That is not a valid international phone number.");
+    return fail(t(locale, "val.phoneIntlInvalid"));
   }
 
   const split = splitCountryCode(candidate);
   if (!split) {
-    return fail("That country code is not one we recognise. Check the number and start it with +.");
+    return fail(t(locale, "val.phoneUnknownCode"));
   }
 
   if (!split.national || split.national.startsWith("0")) {
-    return fail("That is not a valid phone number for its country.");
+    return fail(t(locale, "val.phoneCountryInvalid"));
   }
 
   const bounds = NATIONAL_LENGTHS[split.code];
@@ -240,7 +243,7 @@ export function checkPhone(raw: string | null | undefined): PhoneCheck {
   }
 
   if (split.code === EGYPT && !EGYPTIAN_NATIONAL.test(split.national)) {
-    return fail("That is not a valid Egyptian phone number.");
+    return fail(t(locale, "val.phoneEgyptInvalid"));
   }
 
   return { value: `+${candidate}`, problem: null };

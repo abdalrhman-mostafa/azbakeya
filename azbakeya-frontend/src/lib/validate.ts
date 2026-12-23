@@ -1,3 +1,6 @@
+import { t } from "@/lib/i18n/dictionary";
+import type { Locale } from "@/lib/i18n/locales";
+
 /**
  * The field rules for creating an account. These are a convenience: the API runs the same rules in
  * AuthValidator and is the one that decides, so a direct call to /api/auth/register gets the same
@@ -73,48 +76,48 @@ export function isDisposableEmail(email: string): boolean {
 }
 
 /** What is wrong with the address, or null when it could receive mail. */
-export function emailProblem(raw: string | null | undefined): string | null {
+export function emailProblem(raw: string | null | undefined, locale: Locale = "en"): string | null {
   const value = (raw ?? "").trim();
 
-  if (!value) return "Enter your email address.";
-  if (value.length > 254) return "That email address is too long.";
-  if (/\s/.test(value)) return "An email address cannot contain spaces.";
+  if (!value) return t(locale, "val.emailRequired");
+  if (value.length > 254) return t(locale, "val.emailTooLong");
+  if (/\s/.test(value)) return t(locale, "val.emailNoSpaces");
 
   const parts = value.split("@");
-  if (parts.length !== 2) return "An email address has one @ in it, like you@example.com.";
+  if (parts.length !== 2) return t(locale, "val.emailOneAt");
 
   const [local, domain] = parts;
-  if (!local || !domain) return "Enter the whole address, like you@example.com.";
-  if (local.length > 64) return "The part before the @ is too long.";
-  if (!EMAIL_LOCAL.test(local)) return "Check the part before the @ for a stray character.";
+  if (!local || !domain) return t(locale, "val.emailNeedsBoth");
+  if (local.length > 64) return t(locale, "val.emailLocalTooLong");
+  if (!EMAIL_LOCAL.test(local)) return t(locale, "val.emailLocalStray");
 
   const labels = domain.split(".");
-  if (labels.length < 2) return "The address needs a domain, like example.com.";
-  if (domain.length > 253) return "That email address is too long.";
+  if (labels.length < 2) return t(locale, "val.emailNoDomain");
+  if (domain.length > 253) return t(locale, "val.emailTooLong");
   if (labels.some((label) => label.length === 0 || label.length > 63 || !DOMAIN_LABEL.test(label))) {
-    return "Check the part after the @; it does not look like a domain.";
+    return t(locale, "val.emailDomainShape");
   }
 
   const tld = labels[labels.length - 1];
   if (!/^([A-Za-z]{2,}|xn--[A-Za-z0-9-]{2,})$/i.test(tld)) {
-    return "Check the end of the address, like .com or .eg.";
+    return t(locale, "val.emailTld");
   }
 
   if (isDisposableEmail(value)) {
-    return "Use an address you keep. That one cannot receive our confirmation link.";
+    return t(locale, "val.emailUndeliverable");
   }
 
   return null;
 }
 
 /** What is wrong with the name, or null when it looks like a person's or a store's name. */
-export function nameProblem(raw: string | null | undefined): string | null {
+export function nameProblem(raw: string | null | undefined, locale: Locale = "en"): string | null {
   const value = (raw ?? "").trim();
 
-  if (!value) return "Enter your full name.";
-  if (value.length > 100) return "Use 100 characters or fewer.";
-  if (!NAME_SHAPE.test(value)) return "Use letters and spaces; leave out numbers and symbols.";
-  if ((value.match(/\p{L}/gu) ?? []).length < 2) return "Enter your full name.";
+  if (!value) return t(locale, "val.nameRequired");
+  if (value.length > 100) return t(locale, "val.nameTooLong");
+  if (!NAME_SHAPE.test(value)) return t(locale, "val.nameLetters");
+  if ((value.match(/\p{L}/gu) ?? []).length < 2) return t(locale, "val.nameRequired");
 
   return null;
 }

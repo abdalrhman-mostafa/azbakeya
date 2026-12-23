@@ -235,12 +235,12 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
     const name = form.name.trim();
     const email = form.email.trim();
     const storeName = form.storeName.trim();
-    const phone = checkPhone(form.phone);
+    const phone = checkPhone(form.phone, locale);
 
     const next: Record<string, string> = {};
-    const nameIssue = nameProblem(name);
+    const nameIssue = nameProblem(name, locale);
     if (nameIssue) next.name = nameIssue;
-    const emailIssue = emailProblem(email);
+    const emailIssue = emailProblem(email, locale);
     if (emailIssue) next.email = emailIssue;
     const weak = passwordProblem(form.password, tr);
     if (weak) next.password = weak;

@@ -60,7 +60,7 @@ export function CompleteRegistration({
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const phone = checkPhone(form.phone);
+    const phone = checkPhone(form.phone, locale);
     const district = districts.find((item) => item.name === form.district);
 
     const next: Record<string, string> = {};
