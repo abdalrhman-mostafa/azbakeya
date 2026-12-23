@@ -1,0 +1,188 @@
+# The browser journeys, on their own.
+#
+# They used to run inside ci.yml as a gate on every push. They moved here on 2026-12-23 because the
+# account's 3,000 monthly Actions minutes were down to about 300 with nine days left, and these
+# journeys were 15 of the 28 minutes a push cost - more than half the bill for a check that does not
+# need to run on every commit.
+#
+# What was traded, written down so it is not a mystery later: a push no longer proves that a person
+# can sign in, browse, list a book and see it in both widths. The push gate still proves lint, types,
+# the production build, the backend against PostgreSQL 16, both test suites, the API image, the
+# production stack behind Caddy, and the deploy's health. What is now only proved nightly is the
+# site driven like a person drives it.
+#
+# What would restore the gate: the minute allowance. Either a paid plan or a month where the
+# account is not near the ceiling, and the job goes back into ci.yml with the same needs it had
+# before (publish waited on it). Nothing else has to change; the job below is the job that was
+# there, moved whole.
+#
+# It runs against a stack this workflow builds itself - fresh migrations, then the seeder - and not
+# against production, because the journeys write: they sign in, post listings, publish them, send
+# messages and file reports. Pointing them at azbakeya.com would put test rows in his database.
+
+name: Browser journeys
+
+on:
+  schedule:
+    # 01:20 UTC, which is 03:20 in Cairo: after the backup has run and while nobody is reading.
+    - cron: '20 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: journeys
+  cancel-in-progress: true
+
+  # The site driven like a person drives it: the real API, a real PostgreSQL 16, and a real Chrome
+  # at desktop and phone width. verify/ is the harness the project already keeps, and a green run
+  # here means every journey on both sizes worked against a clean seeded database - the one thing
+  # unit tests, integration tests and a production build cannot tell you. It runs on its own
+  # database state (fresh migrations, then the seeder) so test rows from the suites above can never
+  # make a browser journey pass or fail.
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  # The same connection string the rest of CI uses: the service container below, on 5433.
+  PGHOST: 127.0.0.1
+  PGPORT: "5433"
+  PGUSER: postgres
+  PGDATABASE: azbakeya
+  ConnectionStrings__Postgres: Host=127.0.0.1;Port=5433;Database=azbakeya;Username=postgres
+
+jobs:
+  browser:
+    name: Browser journeys (desktop and phone)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: azbakeya
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d azbakeya"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Locate the backend
+        id: locate
+        run: |
+          set -euo pipefail
+          file=$(find . -maxdepth 3 -name Azbakeya.slnx -print -quit)
+          if [ -z "$file" ]; then echo "No Azbakeya.slnx found" >&2; exit 1; fi
+          echo "dir=$(dirname "$file")" >> "$GITHUB_OUTPUT"
+
+      - name: NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: azbakeya-frontend/package-lock.json
+
+      - name: Chrome is where the harness expects it
+        run: |
+          set -euo pipefail
+          test -x /usr/bin/google-chrome || { echo "google-chrome is missing on this runner" >&2; exit 1; }
+
+      - name: Build the backend
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: |
+          set -euo pipefail
+          dotnet restore Azbakeya.slnx
+          dotnet build Azbakeya.slnx -c Release --no-restore
+
+      - name: Migrate and seed a clean database
+        working-directory: ${{ steps.locate.outputs.dir }}
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+        run: |
+          set -euo pipefail
+          dotnet run --project src/Azbakeya.Api -c Release --no-build -- --migrate
+          dotnet run --project src/Azbakeya.Api -c Release --no-build -- --seed
+
+      - name: Start the API
+        working-directory: ${{ steps.locate.outputs.dir }}
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://127.0.0.1:5080
+        run: |
+          set -euo pipefail
+          nohup dotnet run --project src/Azbakeya.Api -c Release --no-build --urls http://127.0.0.1:5080 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5080/health/ready > /dev/null; then echo "API ready on attempt $attempt"; exit 0; fi
+            sleep 2
+          done
+          echo "the API never became ready" >&2
+          tail -200 "$RUNNER_TEMP/api.log" >&2
+          exit 1
+
+      - name: Build and start the site
+        working-directory: azbakeya-frontend
+        env:
+          API_ORIGIN: http://127.0.0.1:5080
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          PORT=3000 nohup npm start > "$RUNNER_TEMP/frontend.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://localhost:3000/; then echo "site ready on attempt $attempt"; exit 0; fi
+            sleep 2
+          done
+          echo "the site never answered" >&2
+          tail -200 "$RUNNER_TEMP/frontend.log" >&2
+          exit 1
+
+      - name: An admin fixture for the moderation console
+        run: |
+          set -euo pipefail
+          # The seed has no admin, and nothing a seller can do makes one, so the console would never
+          # be reachable in CI. Register a throwaway account through the real API and promote it in
+          # the database: an isolated fixture, not a product change.
+          jar=$(mktemp)
+          csrf=$(curl -sS -c "$jar" http://localhost:3000/api/auth/csrf | jq -r .csrfToken)
+          curl -sS -b "$jar" -c "$jar" -o /dev/null -X POST http://localhost:3000/api/auth/register \
+            -H 'Content-Type: application/json' -H "X-CSRF-Token: $csrf" \
+            -d '{"fullName":"Verify Admin","email":"admin.verify@azbakeya.test","password":"Azbakeya2026","accountType":"INDIVIDUAL","acceptedTerms":true}'
+          psql -h 127.0.0.1 -p 5433 -U postgres -d azbakeya -c \
+            "update auth.users set account_type='ADMIN', email_verified_at=coalesce(email_verified_at, now()) where email='admin.verify@azbakeya.test'"
+
+      - name: Journeys at desktop width
+        working-directory: verify
+        run: node verify.mjs
+
+      - name: Journeys at phone width
+        working-directory: verify
+        env:
+          RUN: mobile
+        run: node verify.mjs
+
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-journeys
+          path: |
+            verify/results-*.json
+            verify/shots/**
+          if-no-files-found: ignore
