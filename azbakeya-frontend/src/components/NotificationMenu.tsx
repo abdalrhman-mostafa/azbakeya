@@ -115,7 +115,7 @@ export function NotificationMenu() {
                         {locale === "ar" ? item.bodyAr || item.body : item.body}
                       </span>
                       <span className="mt-1 block text-[11px] text-taupe tabular-nums">
-                        {relativeDays(item.at, undefined, locale)} · {formatTime(item.at)}
+                        {relativeDays(item.at, undefined, locale)} · {formatTime(item.at, locale)}
                       </span>
                     </span>
                   </Link>

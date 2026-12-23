@@ -57,7 +57,7 @@ export function NotificationsClient() {
             pillBase,
             pillSize.sm,
             pill.oatmeal,
-            "disabled:!opacity-100 disabled:!text-taupe disabled:!border-rule",
+            "disabled:!opacity-100 disabled:!text-brown-2 disabled:!border-rule",
           )}
         >
           {t(locale, "notifPage.markAll")}
@@ -89,7 +89,7 @@ export function NotificationsClient() {
                   {locale === "ar" ? item.bodyAr || item.body : item.body}
                 </p>
                 <p className="mt-1.5 text-[11.5px] text-taupe tabular-nums">
-                  {relativeDays(item.at, undefined, locale)} · {formatTime(item.at)}
+                  {relativeDays(item.at, undefined, locale)} · {formatTime(item.at, locale)}
                 </p>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-2">

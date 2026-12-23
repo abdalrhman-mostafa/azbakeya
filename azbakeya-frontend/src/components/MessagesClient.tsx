@@ -365,7 +365,7 @@ export function MessagesClient({
                       message.from === "me" ? "text-right" : "text-left",
                     )}
                   >
-                    {formatTime(message.at)}
+                    {formatTime(message.at, locale)}
                   </p>
                 </div>
               </li>

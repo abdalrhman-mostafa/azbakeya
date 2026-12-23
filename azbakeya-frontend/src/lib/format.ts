@@ -85,9 +85,11 @@ export function relativeDays(iso: string, todayIso = todayInCairo(), locale = "e
  */
 const CAIRO = "Africa/Cairo";
 
-export function formatTime(iso: string): string {
+export function formatTime(iso: string, locale: string = "en"): string {
   // en-US keeps the "11:05 PM" shape the site already had; en-GB would print "11:05 pm".
-  return new Intl.DateTimeFormat("en-US", {
+  // Arabic keeps Western digits, as the rest of the site does, and takes its own ص/م.
+  const tag = locale === "ar" ? "ar-EG-u-nu-latn" : "en-US";
+  return new Intl.DateTimeFormat(tag, {
     timeZone: CAIRO,
     hour: "numeric",
     minute: "2-digit",
