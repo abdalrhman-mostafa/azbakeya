@@ -134,6 +134,8 @@ export function SellForm({
 }) {
   const locale = useLocale();
   const tr = (id: StringId) => t(locale, id);
+  const fill = (text: string, n: number, cap: number) =>
+    text.replace("{n}", String(n)).replace("{cap}", String(cap));
   const router = useRouter();
   // Editing patches the listing that was loaded; a new listing is posted.
   const existing = initial;
@@ -610,8 +612,15 @@ export function SellForm({
       router.refresh();
     } catch (cause) {
       if (cause instanceof ApiError) {
-        const mapped = mapApiFieldErrors(cause.fieldErrors, cause.message);
-        showErrors(mapped.fieldErrors, mapped.formLevel);
+        // The ceiling's refusal is written by the API in English. On an Arabic page it is turned
+        // back into the deck's sentence, with this account's own numbers, instead of showing
+        // English in a red box.
+        if (locale === "ar" && limits && limits.cap !== null && cause.message.includes("books published")) {
+          showErrors({}, [fill(tr("sell.limitRefusal"), limits.published, limits.cap)]);
+        } else {
+          const mapped = mapApiFieldErrors(cause.fieldErrors, cause.message);
+          showErrors(mapped.fieldErrors, mapped.formLevel);
+        }
       } else {
         showErrors({}, [tr("sell.notSaved")]);
       }
@@ -698,9 +707,11 @@ export function SellForm({
     <>
       {limits && limits.cap !== null ? (
         <p className="mb-4 border border-rule-2 bg-cream-2 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-brown-2">
-          {limits.remaining === 0
-            ? `You have ${limits.published} of ${limits.cap} books published, which is the whole allowance. You can still write this one, but you will need to take a book down before it can be published - or move to a plan with more room.`
-            : `You have ${limits.published} of ${limits.cap} books published. ${limits.remaining} more can be published on this account; after that a plan with more room is what raises it.`}
+          {fill(
+            limits.remaining === 0 ? tr("sell.limitFull") : tr("sell.limitLine"),
+            limits.published,
+            limits.cap,
+          )}
         </p>
       ) : null}
     <form
