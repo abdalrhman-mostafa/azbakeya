@@ -14,6 +14,7 @@ import { facebookHref, whatsAppHref } from "@/lib/contact";
 import type { Locations } from "@/lib/live-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { t } from "@/lib/i18n/dictionary";
 
 export interface ProfileUser {
   id: string;
@@ -84,7 +85,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
   const districts = districtsOf(locations, form.governorate);
   // Cairo, the same on the server and in the browser. A bare toLocaleDateString read the
   // visitor's own clock here, which disagreed with the server render and broke hydration.
-  const memberSince = formatDate(user.createdAt);
+  const memberSince = formatDate(user.createdAt, locale);
 
   async function resendVerification() {
     setVerificationError(null);
@@ -93,22 +94,22 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
       setVerificationSent(true);
     } catch (cause) {
       setVerificationError(
-        cause instanceof Error ? cause.message : "The email could not be sent.",
+        cause instanceof Error ? cause.message : t(locale, "prof.emailFailed"),
       );
     }
   }
 
   async function save() {
     const next: Record<string, string> = {};
-    if (form.name.trim().length < 2) next.name = "Enter your full name.";
+    if (form.name.trim().length < 2) next.name = t(locale, "prof.errName");
     // The same rule the link builder applies: if it cannot open a chat, it is not saved.
     if (form.whatsapp.trim() && !whatsAppHref(form.whatsapp))
-      next.whatsapp = "Enter a number that works internationally, for example +20 100 123 4567.";
+      next.whatsapp = t(locale, "prof.errPhone");
     if (form.facebook.trim() && !facebookHref(form.facebook))
-      next.facebook = "Paste your profile link (facebook.com/your.name) or just your username.";
+      next.facebook = t(locale, "prof.facebookHint");
 
     const district = districts.find((d) => d.name === form.district);
-    if (form.governorate && !district) next.district = "Choose a district from the list.";
+    if (form.governorate && !district) next.district = t(locale, "prof.errDistrict");
 
     setErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -144,7 +145,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
       noValidate
     >
       <div className="border border-rule bg-white p-5 sm:p-6">
-        <h2 className="font-display text-[20px] font-semibold text-brown">Account</h2>
+        <h2 className="font-display text-[20px] font-semibold text-brown">{t(locale, "prof.account")}</h2>
         <p className="mt-1.5 text-[12.5px] text-taupe">
           This is who you are on Azbakeya. Buyers see your name and WhatsApp number on every
           listing you publish.
@@ -161,11 +162,11 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
 
         <div className="mt-4 flex flex-wrap items-center gap-3 border-y border-rule py-3">
           <div className="min-w-0 flex-1">
-            <p className="t-label text-muted">Email status</p>
+            <p className="t-label text-muted">{t(locale, "prof.emailStatus")}</p>
             <p className="mt-1 text-[13px] text-brown">
               {user.emailVerified
-                ? "Confirmed. Buyers and sellers can trust this address."
-                : "Not confirmed yet. Confirm it so a password reset can reach you."}
+                ? t(locale, "prof.emailConfirmed")
+                : t(locale, "prof.emailUnconfirmed")}
             </p>
           </div>
           {!user.emailVerified && (
@@ -175,7 +176,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
               onClick={() => void resendVerification()}
               className={cx(pillBase, pillSize.md, pill.outline)}
             >
-              {verificationSent ? "Link sent" : "Send the link"}
+              {verificationSent ? t(locale, "prof.linkSent") : t(locale, "prof.sendLink")}
             </button>
           )}
         </div>
@@ -187,9 +188,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="profile-name" className={label}>
-              Full name
-            </label>
+            <label htmlFor="profile-name" className={label}>{t(locale, "prof.name")}</label>
             <input
               id="profile-name"
               name="name"
@@ -206,9 +205,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
           </div>
 
           <div>
-            <label htmlFor="profile-email" className={label}>
-              Email
-            </label>
+            <label htmlFor="profile-email" className={label}>{t(locale, "prof.email")}</label>
             <input
               id="profile-email"
               name="email"
@@ -217,15 +214,11 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
               readOnly
               className={cx(field, "bg-cream text-brown-2")}
             />
-            <p className="mt-1.5 text-[11.5px] text-muted">
-              The address you signed up with. It cannot be changed here.
-            </p>
+            <p className="mt-1.5 text-[11.5px] text-muted">{t(locale, "prof.emailFixed")}</p>
           </div>
 
           <div>
-            <label htmlFor="profile-phone" className={label}>
-              Phone (account)
-            </label>
+            <label htmlFor="profile-phone" className={label}>{t(locale, "prof.phone")}</label>
             <input
               id="profile-phone"
               name="phone"
@@ -237,9 +230,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
           </div>
 
           <div>
-            <label htmlFor="profile-whatsapp" className={label}>
-              WhatsApp for buyers
-            </label>
+            <label htmlFor="profile-whatsapp" className={label}>{t(locale, "prof.whatsapp")}</label>
             <input
               id="profile-whatsapp"
               name="whatsapp"
@@ -256,16 +247,12 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
               </p>
             )}
             {!errors.whatsapp && form.whatsapp.trim() && whatsAppHref(form.whatsapp) && (
-              <p className="mt-1.5 text-[11.5px] text-muted">
-                Buyers open wa.me with this number.
-              </p>
+              <p className="mt-1.5 text-[11.5px] text-muted">{t(locale, "prof.waNote")}</p>
             )}
           </div>
 
           <div>
-            <label htmlFor="profile-governorate" className={label}>
-              Governorate
-            </label>
+            <label htmlFor="profile-governorate" className={label}>{t(locale, "prof.governorate")}</label>
             <select
               id="profile-governorate"
               name="governorate"
@@ -279,7 +266,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
               }
               className={field}
             >
-              <option value="">Choose</option>
+              <option value="">{t(locale, "prof.choose")}</option>
               {locations.governorates.map((g) => (
                 <option key={g.id} value={g.name}>
                   {locale === "ar" && g.nameAr ? g.nameAr : g.name}
@@ -289,9 +276,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
           </div>
 
           <div>
-            <label htmlFor="profile-district" className={label}>
-              District
-            </label>
+            <label htmlFor="profile-district" className={label}>{t(locale, "prof.district")}</label>
             <select
               id="profile-district"
               name="district"
@@ -300,7 +285,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
               onChange={(event) => setForm({ ...form, district: event.target.value })}
               className={cx(field, "disabled:opacity-50")}
             >
-              <option value="">Choose</option>
+              <option value="">{t(locale, "prof.choose")}</option>
               {districts.map((d) => (
                 <option key={d.id} value={d.name}>
                   {locale === "ar" && d.nameAr ? d.nameAr : d.name}
@@ -315,9 +300,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
           </div>
 
           <div className="sm:col-span-2">
-            <label htmlFor="profile-facebook" className={label}>
-              Facebook profile (optional)
-            </label>
+            <label htmlFor="profile-facebook" className={label}>{t(locale, "prof.facebook")}</label>
             <input
               id="profile-facebook"
               name="facebook"
@@ -341,11 +324,9 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
 
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button type="submit" disabled={pending} className={cx(pillBase, pillSize.md, pill.lavender)}>
-            {pending ? "Saving…" : "Save changes"}
+            {pending ? t(locale, "prof.saving") : t(locale, "prof.save")}
           </button>
-          <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
-            Go to My Listings
-          </Link>
+          <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.oatmeal)}>{t(locale, "prof.goListings")}</Link>
           <span
             aria-live="polite"
             className={cx(
@@ -353,20 +334,18 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
               saved ? "opacity-100" : "opacity-0",
             )}
           >
-            <CheckIcon size={14} />
-            Profile saved
-          </span>
+            <CheckIcon size={14} />{t(locale, "prof.saved")}</span>
         </div>
       </div>
 
       <div className="border border-rule bg-white p-5 sm:p-6">
-        <h2 className="font-display text-[20px] font-semibold text-brown">Blocked people</h2>
+        <h2 className="font-display text-[20px] font-semibold text-brown">{t(locale, "prof.blocked")}</h2>
         <p className="mt-1.5 text-[12.5px] text-taupe">
           A blocked person cannot message you and cannot start a new conversation with you. The
           threads you already have stay readable, and you can lift a block whenever you want.
         </p>
         {blocked.length === 0 ? (
-          <p className="mt-3 text-[13px] text-muted">Nobody is blocked.</p>
+          <p className="mt-3 text-[13px] text-muted">{t(locale, "prof.noneBlocked")}</p>
         ) : (
           <ul className="mt-3 divide-y divide-rule border-y border-rule">
             {blocked.map((person) => (
@@ -378,9 +357,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
                   type="button"
                   onClick={() => void unblock(person.id)}
                   className={cx(pillBase, pillSize.md, pill.outline)}
-                >
-                  Unblock
-                </button>
+                >{t(locale, "prof.unblock")}</button>
               </li>
             ))}
           </ul>
@@ -388,16 +365,16 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
       </div>
 
       <div className="border border-rule bg-white p-5 sm:p-6">
-        <h2 className="font-display text-[20px] font-semibold text-brown">Account details</h2>
+        <h2 className="font-display text-[20px] font-semibold text-brown">{t(locale, "prof.accountDetails")}</h2>
         <dl className="mt-3 grid gap-3 text-[13px] sm:grid-cols-2">
           <div>
-            <dt className="text-[10px] tracking-[0.2em] uppercase text-muted">Account type</dt>
+            <dt className="text-[10px] tracking-[0.2em] uppercase text-muted">{t(locale, "prof.accountType")}</dt>
             <dd className="mt-1 text-brown">
-              {user.accountType === "BOOKSTORE" ? "Bookstore" : "Individual seller"}
+              {user.accountType === "BOOKSTORE" ? t(locale, "prof.bookstore") : t(locale, "prof.individual")}
             </dd>
           </div>
           <div>
-            <dt className="text-[10px] tracking-[0.2em] uppercase text-muted">Member since</dt>
+            <dt className="text-[10px] tracking-[0.2em] uppercase text-muted">{t(locale, "prof.memberSince")}</dt>
             <dd className="mt-1 text-brown tabular-nums">{memberSince}</dd>
           </div>
         </dl>
@@ -432,6 +409,7 @@ function AccountDataCard({
   hasPassword: boolean;
   onClosed: () => Promise<void>;
 }) {
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -458,7 +436,7 @@ function AccountDataCard({
         );
         if (Object.keys(cause.fieldErrors).length === 0) setFailure(cause.message);
       } else {
-        setFailure("The account was not closed. Try again.");
+        setFailure(t(locale, "prof.closeFailed"));
       }
       setPending(false);
     }
@@ -466,7 +444,7 @@ function AccountDataCard({
 
   return (
     <div className="mt-4 border border-rule bg-white p-5 sm:p-6">
-      <h2 className="font-display text-[20px] font-semibold text-brown">Your data</h2>
+      <h2 className="font-display text-[20px] font-semibold text-brown">{t(locale, "prof.yourData")}</h2>
       <p className="mt-1.5 max-w-xl text-[12.5px] leading-relaxed text-taupe">
         A copy of everything this account has on Azbakeya, yours to keep, and the way out if you
         want the account closed. Neither one needs an administrator.
@@ -477,16 +455,12 @@ function AccountDataCard({
           href="/api/users/me/export"
           download
           className={cx(pillBase, pillSize.md, pill.outline)}
-        >
-          Download my data
-        </a>
+        >{t(locale, "prof.download")}</a>
         <button
           type="button"
           onClick={() => setOpen(true)}
           className={cx(pillBase, pillSize.md, "text-coral hover:bg-coral/10")}
-        >
-          Delete my account
-        </button>
+        >{t(locale, "prof.delete")}</button>
       </div>
       <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
         The download is a JSON file: your profile, your listings, your messages, your exchanges and
@@ -498,7 +472,7 @@ function AccountDataCard({
         onClose={() => {
           if (!pending) setOpen(false);
         }}
-        title="Close this account?"
+        title={t(locale, "prof.closeTitle")}
         description="Your listings come off the shop, your contact details are cleared and you are signed out everywhere. This cannot be undone from here."
         size="sm"
         footer={
@@ -508,16 +482,14 @@ function AccountDataCard({
               disabled={pending}
               onClick={() => setOpen(false)}
               className={cx(pillBase, pillSize.md, pill.oatmeal, "flex-1 disabled:opacity-60")}
-            >
-              Keep my account
-            </button>
+            >{t(locale, "prof.keep")}</button>
             <button
               type="button"
               disabled={pending}
               onClick={() => void close()}
               className={cx(pillBase, pillSize.md, pill.coral, "flex-1 disabled:opacity-60")}
             >
-              {pending ? "Closing…" : "Close account"}
+              {pending ? t(locale, "prof.closing") : t(locale, "prof.closeConfirm")}
             </button>
           </div>
         }
@@ -543,9 +515,7 @@ function AccountDataCard({
           </div>
           {hasPassword && (
             <div>
-              <label htmlFor="close-password" className={label}>
-                Your password
-              </label>
+              <label htmlFor="close-password" className={label}>{t(locale, "prof.password")}</label>
               <input
                 id="close-password"
                 type="password"
