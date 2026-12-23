@@ -11,13 +11,11 @@ import { t } from "@/lib/i18n/dictionary";
 
 export function BookCard({
   book,
-  index,
   variant = "grid",
   className,
   placeNames,
 }: {
   book: BookListing;
-  index?: number;
   variant?: "grid" | "compact";
   className?: string;
   /** Place names in the reader's language, when the page knows them. */
@@ -27,8 +25,10 @@ export function BookCard({
   const place = (name: string) => (name ? (placeNames?.get(name) ?? name) : name);
   const price =
     book.priceEgp === null ? t(locale, "card.exchange") : book.priceAsEntered;
+  // The folio the listing was given, printed the way the book page prints it: one number for one
+  // book, on the grid and on its own page, not a position in whatever order the grid happens to be in.
   const number =
-    typeof index === "number" ? String(index + 1).padStart(2, "0") : null;
+    typeof book.catalogNo === "number" ? String(book.catalogNo).padStart(4, "0") : null;
 
   if (variant === "compact") {
     return (
