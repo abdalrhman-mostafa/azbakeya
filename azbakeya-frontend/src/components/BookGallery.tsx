@@ -25,17 +25,21 @@ export function BookGallery({ book }: { book: BookListing }) {
   const [failed, setFailed] = useState<string[]>([]);
   const mainRef = useRef<HTMLImageElement | null>(null);
 
+  const photos = book.photos ?? [];
+  const currentUrl = photos.length > 0 ? photos[Math.min(active, photos.length - 1)].url : null;
+
   // An image that failed before React attached its handler never fires onError: the browser gave up
   // while the page was still server-rendered. Check the one that is on screen once it mounts.
   useEffect(() => {
     const img = mainRef.current;
     if (img && img.complete && img.naturalWidth === 0) {
-      const src = img.currentSrc || img.src;
-      setFailed((f) => (f.includes(src) ? f : [...f, src]));
+      // The same string the render compares against: the photo's own URL, not the absolute one the
+      // browser resolved it to.
+      const src = currentUrl;
+      if (src) setFailed((f) => (f.includes(src) ? f : [...f, src]));
     }
-  }, [active, failed.length]);
+  }, [active, failed.length, currentUrl]);
 
-  const photos = book.photos ?? [];
   if (photos.length > 0) {
     const current = photos[Math.min(active, photos.length - 1)];
     return (
