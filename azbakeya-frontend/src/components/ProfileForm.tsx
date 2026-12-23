@@ -147,8 +147,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
       <div className="border border-rule bg-white p-5 sm:p-6">
         <h2 className="font-display text-[20px] font-semibold text-brown">{t(locale, "prof.account")}</h2>
         <p className="mt-1.5 text-[12.5px] text-taupe">
-          This is who you are on Azbakeya. Buyers see your name and WhatsApp number on every
-          listing you publish.
+          {t(locale, "prof.identityNote")}
         </p>
 
         {errors.form && (
@@ -307,7 +306,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
               value={form.facebook}
               onChange={(event) => setForm({ ...form, facebook: event.target.value })}
               className={field}
-              placeholder="facebook.com/your.profile"
+              placeholder={t(locale, "prof.facebookExample")}
             />
             {errors.facebook && (
               <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
@@ -341,8 +340,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
       <div className="border border-rule bg-white p-5 sm:p-6">
         <h2 className="font-display text-[20px] font-semibold text-brown">{t(locale, "prof.blocked")}</h2>
         <p className="mt-1.5 text-[12.5px] text-taupe">
-          A blocked person cannot message you and cannot start a new conversation with you. The
-          threads you already have stay readable, and you can lift a block whenever you want.
+          {t(locale, "prof.blockedNote")}
         </p>
         {blocked.length === 0 ? (
           <p className="mt-3 text-[13px] text-muted">{t(locale, "prof.noneBlocked")}</p>
@@ -446,8 +444,7 @@ function AccountDataCard({
     <div className="mt-4 border border-rule bg-white p-5 sm:p-6">
       <h2 className="font-display text-[20px] font-semibold text-brown">{t(locale, "prof.yourData")}</h2>
       <p className="mt-1.5 max-w-xl text-[12.5px] leading-relaxed text-taupe">
-        A copy of everything this account has on Azbakeya, yours to keep, and the way out if you
-        want the account closed. Neither one needs an administrator.
+        {t(locale, "prof.dataNote")}
       </p>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -463,8 +460,7 @@ function AccountDataCard({
         >{t(locale, "prof.delete")}</button>
       </div>
       <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-        The download is a JSON file: your profile, your listings, your messages, your exchanges and
-        your notifications.
+        {t(locale, "prof.dataFormat")}
       </p>
 
       <Modal
@@ -473,7 +469,7 @@ function AccountDataCard({
           if (!pending) setOpen(false);
         }}
         title={t(locale, "prof.closeTitle")}
-        description="Your listings come off the shop, your contact details are cleared and you are signed out everywhere. This cannot be undone from here."
+        description={t(locale, "prof.closeNote")}
         size="sm"
         footer={
           <div className="flex gap-2">
@@ -497,7 +493,7 @@ function AccountDataCard({
         <div className="space-y-3">
           <div>
             <label htmlFor="close-email" className={label}>
-              Type {email} to confirm
+              {t(locale, "prof.closeConfirmLine").replace("{email}", email)}
             </label>
             <input
               id="close-email"

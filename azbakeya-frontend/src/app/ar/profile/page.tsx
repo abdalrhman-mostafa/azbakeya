@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ProfileForm, type ProfileUser } from "@/components/ProfileForm";
 import { apiGetServer } from "@/lib/api-server";
@@ -27,11 +26,7 @@ export default async function ArabicProfilePage() {
         <div>
           <h1 className={pageTitle}>ملفي الشخصي</h1>
           <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-taupe">
-            بيانات حسابك، وكيف يصل إليك المشترون. كتبك في{" "}
-            <Link href="/ar/dashboard" className="font-semibold text-brown underline">
-              عروضي
-            </Link>
-            .
+            بيانات حسابك، وكيف يصل إليك المشترون، وكل ما نشرته من عروض.
           </p>
         </div>
       </div>
