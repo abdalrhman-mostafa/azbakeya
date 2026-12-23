@@ -70,6 +70,7 @@ export const TRANSLATED_ROUTES = new Set([
   "/ar/exchanges",
   "/ar/notifications",
   "/ar/profile",
+  "/ar/admin",
 ]);
 
 /** Arabic routes that have an English twin under the bare path. */

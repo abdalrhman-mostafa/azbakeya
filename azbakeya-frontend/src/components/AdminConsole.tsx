@@ -1,6 +1,8 @@
 "use client";
 
 import { formatDate } from "@/lib/format";
+import { useLocale } from "@/lib/i18n/use-locale";
+import { t } from "@/lib/i18n/dictionary";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiGet, apiMutate } from "@/lib/api";
 import { AdminClient, type AdminReport } from "@/components/AdminClient";
@@ -41,7 +43,7 @@ type Genre = { id: number; name: string };
 type Tab = "overview" | "users" | "reports";
 
 const CONDITIONS = [
-  ["NEW", "New"], ["LIKE_NEW", "Like new"], ["GOOD", "Good"], ["ACCEPTABLE", "Acceptable"],
+  ["NEW", "New"], ["LIKE_NEW", "Like New"], ["GOOD", "Good"], ["ACCEPTABLE", "Acceptable"],
 ] as const;
 
 function number(value: number) {
@@ -54,6 +56,7 @@ function day(value: string) {
 }
 
 export function AdminConsole({ initialStats }: { initialStats: Stats }) {
+  const locale = useLocale();
   // A queue with something in it is the reason to open this page, so that is where it lands.
   const [tab, setTab] = useState<Tab>(initialStats.openReports > 0 ? "reports" : "overview");
   const [stats, setStats] = useState<Stats>(initialStats);
@@ -115,7 +118,7 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 border-b border-rule pb-3">
-        {([["overview", "Overview"], ["users", "People"], ["reports", "Reports"]] as const).map(([key, text]) => (
+        {([["overview", t(locale, "adm.tabOverview")], ["users", t(locale, "adm.tabPeople")], ["reports", t(locale, "adm.tabReports")]] as const).map(([key, text]) => (
           <button
             key={key}
             type="button"
@@ -139,9 +142,9 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
       {tab === "reports" && (
         <div className="mt-6">
           {reports === null ? (
-            <p className="text-[13px] text-taupe">Loading reports…</p>
+            <p className="text-[13px] text-taupe">{t(locale, "adm.loadingReports")}</p>
           ) : reports.length === 0 ? (
-            <p className="text-[13px] text-taupe">Nothing has been reported.</p>
+            <p className="text-[13px] text-taupe">{t(locale, "adm.noReports")}</p>
           ) : (
             <AdminClient initial={reports} />
           )}
@@ -155,23 +158,21 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
             onSubmit={(event) => { event.preventDefault(); void search(query); }}
           >
             <label className="min-w-[16rem] flex-1">
-              <span className={label}>Find a person</span>
+              <span className={label}>{t(locale, "adm.findPerson")}</span>
               <input
                 className={field}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Email or name"
+                placeholder={t(locale, "adm.emailOrName")}
               />
             </label>
-            <button type="submit" className={cx(pillBase, pillSize.md, pill.accent)} disabled={busy}>
-              Search
-            </button>
+            <button type="submit" className={cx(pillBase, pillSize.md, pill.accent)} disabled={busy}>{t(locale, "adm.search")}</button>
           </form>
 
           {users === null ? (
-            <p className="mt-6 text-[13px] text-taupe">Search for someone, or press Search to list the newest accounts.</p>
+            <p className="mt-6 text-[13px] text-taupe">{t(locale, "adm.searchHint")}</p>
           ) : users.length === 0 ? (
-            <p className="mt-6 text-[13px] text-taupe">No account matches that.</p>
+            <p className="mt-6 text-[13px] text-taupe">{t(locale, "adm.noMatch")}</p>
           ) : (
             <ul className="mt-4 divide-y divide-rule border border-rule bg-white">
               {users.map((user) => (
@@ -190,7 +191,7 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
                     <span className="text-[11px] uppercase tracking-wide text-taupe">{user.accountStatus}</span>
                     <span className="text-[12px] tabular-nums text-taupe">{number(user.listingCount)} listings</span>
                     <span className="text-[12px] text-taupe">joined {day(user.createdAt)}</span>
-                    <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-accent">Open</span>
+                    <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-accent">{t(locale, "adm.open")}</span>
                   </button>
                 </li>
               ))}
@@ -215,19 +216,22 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
 }
 
 function Overview({ stats }: { stats: Stats }) {
+  const locale = useLocale();
+  const in7 = t(locale, "adm.card.in7days");
   const cards: { title: string; value: number; note?: string }[] = [
-    { title: "Accounts", value: stats.users, note: `+${number(stats.newUsers7d)} in 7 days` },
-    { title: "Listings", value: stats.listings, note: `+${number(stats.newListings7d)} in 7 days` },
-    { title: "Live listings", value: stats.activeListings },
-    { title: "Sold", value: stats.soldListings },
-    { title: "Hidden", value: stats.hiddenListings },
-    { title: "Drafts", value: stats.draftListings },
-    { title: "Expired", value: stats.expiredListings },
-    { title: "Deleted", value: stats.deletedListings, note: "removed by a moderator" },
-    { title: "Conversations", value: stats.conversations },
-    { title: "Messages", value: stats.messages, note: `+${number(stats.newMessages7d)} in 7 days` },
-    { title: "Open reports", value: stats.openReports, note: `+${number(stats.newReports7d)} in 7 days` },
+    { title: t(locale, "adm.card.accounts"), value: stats.users, note: in7.replace("{n}", number(stats.newUsers7d)) },
+    { title: t(locale, "adm.card.listings"), value: stats.listings, note: in7.replace("{n}", number(stats.newListings7d)) },
+    { title: t(locale, "adm.card.liveListings"), value: stats.activeListings },
+    { title: t(locale, "adm.card.sold"), value: stats.soldListings },
+    { title: t(locale, "adm.card.hidden"), value: stats.hiddenListings },
+    { title: t(locale, "adm.card.drafts"), value: stats.draftListings },
+    { title: t(locale, "adm.card.expired"), value: stats.expiredListings },
+    { title: t(locale, "adm.card.deleted"), value: stats.deletedListings, note: t(locale, "adm.card.removedByMod") },
+    { title: t(locale, "adm.card.conversations"), value: stats.conversations },
+    { title: t(locale, "adm.card.messages"), value: stats.messages, note: in7.replace("{n}", number(stats.newMessages7d)) },
+    { title: t(locale, "adm.card.openReports"), value: stats.openReports, note: in7.replace("{n}", number(stats.newReports7d)) },
   ];
+
 
   return (
     <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -251,6 +255,7 @@ function UserPanel({
   onChanged: (message: string, userId?: string) => Promise<void>;
   onClose: () => void;
 }) {
+  const locale = useLocale();
   const [action, setAction] = useState<null | { kind: "delete-user" | "suspend" | "ban" }>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -279,16 +284,16 @@ function UserPanel({
             joined {day(detail.user.createdAt)}
           </p>
         </div>
-        <button type="button" onClick={onClose} className={cx(pillBase, pillSize.md, pill.outline)}>Close</button>
+        <button type="button" onClick={onClose} className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.close")}</button>
       </header>
 
       <div className="flex flex-wrap items-center gap-2 px-4 py-3">
         <button type="button" disabled={busy} onClick={() => setAction({ kind: "suspend" })}
-          className={cx(pillBase, pillSize.md, pill.outline)}>Suspend</button>
+          className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.suspend")}</button>
         <button type="button" disabled={busy} onClick={() => setAction({ kind: "ban" })}
-          className={cx(pillBase, pillSize.md, pill.outline)}>Ban</button>
+          className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.ban")}</button>
         <button type="button" disabled={busy} onClick={() => setAction({ kind: "delete-user" })}
-          className={cx(pillBase, pillSize.md, pill.accent)}>Delete account</button>
+          className={cx(pillBase, pillSize.md, pill.accent)}>{t(locale, "adm.deleteAccount")}</button>
       </div>
 
       {action && (
@@ -341,7 +346,7 @@ function UserPanel({
           Their listings ({detail.listings.length})
         </p>
         {detail.listings.length === 0 ? (
-          <p className="px-4 pb-4 text-[13px] text-taupe">No listings.</p>
+          <p className="px-4 pb-4 text-[13px] text-taupe">{t(locale, "adm.noListings")}</p>
         ) : (
           <ul className="divide-y divide-rule">
             {detail.listings.map((listing) => (
@@ -354,11 +359,11 @@ function UserPanel({
                       {listing.deleted ? " · deleted" : ""}
                     </span>
                   </span>
-                  <a href={`/books/${listing.id}`} className={cx(pillBase, pillSize.md, pill.outline)}>View</a>
+                  <a href={`/books/${listing.id}`} className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.view")}</a>
                   <button type="button" disabled={listing.deleted} onClick={() => { setEditing(listing); setDeleting(null); }}
-                    className={cx(pillBase, pillSize.md, pill.outline)}>Edit</button>
+                    className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.edit")}</button>
                   <button type="button" disabled={listing.deleted} onClick={() => { setDeleting(listing); setEditing(null); }}
-                    className={cx(pillBase, pillSize.md, pill.accent)}>Delete</button>
+                    className={cx(pillBase, pillSize.md, pill.accent)}>{t(locale, "adm.delete")}</button>
                 </div>
 
                 {editing?.id === listing.id && (
@@ -392,20 +397,21 @@ function Confirm({
   title: string; detail: string; reason: string; onReason: (value: string) => void;
   error: string | null; onConfirm: () => void; onCancel: () => void;
 }) {
+  const locale = useLocale();
   return (
     <div className="mx-4 my-3 border border-coral/60 bg-oatmeal/60 px-4 py-3">
       <p className="text-[14px] font-medium text-charcoal">{title}</p>
       <p className="mt-1 text-[12.5px] leading-relaxed text-taupe">{detail}</p>
       <label className="mt-3 block">
-        <span className={label}>Why</span>
+        <span className={label}>{t(locale, "adm.why")}</span>
         <input className={field} value={reason} onChange={(event) => onReason(event.target.value)}
-          placeholder="A sentence for the record" />
+          placeholder={t(locale, "adm.reasonPlaceholder")} />
       </label>
       {error && <p className="mt-2 text-[12px] text-coral">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={onConfirm} disabled={reason.trim().length < 3}
-          className={cx(pillBase, pillSize.md, pill.accent)}>Yes, do it</button>
-        <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>Cancel</button>
+          className={cx(pillBase, pillSize.md, pill.accent)}>{t(locale, "adm.yesDoIt")}</button>
+        <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.cancel")}</button>
       </div>
     </div>
   );
@@ -419,6 +425,7 @@ function EditListing({
   onCancel: () => void;
   onSaved: (message: string) => Promise<void>;
 }) {
+  const locale = useLocale();
   const [title, setTitle] = useState(listing.title);
   const [author, setAuthor] = useState(listing.authorText ?? "");
   const [price, setPrice] = useState(String(listing.priceEgp));
@@ -457,22 +464,22 @@ function EditListing({
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <label><span className={label}>Title</span>
+        <label><span className={label}>{t(locale, "adm.editTitle")}</span>
           <input className={field} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-        <label><span className={label}>Author</span>
+        <label><span className={label}>{t(locale, "adm.editAuthor")}</span>
           <input className={field} value={author} onChange={(event) => setAuthor(event.target.value)} /></label>
-        <label><span className={label}>Price (EGP)</span>
+        <label><span className={label}>{t(locale, "adm.editPrice")}</span>
           <input className={field} type="number" min={1} value={price} onChange={(event) => setPrice(event.target.value)} /></label>
-        <label><span className={label}>Condition</span>
+        <label><span className={label}>{t(locale, "adm.editCondition")}</span>
           <select className={field} value={condition} onChange={(event) => setCondition(event.target.value)}>
-            {CONDITIONS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+            {CONDITIONS.map(([value, text]) => <option key={value} value={value}>{t(locale, `cond.${text}`)}</option>)}
           </select></label>
-        <label className="sm:col-span-2"><span className={label}>Category</span>
+        <label className="sm:col-span-2"><span className={label}>{t(locale, "adm.editCategory")}</span>
           <select className={field} value={genreId} onChange={(event) => setGenreId(event.target.value)}>
-            <option value="">Leave as it is</option>
+            <option value="">{t(locale, "adm.leaveAsIs")}</option>
             {genres.map((genre) => <option key={genre.id} value={genre.id}>{genre.name}</option>)}
           </select></label>
-        <label className="sm:col-span-2"><span className={label}>Description</span>
+        <label className="sm:col-span-2"><span className={label}>{t(locale, "adm.editDescription")}</span>
           <textarea className={cx(field, "min-h-24")} value={description}
             onChange={(event) => setDescription(event.target.value)} /></label>
       </div>
@@ -481,7 +488,7 @@ function EditListing({
         <button type="submit" disabled={saving || count === 0} className={cx(pillBase, pillSize.md, pill.accent)}>
           {saving ? "Saving…" : count === 0 ? "Nothing changed" : `Save ${count} change${count === 1 ? "" : "s"}`}
         </button>
-        <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>Cancel</button>
+        <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.cancel")}</button>
       </div>
     </form>
   );
@@ -494,6 +501,7 @@ function DeleteListing({
   onCancel: () => void;
   onDeleted: (message: string) => Promise<void>;
 }) {
+  const locale = useLocale();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -506,9 +514,9 @@ function DeleteListing({
         this console can undo it.
       </p>
       <label className="mt-3 block">
-        <span className={label}>Why</span>
+        <span className={label}>{t(locale, "adm.why")}</span>
         <input className={field} value={reason} onChange={(event) => setReason(event.target.value)}
-          placeholder="A sentence for the record" />
+          placeholder={t(locale, "adm.reasonPlaceholder")} />
       </label>
       {error && <p className="mt-2 text-[12px] text-coral">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
@@ -522,10 +530,8 @@ function DeleteListing({
               .then(() => onDeleted(`Deleted "${listing.title}".`))
               .catch((cause) => setError(cause instanceof Error ? cause.message : "That did not work."));
           }}
-        >
-          Yes, delete it
-        </button>
-        <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>Cancel</button>
+        >{t(locale, "adm.yesDelete")}</button>
+        <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.cancel")}</button>
       </div>
     </div>
   );

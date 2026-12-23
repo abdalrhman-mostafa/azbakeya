@@ -227,7 +227,7 @@ export function SiteNav() {
                         {tr("nav.exchanges")}
                       </MenuLink>
                       {user.role === "admin" && (
-                        <MenuLink href="/admin" icon={<ShieldIcon size={15} />}>
+                        <MenuLink href={hrefFor(locale, "/admin")} icon={<ShieldIcon size={15} />}>
                           {tr("nav.moderation")}
                         </MenuLink>
                       )}

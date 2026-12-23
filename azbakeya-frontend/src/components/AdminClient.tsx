@@ -6,6 +6,8 @@ import { ShieldIcon } from "@/components/icons";
 import { ApiError, apiGet, apiMutate } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
+import { has, t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 /** One row of `GET /api/moderation/admin/reports`. */
 export type AdminReport = {
@@ -35,21 +37,21 @@ const statusLabel: Record<string, string> = {
 };
 
 export function AdminRefusal() {
+  const locale = useLocale();
   return (
     <div className="rounded-none bg-white p-8 text-center border border-rule">
       <span className="mx-auto flex size-12 items-center justify-center rounded-none bg-oatmeal text-brown">
         <ShieldIcon size={22} />
       </span>
       <h2 className="mt-3 text-[19px] font-bold text-charcoal">
-        Moderation is for admins
+        {t(locale, "adm.forAdmins")}
       </h2>
       <p className="mx-auto mt-2 max-w-sm text-[13.5px] leading-relaxed text-taupe">
-        This page lists reported listings and the hide and restore actions.
-        Sign in with an admin account to open it.
+        {t(locale, "adm.gateBody")}
       </p>
-      <p className="mt-4 text-[11.5px] text-taupe">
-        The admin role comes from the account, not from a switch in the browser.
-      </p>
+      {has(locale, "adm.roleFromAccount") && (
+        <p className="mt-4 text-[11.5px] text-taupe">{t(locale, "adm.roleFromAccount")}</p>
+      )}
     </div>
   );
 }
