@@ -31,13 +31,18 @@ export function BookGallery({ book }: { book: BookListing }) {
   // An image that failed before React attached its handler never fires onError: the browser gave up
   // while the page was still server-rendered. Check the one that is on screen once it mounts.
   useEffect(() => {
-    const img = mainRef.current;
-    if (img && img.complete && img.naturalWidth === 0) {
+    const check = () => {
+      const img = mainRef.current;
+      if (!img || !img.complete || img.naturalWidth !== 0 || !currentUrl) return;
       // The same string the render compares against: the photo's own URL, not the absolute one the
       // browser resolved it to.
-      const src = currentUrl;
-      if (src) setFailed((f) => (f.includes(src) ? f : [...f, src]));
-    }
+      setFailed((f) => (f.includes(currentUrl) ? f : [...f, currentUrl]));
+    };
+    // Deferred rather than called inline, because a synchronous setState in an effect is the
+    // cascading-render pattern the lint gate refuses. Three ticks: the one just after hydration for
+    // an image that already failed, and two later ones for a slow request that fails afterwards.
+    const ticks = [setTimeout(check, 0), setTimeout(check, 400), setTimeout(check, 2000)];
+    return () => ticks.forEach(clearTimeout);
   }, [active, failed.length, currentUrl]);
 
   if (photos.length > 0) {
