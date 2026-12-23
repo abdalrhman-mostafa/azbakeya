@@ -308,33 +308,16 @@ public sealed class BulkImportService
 
     private async Task<BulkCapacity> CapacityAsync(Guid sellerId, string accountType, int requested, CancellationToken ct)
     {
-        int? cap = null;
-        var used = 0;
-
-        if (accountType == "BOOKSTORE")
-        {
-            cap = await _bookstores.GetListingCapAsync(sellerId, ct);
-            used = await _bookstores.CountActiveListingsAsync(sellerId, ct);
-        }
-        else
-        {
-            // Individuals have no cap today; the key exists so a number can be set without a code
-            // change. 0 or unset means unlimited.
-            var configured = _config.GetValue("ListingLimits:IndividualMaxActiveListings", 0);
-            cap = configured > 0 ? configured : null;
-            used = await CountActiveAsync(sellerId, ct);
-        }
+        // One source of truth, the same one the create path asks: the account's ceiling, whatever
+        // its type. The old config key for individuals is gone with the two-answer version of this.
+        var cap = await _bookstores.GetListingCapAsync(sellerId, ct);
+        var used = await _bookstores.CountActiveListingsAsync(sellerId, ct);
 
         var remaining = cap is null ? int.MaxValue : Math.Max(cap.Value - used, 0);
         return new BulkCapacity(cap, used, cap is null ? -1 : remaining, requested,
             cap is not null && requested > remaining);
     }
 
-    private async Task<int> CountActiveAsync(Guid sellerId, CancellationToken ct)
-    {
-        var page = await _listings.ListBySellerAsync(sellerId, 1, 1, ct);
-        return page.Total;
-    }
 
     // ------------------------------------------------------------------ cell parsing
 

@@ -27,7 +27,7 @@ export default async function ArabicSellPage({
   const sp = await searchParams;
   const editingId = readParam(sp.id);
 
-  const [locations, genres, me] = await Promise.all([
+  const [locations, genres, me, limits] = await Promise.all([
     liveLocations(),
     liveGenres(),
     apiGetServer<{
@@ -38,6 +38,9 @@ export default async function ArabicSellPage({
         districtId: number | null;
       };
     }>("/api/auth/me"),
+    apiGetServer<{ cap: number | null; published: number; remaining: number | null }>(
+      "/api/listings/limits",
+    ),
   ]);
 
   // Selling needs an account, exactly as it does in English. There is no Arabic sign-in page yet,
@@ -94,6 +97,7 @@ export default async function ArabicSellPage({
                 facebook: me?.user.facebookUrl ?? null,
               }}
               homeDistrictId={me?.user.districtId ?? null}
+              limits={limits ?? undefined}
             />
           </div>
         </>

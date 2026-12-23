@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Azbakeya.Application.Abstractions;
 using Dapper;
 
@@ -15,9 +16,19 @@ public sealed class BookstoreRepository : IBookstoreRepository
         district_id AS DistrictId, lat AS Lat, lng AS Lng, phone AS Phone, working_hours::text AS WorkingHours
         """;
 
+    /// <summary>The free ceiling: what an account has when it has bought nothing.</summary>
+    private readonly int _freeCap;
+
     private readonly IDbConnectionFactory _factory;
 
-    public BookstoreRepository(IDbConnectionFactory factory) => _factory = factory;
+    public BookstoreRepository(IDbConnectionFactory factory, IConfiguration config)
+    {
+        _factory = factory;
+        // 25 published books for everyone who has bought nothing, unless configuration says
+        // otherwise. A ceiling of 0 or less would be a bug, so it is read as no ceiling at all.
+        var free = config.GetValue("ListingPlans:FreeCap", 25);
+        _freeCap = free > 0 ? free : 0;
+    }
 
     public async Task<BookstoreProfile?> GetProfileAsync(Guid userId, CancellationToken ct)
     {
@@ -87,7 +98,7 @@ public sealed class BookstoreRepository : IBookstoreRepository
         using var db = await _factory.OpenAsync(ct);
         return await db.ExecuteScalarAsync<int>("""
             select count(*) from catalog.listings
-             where seller_id = @userId and status in ('ACTIVE','RESERVED','DRAFT')
+             where seller_id = @userId and status in ('ACTIVE','RESERVED')
             """, new { userId });
     }
 
@@ -152,6 +163,11 @@ public sealed class BookstoreRepository : IBookstoreRepository
         return rows.ToList();
     }
 
+    /// <summary>
+    /// What this account may keep published: its own override, then its live plan, then the free
+    /// ceiling. Null means no ceiling at all, which is what the top plan sells. Every account is
+    /// asked the same question - the account type does not enter into it any more.
+    /// </summary>
     public async Task<int?> GetListingCapAsync(Guid userId, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
@@ -163,7 +179,8 @@ public sealed class BookstoreRepository : IBookstoreRepository
                    join ads.plans p on p.id = s.plan_id
                   where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now()
                   order by s.ends_at desc
-                  limit 1))
-            """, new { userId });
+                  limit 1),
+                @freeCap)
+            """, new { userId, freeCap = _freeCap });
     }
 }

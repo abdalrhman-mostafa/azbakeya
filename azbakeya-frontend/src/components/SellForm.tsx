@@ -112,6 +112,7 @@ export function SellForm({
   genres,
   contact,
   homeDistrictId,
+  limits,
 }: {
   /**
    * The seller's own listing when this is the edit page. The page loads it and refuses one that
@@ -125,6 +126,11 @@ export function SellForm({
   contact?: { whatsapp: string | null; facebook: string | null };
   /** The district on the seller's own account, which is where most of their books are. */
   homeDistrictId?: number | null;
+  /**
+   * How many books this account may keep published, and how many it has. Shown before the form,
+   * because a ceiling a seller only meets at the end of a form is a refusal they cannot plan for.
+   */
+  limits?: { cap: number | null; published: number; remaining: number | null };
 }) {
   const locale = useLocale();
   const tr = (id: StringId) => t(locale, id);
@@ -689,6 +695,14 @@ export function SellForm({
   }
 
   return (
+    <>
+      {limits && limits.cap !== null ? (
+        <p className="mb-4 border border-rule-2 bg-cream-2 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-brown-2">
+          {limits.remaining === 0
+            ? `You have ${limits.published} of ${limits.cap} books published, which is the whole allowance. You can still write this one, but you will need to take a book down before it can be published - or move to a plan with more room.`
+            : `You have ${limits.published} of ${limits.cap} books published. ${limits.remaining} more can be published on this account; after that a plan with more room is what raises it.`}
+        </p>
+      ) : null}
     <form
       ref={formRef}
       onSubmit={(event: FormEvent) => {
@@ -1328,6 +1342,7 @@ export function SellForm({
         }}
       />
     </form>
+    </>
   );
 }
 

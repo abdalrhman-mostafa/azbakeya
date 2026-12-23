@@ -5,18 +5,21 @@ using Microsoft.Extensions.Logging;
 namespace Azbakeya.Infrastructure.Database;
 
 /// <summary>
-/// Writes the configured bookstore plans into ads.plans on boot.
+/// Writes the configured listing plans into ads.plans on boot.
 ///
 /// The price of a plan is his to set, and a price in a migration is a price that needs a deploy to
 /// change. The plans live in configuration; a subscription still points at a row, so the rows are
 /// kept in step with the configuration on every boot, and a plan that has been taken out of the
 /// configuration is switched off rather than deleted, because subscriptions refer to it.
+///
+/// The section is ListingPlans, not Bookstore:Plans, because a plan now sells a number of published
+/// books to any account, a person as much as a shop.
 /// </summary>
 public sealed class BookstorePlanSync(IDbConnectionFactory factory, IConfiguration config, ILoggerFactory logs)
 {
     public async Task<int> RunAsync(CancellationToken ct = default)
     {
-        var plans = config.GetSection("Bookstore:Plans").Get<List<ConfiguredPlan>>() ?? [];
+        var plans = config.GetSection("ListingPlans:Plans").Get<List<ConfiguredPlan>>() ?? [];
         if (plans.Count == 0) return 0;
 
         using var db = await factory.OpenAsync(ct);
@@ -42,6 +45,16 @@ public sealed class BookstorePlanSync(IDbConnectionFactory factory, IConfigurati
                 Features = string.IsNullOrWhiteSpace(plan.Features) ? "{}" : plan.Features
             });
             written++;
+        }
+
+        // A plan taken out of the configuration stops being offerable. It is switched off, never
+        // deleted: subscriptions point at the row, and an account that bought it keeps its cap
+        // until the subscription ends.
+        var codes = plans.Where(p => !string.IsNullOrWhiteSpace(p.Code)).Select(p => p.Code).ToArray();
+        if (codes.Length > 0)
+        {
+            await db.ExecuteAsync(
+                "update ads.plans set is_active = false where code <> all(@codes)", new { codes });
         }
 
         // Plans the configuration does not mention are left exactly as they are: the console and

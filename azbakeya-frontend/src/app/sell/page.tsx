@@ -19,7 +19,7 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
   const sp = await searchParams;
   const editingId = readParam(sp.id);
 
-  const [locations, genres, me] = await Promise.all([
+  const [locations, genres, me, limits] = await Promise.all([
     liveLocations(),
     liveGenres(),
     apiGetServer<{
@@ -30,6 +30,9 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
         districtId: number | null;
       };
     }>("/api/auth/me"),
+    apiGetServer<{ cap: number | null; published: number; remaining: number | null }>(
+      "/api/listings/limits",
+    ),
   ]);
 
   // Selling needs an account: without one the form can be filled and then refuses at publish, which
@@ -91,6 +94,7 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
                 facebook: me?.user.facebookUrl ?? null,
               }}
               homeDistrictId={me?.user.districtId ?? null}
+              limits={limits ?? undefined}
             />
           </div>
         </>
