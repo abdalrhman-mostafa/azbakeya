@@ -32,6 +32,7 @@ export function Shelf({
   arrowNext = "More books",
   swapWord = "Swap",
   currency = "EGP",
+  rtl = false,
 }: {
   books: BookListing[];
   label: string;
@@ -46,6 +47,8 @@ export function Shelf({
   arrowNext?: string;
   swapWord?: string;
   currency?: string;
+  /** In a right-to-left interface the arrow that advances points left, not right. */
+  rtl?: boolean;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const sliderRef = useRef<Core | null>(null);
@@ -297,7 +300,7 @@ export function Shelf({
               aria-label={arrowPrev}
               className="inline-flex h-9 w-9 items-center justify-center border border-rule-2 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown disabled:opacity-30 disabled:hover:border-rule-2"
             >
-              <ChevronLeftIcon size={15} />
+              {rtl ? <ChevronRightIcon size={15} /> : <ChevronLeftIcon size={15} />}
             </button>
             <button
               type="button"
@@ -306,7 +309,7 @@ export function Shelf({
               aria-label={arrowNext}
               className="inline-flex h-9 w-9 items-center justify-center border border-rule-2 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown disabled:opacity-30 disabled:hover:border-rule-2"
             >
-              <ChevronRightIcon size={15} />
+              {rtl ? <ChevronLeftIcon size={15} /> : <ChevronRightIcon size={15} />}
             </button>
           </div>
         </div>

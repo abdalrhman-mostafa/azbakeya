@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRightIcon } from "@/components/icons";
 import { CategoryTiles } from "@/components/CategoryTiles";
+import { SearchBar } from "@/components/SearchBar";
 import { Shelf } from "@/components/Shelf";
 import { Wordmark } from "@/components/Wordmark";
 import type { BookListing } from "@/data/types";
@@ -48,6 +49,9 @@ export function ArabicHome({
             <p className="t-prose mt-5 max-w-[430px] text-brown-2">
               ابحث عمّا تريد، أو اعرض ما انتهيت منه. السعر سعر صاحب الكتاب، والمشتري يتواصل معه مباشرة.
             </p>
+            <div className="mt-5 max-w-[540px]">
+              <SearchBar label="ابحث في الأرشيف" />
+            </div>
             <div className="mt-6 flex flex-wrap gap-2.5">
               <Link href="/ar/browse" className={cx(pillBase, pillSize.md, pill.accent)}>
                 تصفّح الكتب
@@ -98,7 +102,7 @@ export function ArabicHome({
           <div className="section-head">
             <h2 className="t-h2 text-brown">أُضيف حديثاً</h2>
             <p className="t-label text-muted">
-              الفهرس 01-{last} من {total} · الأحدث أولاً
+              الفهرس من 01 إلى {last} من {total} · الأحدث أولاً
             </p>
           </div>
 
@@ -126,6 +130,7 @@ export function ArabicHome({
               arrowNext="كتب أخرى"
               swapWord="تبادل"
               currency="ج.م"
+              rtl
               captionOf="من"
               captionSwap="تبادل"
               captionCurrency="ج.م"
@@ -157,6 +162,7 @@ export function ArabicHome({
               arrowNext="كتب أخرى"
               swapWord="تبادل"
               currency="ج.م"
+              rtl
               captionOf="من"
               captionSwap="تبادل"
               captionCurrency="ج.م"
