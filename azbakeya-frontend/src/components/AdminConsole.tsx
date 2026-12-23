@@ -257,6 +257,7 @@ function UserPanel({
 }) {
   const locale = useLocale();
   const [action, setAction] = useState<null | { kind: "delete-user" | "suspend" | "ban" }>(null);
+  const [roleOpen, setRoleOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ListingRow | null>(null);
@@ -292,9 +293,22 @@ function UserPanel({
           className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.suspend")}</button>
         <button type="button" disabled={busy} onClick={() => setAction({ kind: "ban" })}
           className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.ban")}</button>
+        <button type="button" disabled={busy} onClick={() => setRoleOpen(true)}
+          className={cx(pillBase, pillSize.md, pill.outline)}>
+          {detail.user.accountType === "ADMIN" ? "Remove admin" : "Make admin"}
+        </button>
         <button type="button" disabled={busy} onClick={() => setAction({ kind: "delete-user" })}
           className={cx(pillBase, pillSize.md, pill.accent)}>{t(locale, "adm.deleteAccount")}</button>
       </div>
+
+      {roleOpen && (
+        <RoleDialog
+          user={detail.user}
+          onCancel={() => setRoleOpen(false)}
+          onChanged={onChanged}
+          onDone={() => setRoleOpen(false)}
+        />
+      )}
 
       {action && (
         <Confirm
@@ -388,6 +402,81 @@ function UserPanel({
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * Granting or revoking the administrator role. This is the one control in the console that hands a
+ * person the whole catalogue and every moderation power, so it is deliberately harder to press than
+ * the others: the account's own email has to be typed out, a reason is required, and the sentence
+ * above the field says what the role actually is. English only - admin surfaces stay English.
+ */
+function RoleDialog({
+  user, onCancel, onChanged, onDone,
+}: {
+  user: UserRow;
+  onCancel: () => void;
+  onChanged: (message: string, userId?: string) => Promise<void>;
+  onDone: () => void;
+}) {
+  const granting = user.accountType !== "ADMIN";
+  const [email, setEmail] = useState("");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const typed = email.trim().toLowerCase() === (user.email ?? "").toLowerCase() && email.trim().length > 0;
+
+  return (
+    <div className="mx-4 my-3 border border-coral/60 bg-oatmeal/60 px-4 py-3">
+      <p className="text-[14px] font-medium text-charcoal">
+        {granting ? `Make ${user.fullName} an administrator?` : `Remove ${user.fullName} as an administrator?`}
+      </p>
+      <p className="mt-1 text-[12.5px] leading-relaxed text-taupe">
+        {granting
+          ? "An administrator sees every listing, every account and every report, and can hide, edit or delete any of them. It is not a badge; it is the console."
+          : "They lose the console and keep their account. Their listings stay where they are."}
+      </p>
+      <label className="mt-3 block">
+        <span className={label}>
+          Type the account email to confirm: {user.email ?? "this account has no email"}
+        </span>
+        <input className={field} value={email} onChange={(event) => setEmail(event.target.value)}
+          placeholder={user.email ?? ""} autoComplete="off" />
+      </label>
+      <label className="mt-3 block">
+        <span className={label}>Why</span>
+        <input className={field} value={reason} onChange={(event) => setReason(event.target.value)}
+          placeholder="A sentence for the record" />
+      </label>
+      {error && <p className="mt-2 text-[12px] text-coral">{error}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={!typed || reason.trim().length < 3 || saving}
+          className={cx(pillBase, pillSize.md, pill.accent)}
+          onClick={() => {
+            setError(null);
+            setSaving(true);
+            apiMutate(`/api/moderation/admin/users/${user.id}/role`, "POST", {
+              role: granting ? "ADMIN" : "INDIVIDUAL",
+              reason,
+            })
+              .then(async () => {
+                await onChanged(
+                  granting ? `${user.fullName} is now an administrator.` : `${user.fullName} is no longer an administrator.`,
+                  user.id,
+                );
+                onDone();
+              })
+              .catch((cause) => setError(cause instanceof Error ? cause.message : "That did not work."))
+              .finally(() => setSaving(false));
+          }}
+        >
+          {saving ? "Saving…" : granting ? "Yes, make them an admin" : "Yes, remove the role"}
+        </button>
+        <button type="button" onClick={onCancel} className={cx(pillBase, pillSize.md, pill.outline)}>Cancel</button>
+      </div>
+    </div>
   );
 }
 

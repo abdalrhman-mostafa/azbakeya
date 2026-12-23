@@ -16,6 +16,9 @@ public sealed record AdminReasonRequest(string? Reason);
 /// <summary>What an administrator sends to remove something. The reason is required for a delete.</summary>
 public sealed record AdminDeleteRequest(string? Reason);
 
+/// <summary>A role change from the console: what the account should be, and why.</summary>
+public sealed record AdminRoleRequest(string? Role, string? Reason);
+
 /// <summary>
 /// A partial edit: every field is optional and a field that is absent is left exactly as it is, so a
 /// form that shows the current values can send only what the administrator actually changed.
@@ -141,7 +144,7 @@ public static class ModerationEndpoints
             if (UserId(http) is not { } adminId) return Results.Unauthorized();
             var suspended = await repo.SetUserStatusAsync(id, adminId, "SUSPEND_USER", "SUSPENDED",
                 Reason(request.Reason), ct);
-            return suspended ? Results.NoContent() : Results.NotFound();
+            return UserOutcome(suspended);
         }).WithName("SuspendUser");
 
         admin.MapPost("/users/{id:guid}/ban", async (Guid id, AdminReasonRequest request, HttpContext http,
@@ -149,7 +152,7 @@ public static class ModerationEndpoints
         {
             if (UserId(http) is not { } adminId) return Results.Unauthorized();
             var banned = await repo.SetUserStatusAsync(id, adminId, "BAN_USER", "BANNED", Reason(request.Reason), ct);
-            return banned ? Results.NoContent() : Results.NotFound();
+            return UserOutcome(banned);
         }).WithName("BanUser");
 
         // ---- the three destructive powers, and the two read models the console needs ----------
@@ -177,10 +180,32 @@ public static class ModerationEndpoints
                 return Results.Problem("You cannot delete your own account.", statusCode: 409);
 
             var deleted = await repo.DeleteUserAsync(id, adminId, request!.Reason!.Trim(), ct);
-            return deleted
+            return deleted == UserWriteOutcome.Done
                 ? Results.Ok(new { userId = id, deleted = true })
-                : Results.Problem("That account does not exist or has already been deleted.", statusCode: 404);
+                : UserOutcome(deleted);
         }).WithName("AdminDeleteUser");
+
+        // Granting or revoking the administrator role, from the console. Until this existed the only
+        // way was a manual database change with no record of who made it; now every change is a row
+        // in moderation.actions with the administrator, the target and the reason.
+        admin.MapPost("/users/{id:guid}/role", async (Guid id, AdminRoleRequest request, HttpContext http,
+            IModerationRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } adminId) return Results.Unauthorized();
+            if (string.IsNullOrWhiteSpace(request.Role))
+                return Results.ValidationProblem(Problem("role", "Say which role this account should have."));
+            if (string.IsNullOrWhiteSpace(request.Reason))
+                return Results.ValidationProblem(Problem("reason", "Say why the role is changing."));
+
+            var role = request.Role!.Trim().ToUpperInvariant();
+            if (role is not ("ADMIN" or "INDIVIDUAL" or "BOOKSTORE"))
+                return Results.ValidationProblem(Problem("role", "That is not a role the site has."));
+
+            var outcome = await repo.SetUserRoleAsync(id, adminId, role, request.Reason!.Trim(), ct);
+            return outcome == UserWriteOutcome.Done
+                ? Results.Ok(new { userId = id, role, changed = true })
+                : UserOutcome(outcome);
+        }).WithName("SetUserRole");
 
         admin.MapPatch("/listings/{id:guid}", async (Guid id, AdminListingEditRequest request, HttpContext http,
             IModerationRepository repo, CancellationToken ct) =>
@@ -253,6 +278,28 @@ public static class ModerationEndpoints
 
     private static Dictionary<string, string[]> Problem(string field, string message) =>
         new() { [field] = new[] { message } };
+
+    /// <summary>
+    /// One place where a refused write becomes a sentence the console shows. The two refusals that
+    /// matter - your own account, and the last administrator - are 409s, because the request is
+    /// well formed and the state is what says no.
+    /// </summary>
+    private static IResult UserOutcome(UserWriteOutcome outcome) => outcome switch
+    {
+        UserWriteOutcome.Done => Results.NoContent(),
+        UserWriteOutcome.NotFound => Results.Problem("That account does not exist or has already been deleted.",
+            statusCode: StatusCodes.Status404NotFound),
+        UserWriteOutcome.NotActive => Results.Problem(
+            "That account is deleted or banned. Its role is not a thing to change.",
+            statusCode: StatusCodes.Status409Conflict),
+        UserWriteOutcome.Self => Results.Problem(
+            "You cannot do this to your own account. Another administrator has to.",
+            statusCode: StatusCodes.Status409Conflict),
+        UserWriteOutcome.LastAdmin => Results.Problem(
+            "This is the last administrator. Removing them would close the console for good.",
+            statusCode: StatusCodes.Status409Conflict),
+        _ => Results.Problem("That did not go through.", statusCode: StatusCodes.Status500InternalServerError),
+    };
 }
 
 /// <summary>A plan to put a store on, and how long for. Days defaults to thirty when omitted.</summary>

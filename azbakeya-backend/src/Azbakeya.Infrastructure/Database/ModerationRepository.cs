@@ -12,6 +12,9 @@ public sealed class ModerationRepository : IModerationRepository
         l.status AS ListingStatus
         """;
 
+    /// <summary>One account, read inside a transaction with its row locked.</summary>
+    private sealed record TargetUser(string Type, string AccountStatus, DateTimeOffset? DeletedAt);
+
     private readonly IDbConnectionFactory _factory;
 
     public ModerationRepository(IDbConnectionFactory factory) => _factory = factory;
@@ -131,16 +134,33 @@ public sealed class ModerationRepository : IModerationRepository
         return true;
     }
 
-    public async Task<bool> SetUserStatusAsync(Guid userId, Guid adminId, string actionType, string status,
-        string reason, CancellationToken ct)
+    public async Task<UserWriteOutcome> SetUserStatusAsync(Guid userId, Guid adminId, string actionType,
+        string status, string reason, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
         using var tx = db.BeginTransaction();
 
+        // Banned and deleted accounts are refused here rather than silently updated: the console
+        // reads a target before acting, and a stale panel should not be able to re-ban a deleted
+        // account or take the last administrator out of the site.
+        var target = await db.QuerySingleOrDefaultAsync<TargetUser?>("""
+            select account_type as Type, account_status as AccountStatus, deleted_at as DeletedAt
+              from auth.users where id = @userId for update
+            """, new { userId }, tx);
+
+        if (target is null) return UserWriteOutcome.NotFound;
+        if (target.DeletedAt is not null) return UserWriteOutcome.NotActive;
+        if (userId == adminId) return UserWriteOutcome.Self;
+
+        // The site must not be able to lock itself out of moderation: an administrator who is the
+        // last active one cannot be suspended or banned, by anyone.
+        if (target.Type == "ADMIN" && status != "ACTIVE" && await ActiveAdminsLockedAsync(db, tx) <= 1)
+            return UserWriteOutcome.LastAdmin;
+
         var affected = await db.ExecuteAsync(
             "update auth.users set account_status = @status where id = @userId", new { status, userId }, tx);
 
-        if (affected == 0) return false;
+        if (affected == 0) return UserWriteOutcome.NotFound;
 
         await db.ExecuteAsync("""
             insert into moderation.actions (target_user_id, admin_id, action_type, reason)
@@ -148,7 +168,98 @@ public sealed class ModerationRepository : IModerationRepository
             """, new { userId, adminId, actionType, reason }, tx);
 
         tx.Commit();
-        return true;
+        return UserWriteOutcome.Done;
+    }
+
+    /// <summary>
+    /// Every active administrator row, locked, so a decision taken from the count cannot be taken
+    /// twice at the same moment by two administrators.
+    /// </summary>
+    private static async Task<int> ActiveAdminsLockedAsync(NpgsqlConnection db, NpgsqlTransaction tx)
+    {
+        var ids = await db.QueryAsync<Guid>("""
+            select id from auth.users
+             where account_type = 'ADMIN' and deleted_at is null and account_status = 'ACTIVE'
+             for update
+            """, transaction: tx);
+        return ids.Count();
+    }
+
+    public async Task<UserWriteOutcome> SetUserRoleAsync(Guid userId, Guid adminId, string role, string reason,
+        CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        using var tx = db.BeginTransaction();
+
+        var target = await db.QuerySingleOrDefaultAsync<TargetUser?>("""
+            select account_type as Type, account_status as AccountStatus, deleted_at as DeletedAt
+              from auth.users where id = @userId for update
+            """, new { userId }, tx);
+
+        if (target is null) return UserWriteOutcome.NotFound;
+        if (target.DeletedAt is not null || target.AccountStatus != "ACTIVE")
+            return UserWriteOutcome.NotActive;
+
+        // An administrator does not change their own role. Demoting yourself is a lockout with one
+        // click, and granting yourself a role you already have is noise in the record.
+        if (userId == adminId) return UserWriteOutcome.Self;
+
+        var granting = role == "ADMIN";
+        if (!granting && target.Type == "ADMIN" && await ActiveAdminsLockedAsync(db, tx) <= 1)
+            return UserWriteOutcome.LastAdmin;
+
+        var affected = await db.ExecuteAsync("""
+            update auth.users set account_type = @role, updated_at = now() where id = @userId
+            """, new { role, userId }, tx);
+
+        if (affected == 0) return UserWriteOutcome.NotFound;
+
+        await db.ExecuteAsync("""
+            insert into moderation.actions (target_user_id, admin_id, action_type, reason)
+            values (@userId, @adminId, @actionType, @reason)
+            """, new { userId, adminId, actionType = granting ? "GRANT_ADMIN" : "REVOKE_ADMIN", reason }, tx);
+
+        tx.Commit();
+        return UserWriteOutcome.Done;
+    }
+
+    public async Task<UserWriteOutcome> DeleteUserAsync(Guid userId, Guid adminId, string reason, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        using var tx = db.BeginTransaction();
+
+        var target = await db.QuerySingleOrDefaultAsync<TargetUser?>("""
+            select account_type as Type, account_status as AccountStatus, deleted_at as DeletedAt
+              from auth.users where id = @userId for update
+            """, new { userId }, tx);
+
+        if (target is null) return UserWriteOutcome.NotFound;
+        if (target.DeletedAt is not null) return UserWriteOutcome.NotActive;
+        if (userId == adminId) return UserWriteOutcome.Self;
+
+        // Deleting the last active administrator closes the console for good, exactly as demoting
+        // them would. The check is here as well as in the role path because this is the button that
+        // already existed.
+        if (target.Type == "ADMIN" && await ActiveAdminsLockedAsync(db, tx) <= 1)
+            return UserWriteOutcome.LastAdmin;
+
+        // Banned as well as stamped, so any session that is already open stops working at once:
+        // the session handler refuses a banned account and the account is filtered out of every read.
+        var affected = await db.ExecuteAsync("""
+            update auth.users
+               set deleted_at = now(), account_status = 'BANNED', updated_at = now()
+             where id = @userId and deleted_at is null
+            """, new { userId }, tx);
+
+        if (affected == 0) return UserWriteOutcome.NotFound;
+
+        await db.ExecuteAsync("""
+            insert into moderation.actions (target_user_id, admin_id, action_type, reason)
+            values (@userId, @adminId, 'DELETE_USER', @reason)
+            """, new { userId, adminId, reason }, tx);
+
+        tx.Commit();
+        return UserWriteOutcome.Done;
     }
 
     public async Task<bool> DeleteListingAsync(Guid listingId, Guid adminId, string reason, CancellationToken ct)
@@ -169,30 +280,6 @@ public sealed class ModerationRepository : IModerationRepository
             insert into moderation.actions (listing_id, admin_id, action_type, reason)
             values (@listingId, @adminId, 'DELETE_LISTING', @reason)
             """, new { listingId, adminId, reason }, tx);
-
-        tx.Commit();
-        return true;
-    }
-
-    public async Task<bool> DeleteUserAsync(Guid userId, Guid adminId, string reason, CancellationToken ct)
-    {
-        using var db = await _factory.OpenAsync(ct);
-        using var tx = db.BeginTransaction();
-
-        // Banned as well as stamped, so any session that is already open stops working at once:
-        // the session handler refuses a banned account and the account is filtered out of every read.
-        var affected = await db.ExecuteAsync("""
-            update auth.users
-               set deleted_at = now(), account_status = 'BANNED', updated_at = now()
-             where id = @userId and deleted_at is null
-            """, new { userId }, tx);
-
-        if (affected == 0) return false;
-
-        await db.ExecuteAsync("""
-            insert into moderation.actions (target_user_id, admin_id, action_type, reason)
-            values (@userId, @adminId, 'DELETE_USER', @reason)
-            """, new { userId, adminId, reason }, tx);
 
         tx.Commit();
         return true;

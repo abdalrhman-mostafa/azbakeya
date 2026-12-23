@@ -35,14 +35,30 @@ public interface IModerationRepository
     Task<bool> ReviewReportAsync(Guid reportId, Guid adminId, bool valid, string reason, CancellationToken ct);
     Task<bool> SetListingStatusAsync(Guid listingId, Guid adminId, Guid? reportId, string actionType, string reason,
         bool hide, CancellationToken ct);
-    Task<bool> SetUserStatusAsync(Guid userId, Guid adminId, string actionType, string status, string reason,
-        CancellationToken ct);
+    /// <summary>
+    /// Suspends or bans an account and records who did it. Refuses to take the last active
+    /// administrator out of the site, and refuses a target that is already deleted.
+    /// </summary>
+    Task<UserWriteOutcome> SetUserStatusAsync(Guid userId, Guid adminId, string actionType, string status,
+        string reason, CancellationToken ct);
 
     /// <summary>Takes a listing out of the site by stamping deleted_at, and records who did it.</summary>
     Task<bool> DeleteListingAsync(Guid listingId, Guid adminId, string reason, CancellationToken ct);
 
-    /// <summary>The same for an account: stamped, banned so the sessions die, and recorded.</summary>
-    Task<bool> DeleteUserAsync(Guid userId, Guid adminId, string reason, CancellationToken ct);
+    /// <summary>
+    /// The same for an account: stamped, banned so the sessions die, and recorded. Refuses to delete
+    /// the last active administrator.
+    /// </summary>
+    Task<UserWriteOutcome> DeleteUserAsync(Guid userId, Guid adminId, string reason, CancellationToken ct);
+
+    /// <summary>
+    /// Grants or revokes the administrator role, records who did it and why, and refuses the two
+    /// ways it goes wrong: an administrator changing their own role, and the last administrator
+    /// losing theirs. Both checks and the write happen in one transaction with the administrator
+    /// rows locked, so two administrators demoting each other at the same moment cannot both pass.
+    /// </summary>
+    Task<UserWriteOutcome> SetUserRoleAsync(Guid userId, Guid adminId, string role, string reason,
+        CancellationToken ct);
 
     /// <summary>Applies only the fields that were given, and records the edit with what changed.</summary>
     Task<bool> EditListingAsync(Guid listingId, Guid adminId, AdminListingEdit edit, string reason,
