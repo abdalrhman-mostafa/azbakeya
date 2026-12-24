@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { BookLookup } from "@/components/BookLookup";
 import type { BookCandidate } from "@/app/lookup/books/route";
-import { CheckIcon, ScanIcon, UploadIcon, XIcon } from "@/components/icons";
+import { CheckIcon, ChevronDownIcon, ScanIcon, SearchIcon, UploadIcon, XIcon } from "@/components/icons";
 import { ApiError, apiMutate } from "@/lib/api";
 import {
   FIELD_IDS,
@@ -107,6 +107,56 @@ interface Photo {
 
 /** The API's own cap (Storage:MaxPhotosPerListing), so the picker cannot promise more than it takes. */
 const MAX_PHOTOS = 8;
+
+/**
+ * The form is walked in three steps.
+ *
+ * The first step carries only what a buyer decides on at a glance: the title, the price, the
+ * photos and the condition. Everything else about the book sits behind one arrow, because a seller
+ * photographing a paperback should not scroll past a publisher field to reach Publish. The second
+ * step is where the book is and how a buyer reaches the seller. The third is the listing as it will
+ * appear, read once before it goes live.
+ */
+type Step = 1 | 2 | 3;
+
+const STEP_NAMES: Record<Step, StringId> = {
+  1: "sell.stepBook",
+  2: "sell.stepWhere",
+  3: "sell.stepReview",
+};
+
+/** The fields that live behind the arrow on the first step. */
+const DETAIL_FIELDS: FieldKey[] = [
+  "author",
+  "publisher",
+  "edition",
+  "pageCount",
+  "language",
+  "genre",
+  "quantity",
+  "listingType",
+  "description",
+];
+
+/**
+ * Which step shows each field, so a refusal can be brought into view from anywhere: the step is
+ * opened, the arrow is opened when the field is behind it, and only then is the field focused.
+ */
+const STEP_FIELDS: Record<Step, FieldKey[]> = {
+  1: ["title", "price", "condition", "isbn"],
+  2: ["governorate", "district", "whatsapp", "facebook"],
+  3: DETAIL_FIELDS,
+};
+
+function stepOf(field: FieldKey): Step {
+  if (STEP_FIELDS[1].includes(field)) return 1;
+  if (STEP_FIELDS[2].includes(field)) return 2;
+  return 3;
+}
+
+/** A square-ish button for the two cover tools, matching the hairline rules around them. */
+const toolButton =
+  "inline-flex h-10 items-center gap-1.5 border border-rule-2 px-2.5 text-brown-2 transition-colors duration-[140ms] ease-out hover:border-brown hover:text-brown";
 
 export function SellForm({
   initial,
@@ -211,6 +261,14 @@ export function SellForm({
   });
   const [lookup, setLookup] = useState<LookupState>({ status: "idle" });
   const [scanned, setScanned] = useState(false);
+  // The step the seller is on, and the furthest one they have been allowed into: a step ahead is
+  // only reachable once the one before it has been filled in.
+  const [step, setStep] = useState<Step>(1);
+  const [reached, setReached] = useState<Step>(1);
+  // The rest of the book's information, behind one arrow on the first step.
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  // Which cover tool is open above that arrow. Both exist for one purpose: bringing in the cover.
+  const [coverPanel, setCoverPanel] = useState<"none" | "search" | "isbn">("none");
   const inputRef = useRef<HTMLInputElement>(null);
 
   // A draft kept in this browser. The about page promises that drafts save as you go, and a
@@ -441,11 +499,86 @@ export function SellForm({
     return next;
   }
 
+  /**
+   * Brings a refused field into view, whichever step and whichever fold it lives behind. A message
+   * under a field three screens down is not a message, and one inside a closed arrow is worse.
+   */
   function focusField(field: FieldKey) {
-    const element = document.getElementById(FIELD_IDS[field]);
-    if (!element) return;
-    element.scrollIntoView({ block: "center", behavior: "smooth" });
-    element.focus({ preventScroll: true });
+    const target = stepOf(field);
+    setStep(target);
+    setReached((current) => (current < target ? target : current));
+    if (field === "isbn") setCoverPanel("isbn");
+    if (DETAIL_FIELDS.includes(field)) setDetailsOpen(true);
+    // Two frames: one for React to put the step and the arrow on the page, one for the browser to
+    // lay it out before the element is asked to scroll into the middle of the screen.
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => {
+        const element = document.getElementById(FIELD_IDS[field]);
+        if (!element) return;
+        element.scrollIntoView({ block: "center", behavior: "smooth" });
+        element.focus({ preventScroll: true });
+      }),
+    );
+  }
+
+  /**
+   * Everything wrong with the form, in the form's own field names. `active` is the set the API
+   * refuses when a listing goes live; `draft` is the smaller set it refuses on a draft too.
+   */
+  function collectErrors(mode: "active" | "draft"): FieldErrors {
+    const found = validateListing(
+      {
+        title: form.title,
+        author: form.author,
+        isbn: form.isbn,
+        publisher: form.publisher,
+        edition: form.edition,
+        pageCount: form.pageCount,
+        quantity: form.quantity,
+        description: form.description,
+        price: form.price,
+        listingType: form.listingType,
+        governorate: form.governorate,
+        district: form.district,
+      },
+      { exchangeOnly, mode },
+    );
+    if (mode === "active") Object.assign(found, contactErrors());
+
+    // The category is a picker, not a text box, so its rule lives here rather than in the validator.
+    if (!genres.some((item) => item.nameEn === form.genre)) {
+      found.genre = locale === "ar" ? "اختر التصنيف." : "Choose a genre.";
+    }
+
+    const governorate = locations.governorates.find((item) => item.name === form.governorate);
+    const district = districts.find((item) => item.name === form.district);
+    if (mode === "active" && (!governorate || !district)) {
+      found.district = tr("sell.chooseLocation");
+    }
+    return found;
+  }
+
+  /** The next step, if this one is complete. */
+  function advance() {
+    const found = collectErrors("active");
+    const here: FieldErrors = {};
+    for (const field of STEP_FIELDS[step]) if (found[field]) here[field] = found[field];
+    if (Object.keys(here).length > 0) {
+      showErrors(here);
+      return;
+    }
+    setErrors({});
+    setFormLevel([]);
+    const target = Math.min(3, step + 1) as Step;
+    setStep(target);
+    setReached((current) => (current < target ? target : current));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function goBack() {
+    const target = Math.max(1, step - 1) as Step;
+    setStep(target);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   /**
@@ -479,39 +612,18 @@ export function SellForm({
    */
   async function save(action: "draft" | "publish" | "save") {
     const mode = action === "publish" || (action === "save" && initial?.status !== "Draft") ? "active" : "draft";
-    const found: FieldErrors = validateListing(
-      {
-        title: form.title,
-        author: form.author,
-        isbn: form.isbn,
-        publisher: form.publisher,
-        edition: form.edition,
-        pageCount: form.pageCount,
-        quantity: form.quantity,
-        description: form.description,
-        price: form.price,
-        listingType: form.listingType,
-        governorate: form.governorate,
-        district: form.district,
-      },
-      { exchangeOnly, mode },
-    );
-    if (mode === "active") Object.assign(found, contactErrors());
+    const found = collectErrors(mode);
     if (Object.keys(found).length > 0) {
       showErrors(found);
       return;
     }
 
     const genreId = genres.find((item) => item.nameEn === form.genre)?.id ?? 0;
-    if (!genreId) {
-      showErrors({ genre: locale === "ar" ? "اختر التصنيف." : "Choose a genre." });
-      return;
-    }
     const governorate = locations.governorates.find((item) => item.name === form.governorate);
     const district = districts.find((item) => item.name === form.district);
-
-    if (!governorate || !district) {
-      showErrors({ district: tr("sell.chooseLocation") });
+    // collectErrors has just proved all three exist; the guard keeps TypeScript able to see it.
+    if (!genreId || !governorate || !district) {
+      showErrors({ genre: locale === "ar" ? "اختر التصنيف." : "Choose a genre." });
       return;
     }
 
@@ -643,6 +755,16 @@ export function SellForm({
     }
   }
 
+  // What the arrow is hiding, in one line, so a seller can see whether there is anything in there.
+  const detailsSummary =
+    [
+      form.author.trim(),
+      tr(`lang.${form.language}` as StringId),
+      form.genre,
+    ]
+      .filter(Boolean)
+      .join(" · ") || tr("sell.moreDetailsNote");
+
   if (published) {
     return (
       <div className="rounded-none bg-white p-8 text-center border border-rule">
@@ -723,6 +845,11 @@ export function SellForm({
       ref={formRef}
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
+        // Enter in a field moves on to the next step; only the last step publishes.
+        if (step < 3) {
+          advance();
+          return;
+        }
         save(existing ? (existing.status === "Draft" ? "publish" : "save") : "publish");
       }}
       className="space-y-4"
@@ -767,555 +894,758 @@ export function SellForm({
         </div>
       )}
 
-      <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
-        <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.bookInfo")}</h2>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Field id="sell-title" label={tr("sell.title")} error={errors.title}>
-            <input
-              id="sell-title"
-              name="title"
-              value={form.title}
-              onChange={(event) => {
-                set("title", event.target.value);
-                clearField("title");
-              }}
-              aria-invalid={Boolean(errors.title)}
-              className={field}
-              placeholder={locale === "ar" ? "الحرافيش" : "The Alchemist"}
-            />
-          </Field>
-          <Field id="sell-author" label={tr("sell.author")} error={errors.author}>
-            <input
-              id="sell-author"
-              name="author"
-              value={form.author}
-              onChange={(event) => {
-                set("author", event.target.value);
-                clearField("author");
-              }}
-              aria-invalid={Boolean(errors.author)}
-              className={field}
-              placeholder={locale === "ar" ? "نجيب محفوظ" : "Paulo Coelho"}
-            />
-          </Field>
-          <div className="sm:col-span-2">
-            <label htmlFor="sell-isbn" className={label}>
-              ISBN <span className="font-normal tracking-normal normal-case text-muted">{tr("sell.optional")}</span>
-            </label>
-            {/* Stacked on a phone: side by side, the two buttons left the field about thirty pixels
-                wide and the barcode button sat on top of it. */}
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                id="sell-isbn"
-                name="isbn"
-                inputMode="numeric"
-                value={form.isbn}
-                onChange={(event) => {
-                  set("isbn", event.target.value);
-                  clearField("isbn");
+      <ol className="mt-6 flex border-y border-rule">
+        {([1, 2, 3] as Step[]).map((n, index) => {
+          const current = step === n;
+          const open = n <= reached;
+          return (
+            <li key={n} className={cx("flex-1", index > 0 && "border-s border-rule")}>
+              <button
+                type="button"
+                disabled={!open}
+                aria-current={current ? "step" : undefined}
+                onClick={() => {
+                  if (open) setStep(n);
                 }}
-                aria-invalid={Boolean(errors.isbn)}
-                aria-describedby={errors.isbn ? "sell-isbn-error" : undefined}
-                className={cx(field, "tabular-nums")}
-                placeholder="9780062315007"
-              />
-              <button
-                type="button"
-                onClick={() => setScanOpen(true)}
-                className={cx(pillBase, pillSize.md, pill.lavender, "w-full shrink-0 justify-center sm:w-auto")}
-              >
-                <ScanIcon size={16} />
-                {tr("sell.scanBarcode")}
-              </button>
-              <button
-                type="button"
-                onClick={() => void lookupIsbn(form.isbn)}
-                disabled={lookup.status === "loading" || form.isbn.trim().length < 10}
-                className={cx(pillBase, pillSize.md, pill.oatmeal, "w-full shrink-0 justify-center sm:w-auto")}
-              >
-                {lookup.status === "loading" ? tr("sell.lookingUp") : tr("sell.lookup")}
-              </button>
-            </div>
-            <p className="mt-1.5 text-[11.5px] text-muted">{tr("sell.isbnStep")}</p>
-            {errors.isbn && (
-              <p id="sell-isbn-error" role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
-                {errors.isbn}
-              </p>
-            )}
-            {lookup.message && (
-              <p
-                role="status"
                 className={cx(
-                  "mt-2 border px-3 py-2 text-[12.5px] leading-relaxed",
-                  lookup.status === "found"
-                    ? "border-sage/40 bg-sage/10 text-[#3f6b46]"
-                    : "border-coral/40 bg-coral/8 text-coral",
+                  "w-full px-3 py-3 text-start transition-colors duration-[140ms] ease-out sm:px-4",
+                  current ? "bg-cream-2" : open ? "hover:bg-cream" : "cursor-default",
                 )}
               >
-                {lookup.message}
-              </p>
-            )}
-          </div>
+                <span
+                  className={cx(
+                    "block text-[9.5px] font-medium tabular-nums tracking-[0.2em]",
+                    current ? "text-accent" : "text-muted",
+                  )}
+                >{`0${n}`}</span>
+                <span
+                  className={cx(
+                    "mt-1 block truncate text-[12.5px]",
+                    current ? "font-semibold text-brown" : open ? "text-brown-2" : "text-muted",
+                  )}
+                >{tr(STEP_NAMES[n])}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
 
-          <Field id="sell-publisher" label={tr("sell.publisher")} error={errors.publisher}>
-            <input
-              id="sell-publisher"
-              name="publisher"
-              value={form.publisher}
-              onChange={(event) => {
-                set("publisher", event.target.value);
-                clearField("publisher");
-              }}
-              aria-invalid={Boolean(errors.publisher)}
-              className={field}
-              placeholder={locale === "ar" ? "دار الشروق" : "HarperOne"}
-            />
-          </Field>
-          <Field id="sell-edition" label={tr("sell.edition")} error={errors.edition}>
-            <input
-              id="sell-edition"
-              name="edition"
-              value={form.edition}
-              onChange={(event) => {
-                set("edition", event.target.value);
-                clearField("edition");
-              }}
-              aria-invalid={Boolean(errors.edition)}
-              className={field}
-              placeholder={locale === "ar" ? "الطبعة الثانية، 2019" : "2nd edition, 2019"}
-            />
-          </Field>
-          <Field id="sell-pages" label={tr("sell.pages")} error={errors.pageCount}>
-            <input
-              id="sell-pages"
-              name="pageCount"
-              inputMode="numeric"
-              value={form.pageCount}
-              onChange={(event) => {
-                set("pageCount", event.target.value.replace(/[^0-9]/g, ""));
-                clearField("pageCount");
-              }}
-              aria-invalid={Boolean(errors.pageCount)}
-              className={cx(field, "tabular-nums")}
-              placeholder="208"
-            />
-          </Field>
-          <Field id="sell-language" label={tr("sell.language")}>
-            <select
-              id="sell-language"
-              name="language"
-              value={form.language}
-              onChange={(event) =>
-                set("language", event.target.value as BookLanguage)
-              }
-              className={field}
-            >
-              {LANGUAGES.map((language) => (
-                <option key={language} value={language}>
-                  {tr(`lang.${language}` as StringId)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field id="sell-genre" label={tr("browse.genre")}>
-            <select
-              id="sell-genre"
-              name="genre"
-              value={form.genre}
-              onChange={(event) => set("genre", event.target.value as Genre)}
-              className={field}
-            >
-              <option value="">
-                {locale === "ar" ? "اختر التصنيف…" : "Choose a genre…"}
-              </option>
-              {genres.map((genre) => (
-                <option key={genre.id} value={genre.nameEn}>
-                  {locale === "ar" && genre.nameAr ? genre.nameAr : genre.nameEn}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field id="sell-quantity" label={tr("sell.copies")} error={errors.quantity}>
-            <input
-              id="sell-quantity"
-              name="quantity"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              value={form.quantity}
-              onChange={(event) => {
-                set("quantity", event.target.value);
-                clearField("quantity");
-              }}
-              aria-invalid={Boolean(errors.quantity)}
-              className={cx(field, "tabular-nums")}
-            />
-          </Field>
-        </div>
+      {step === 1 && (
+        <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
+          <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.stepBook")}</h2>
+          <p className="mt-1.5 text-[12.5px] leading-relaxed text-taupe">{tr("sell.step1Note")}</p>
 
-        <div className="mt-4">
-          <BookLookup onPick={applyCandidate} />
-        </div>
-
-        <div className="mt-4">
-          <Field id="sell-description" label={tr("sell.description")} error={errors.description}>
-            <p className="t-meta mb-2 text-muted">{tr("sell.detailNudge")}</p>
-            <textarea
-              id="sell-description"
-              name="description"
-              rows={4}
-              value={form.description}
-              onChange={(event) => {
-                set("description", event.target.value);
-                clearField("description");
-              }}
-              aria-invalid={Boolean(errors.description)}
-              className={field}
-              placeholder={tr("sell.descriptionHint")}
-            />
-          </Field>
-        </div>
-      </div>
-
-      <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
-        <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.condition")}</h2>
-        <div id="sell-condition" tabIndex={-1} className="mt-3 flex flex-wrap gap-2 outline-none">
-          {CONDITIONS.map((condition) => (
-            <button
-              key={condition}
-              type="button"
-              aria-pressed={form.condition === condition}
-              onClick={() => set("condition", condition)}
-              className={cx(
-                "h-10 rounded-none px-4 text-[13.5px] font-semibold transition-colors duration-[140ms] ease-out",
-                form.condition === condition
-                  ? "bg-lavender text-white"
-                  : "bg-oatmeal text-charcoal hover:bg-sand",
+          <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_9.5rem]">
+            <Field id="sell-title" label={tr("sell.title")} error={errors.title}>
+              <input
+                id="sell-title"
+                name="title"
+                value={form.title}
+                onChange={(event) => {
+                  set("title", event.target.value);
+                  clearField("title");
+                }}
+                aria-invalid={Boolean(errors.title)}
+                className={cx(field, "!text-[17px] font-display")}
+                placeholder={locale === "ar" ? "الحرافيش" : "The Alchemist"}
+              />
+            </Field>
+            <div>
+              <label htmlFor="sell-price" className={label}>{tr("sell.price")}</label>
+              <input
+                id="sell-price"
+                name="price"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                disabled={exchangeOnly}
+                value={form.price}
+                onChange={(event) => {
+                  set("price", event.target.value);
+                  clearField("price");
+                }}
+                aria-invalid={Boolean(errors.price)}
+                className={cx(field, "tabular-nums disabled:opacity-50")}
+                placeholder="120"
+              />
+              {errors.price && (
+                <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                  {errors.price}
+                </p>
               )}
-            >
-              {tr(`cond.${condition}` as StringId)}
-            </button>
-          ))}
-        </div>
+            </div>
+          </div>
+          <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted">
+            {exchangeOnly ? tr("sell.exchangeOnlyPrice") : tr("sell.priceNote")}
+          </p>
 
-        <h2 className={cx(sectionTitle, "mt-6 text-[20px]")}>{tr("sell.listingType")}</h2>
-        <div id="sell-listing-type" tabIndex={-1} className="mt-3 flex flex-wrap gap-2 outline-none">
-          {LISTING_TYPES.map((type) => (
+          <div className="mt-6 border-t border-rule pt-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className={label}>{tr("sell.photosHeading")}</span>
+              <span className="text-[11px] text-muted">
+                {tr("sell.photosFormats").replace("{n}", String(MAX_PHOTOS))}
+              </span>
+            </div>
+            <p className="text-[11.5px] leading-relaxed text-taupe">{tr("sell.photosNote")}</p>
+
             <button
-              key={type}
               type="button"
-              aria-pressed={form.listingType === type}
-              onClick={() => set("listingType", type)}
-              className={cx(
-                "h-10 rounded-none px-4 text-[13.5px] font-semibold transition-colors duration-[140ms] ease-out",
-                form.listingType === type
-                  ? "bg-lavender text-white"
-                  : "bg-oatmeal text-charcoal hover:bg-sand",
-              )}
+              onClick={() => inputRef.current?.click()}
+              className="mt-3 flex w-full flex-col items-center gap-2 rounded-none bg-oatmeal px-4 py-6 text-charcoal transition-colors duration-[140ms] ease-out hover:bg-sand"
             >
-              {tr(`type.${type}` as StringId)}
+              <UploadIcon size={20} className="text-brown" />
+              <span className="text-[13.5px] font-semibold">{tr("sell.addPhotos")}</span>
+              <span className="text-[12px] text-taupe">
+                {tr("sell.photosFormats").replace("{n}", String(MAX_PHOTOS))}
+              </span>
             </button>
-          ))}
-        </div>
-
-        <div className="mt-5 max-w-xs">
-          <label htmlFor="sell-price" className={label}>
-            {tr("sell.price")} {exchangeOnly ? tr("sell.priceExchangeOnly") : ""}
-          </label>
-          <input
-            id="sell-price"
-            name="price"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            disabled={exchangeOnly}
-            value={form.price}
-            onChange={(event) => {
-              set("price", event.target.value);
-              clearField("price");
-            }}
-            aria-invalid={Boolean(errors.price)}
-            className={cx(field, "tabular-nums disabled:opacity-50")}
-            placeholder="120"
-          />
-          {errors.price && (
-            <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
-              {errors.price}
-            </p>
-          )}
-          <p className="mt-1.5 text-[12px] leading-relaxed text-taupe">{tr("sell.priceNote")}</p>
-        </div>
-
-        <p className="mt-4 flex items-start gap-2 rounded-none bg-sage/12 px-4 py-3 text-[12.5px] leading-relaxed text-[#3f6b46]">
-          <CheckIcon size={15} className="mt-0.5 shrink-0" />{tr("sell.freeNote")}</p>
-      </div>
-
-      <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
-        <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.reachHeading")}</h2>
-        <p className="mt-1.5 text-[12.5px] leading-relaxed text-taupe">{tr("sell.reachNote")}</p>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="sell-whatsapp" className={label}>{locale === "ar" ? "رقم واتساب " : "WhatsApp number "}<span className="font-normal tracking-normal normal-case text-muted">{locale === "ar" ? tr("sell.optional") : "(optional)"}</span>
-            </label>
             <input
-              id="sell-whatsapp"
-              name="whatsapp"
-              type="tel"
-              inputMode="tel"
-              value={reach.whatsapp}
+              ref={inputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="sr-only"
+              aria-label={tr("sell.addPhotos")}
               onChange={(event) => {
-                setReach({ ...reach, whatsapp: event.target.value });
-                clearField("whatsapp");
+                addPhotos(event.target.files);
+                // Let the same file be picked again after it was removed.
+                event.target.value = "";
               }}
-              aria-invalid={Boolean(errors.whatsapp)}
-              className={cx(field, "tabular-nums")}
-              placeholder="+20 100 123 4567"
             />
-            {errors.whatsapp && (
-              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
-                {errors.whatsapp}
-              </p>
-            )}
-            {whatsAppHref(reach.whatsapp) && !errors.whatsapp && (
-              <p className="mt-1.5 text-[11.5px] text-muted">{tr("sell.whatsappNote")}</p>
+
+            {photos.length > 0 && (
+              <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {photos.map((photo, index) => (
+                  <li key={photo.id} className="rounded-none bg-ivory p-2">
+                    <div className="relative overflow-hidden rounded-none bg-oatmeal">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={photo.previewUrl}
+                        alt={photo.file?.name ?? "Listing photo"}
+                        width={320}
+                        height={240}
+                        className="h-24 w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void removePhoto(photo)}
+                        aria-label={
+                          locale === "ar"
+                            ? tr("sell.removePhoto")
+                            : `Remove ${photo.file?.name ?? "this photo"}`
+                        }
+                        className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-none bg-cream-2 text-charcoal"
+                      >
+                        <XIcon size={14} />
+                      </button>
+                    </div>
+                    <div className="mt-1.5 h-1 overflow-hidden rounded-none bg-oatmeal">
+                      <div
+                        className={cx(
+                          "h-full origin-left transition-transform duration-[140ms]",
+                          photo.status === "failed" ? "bg-coral" : "bg-sage",
+                        )}
+                        style={{ transform: `scaleX(${photo.progress / 100})` }}
+                      />
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between">
+                      <span className={cx("text-[11px] tabular-nums", photo.status === "failed" ? "text-coral" : "text-taupe")}>
+                        {photo.status === "done"
+                          ? locale === "ar" ? tr("sell.uploaded") : "Uploaded"
+                          : photo.status === "uploading"
+                            ? `${photo.progress}%`
+                            : photo.status === "failed"
+                              ? locale === "ar" ? tr("sell.notUploaded") : "Not uploaded"
+                              : locale === "ar" ? tr("sell.ready") : "Ready"}
+                      </span>
+                      <span className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => move(index, -1)}
+                          aria-label={
+                            locale === "ar"
+                              ? tr("sell.moveEarlier")
+                              : `Move ${photo.file?.name ?? "photo"} earlier`
+                          }
+                          className="rounded-none px-1.5 text-[12px] text-taupe hover:text-charcoal"
+                        >
+                          {locale === "ar" ? "→" : "←"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => move(index, 1)}
+                          aria-label={
+                            locale === "ar"
+                              ? tr("sell.moveLater")
+                              : `Move ${photo.file?.name ?? "photo"} later`
+                          }
+                          className="rounded-none px-1.5 text-[12px] text-taupe hover:text-charcoal"
+                        >
+                          {locale === "ar" ? "←" : "→"}
+                        </button>
+                      </span>
+                    </div>
+                    {photo.error && (
+                      <p role="alert" className="mt-1 text-[11px] leading-relaxed text-coral">
+                        {photo.error}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
-          <div>
-            <label htmlFor="sell-facebook" className={label}>{locale === "ar" ? "صفحة Facebook " : "Facebook profile "}<span className="font-normal tracking-normal normal-case text-muted">{locale === "ar" ? tr("sell.optional") : "(optional)"}</span>
-            </label>
-            <input
-              id="sell-facebook"
-              name="facebook"
-              value={reach.facebook}
-              onChange={(event) => {
-                setReach({ ...reach, facebook: event.target.value });
-                clearField("facebook");
-              }}
-              aria-invalid={Boolean(errors.facebook)}
-              className={field}
-              placeholder="facebook.com/your.name"
-            />
-            {errors.facebook && (
-              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
-                {errors.facebook}
-              </p>
-            )}
-            {facebookHref(reach.facebook) && !errors.facebook && (
-              <p className="mt-1.5 text-[11.5px] text-muted">
-                Saved as {facebookHref(reach.facebook)}.
-              </p>
-            )}
+
+          <div className="mt-6 border-t border-rule pt-4">
+            <span className={label}>{tr("sell.condition")}</span>
+            <div id="sell-condition" tabIndex={-1} className="mt-1 flex flex-wrap gap-2 outline-none">
+              {CONDITIONS.map((condition) => (
+                <button
+                  key={condition}
+                  type="button"
+                  aria-pressed={form.condition === condition}
+                  onClick={() => set("condition", condition)}
+                  className={cx(
+                    "h-10 rounded-none px-4 text-[13.5px] font-semibold transition-colors duration-[140ms] ease-out",
+                    form.condition === condition
+                      ? "bg-lavender text-white"
+                      : "bg-oatmeal text-charcoal hover:bg-sand",
+                  )}
+                >
+                  {tr(`cond.${condition}` as StringId)}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      </div>
 
-      <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
-        <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.location")}</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Field id="sell-governorate" label={tr("sell.governorate")}>
-            <select
-              id="sell-governorate"
-              name="governorate"
-              value={form.governorate}
-              onChange={(event) => {
-                set("governorate", event.target.value);
-                set("district", districtsFor(event.target.value)[0]?.name ?? "");
-              }}
-              className={field}
-            >
-              {locations.governorates.map((g) => (
-                <option key={g.name} value={g.name}>
-                  {locale === "ar" && g.nameAr ? g.nameAr : g.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field id="sell-district" label={tr("sell.district")}>
-            <select
-              id="sell-district"
-              name="district"
-              value={form.district}
-              onChange={(event) => set("district", event.target.value)}
-              className={field}
-            >
-              {districts.map((d) => (
-                <option key={d.id} value={d.name}>
-                  {locale === "ar" && d.nameAr ? d.nameAr : d.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
-      </div>
+          {/* The two cover tools, and only that: they exist to bring in the cover image. */}
+          <div className="mt-6 border-t border-rule pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[9.5px] font-medium uppercase tracking-[0.2em] text-muted">
+                  {tr("sell.coverTools")}
+                </span>
+                <button
+                  type="button"
+                  aria-pressed={coverPanel === "search"}
+                  onClick={() => setCoverPanel((panel) => (panel === "search" ? "none" : "search"))}
+                  className={cx(toolButton, coverPanel === "search" && "border-brown bg-cream text-brown")}
+                >
+                  <SearchIcon size={15} />
+                  <span className="text-[9.5px] font-medium uppercase tracking-[0.16em]">
+                    {tr("sell.coverSearch")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={coverPanel === "isbn"}
+                  onClick={() => setCoverPanel((panel) => (panel === "isbn" ? "none" : "isbn"))}
+                  className={cx(toolButton, coverPanel === "isbn" && "border-brown bg-cream text-brown")}
+                >
+                  <ScanIcon size={15} />
+                  <span className="text-[9.5px] font-medium uppercase tracking-[0.16em]">
+                    {tr("sell.coverIsbn")}
+                  </span>
+                </button>
+              </div>
 
-      <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
-        <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.photosHeading")}</h2>
-        <p className="mt-1.5 text-[12.5px] text-taupe">{tr("sell.photosNote")}</p>
+              {form.coverUrl ? (
+                <div className="flex items-center gap-2.5">
+                  <BookCover
+                    tone={PLATE_TONE_BY_CONDITION[form.condition]}
+                    title={form.title || tr("sell.bookCover")}
+                    author={form.author}
+                    coverUrl={form.coverUrl}
+                    isbn={form.isbn}
+                    size="sm"
+                    className="w-9 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] leading-tight text-taupe">{tr("sell.coverNote")}</p>
+                    <button
+                      type="button"
+                      onClick={() => set("coverUrl", "")}
+                      className="mt-0.5 text-[11px] font-semibold text-coral hover:underline"
+                    >{tr("sell.removeCover")}</button>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11.5px] text-muted">{tr("sell.coverEmpty")}</p>
+              )}
+            </div>
 
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className="mt-4 flex w-full flex-col items-center gap-2 rounded-none bg-oatmeal px-4 py-7 text-charcoal transition-colors duration-[140ms] ease-out hover:bg-sand"
-        >
-          <UploadIcon size={20} className="text-brown" />
-          <span className="text-[13.5px] font-semibold">{tr("sell.addPhotos")}</span>
-          <span className="text-[12px] text-taupe">
-            {tr("sell.photosFormats").replace("{n}", String(MAX_PHOTOS))}
-          </span>
-        </button>
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          className="sr-only"
-          aria-label={tr("sell.addPhotos")}
-          onChange={(event) => {
-            addPhotos(event.target.files);
-            // Let the same file be picked again after it was removed.
-            event.target.value = "";
-          }}
-        />
-        <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-          {locale === "ar"
-            ? tr("sell.photoUploadNote")
-            : "The photos are uploaded when you press Publish or Save Draft, and they show on the listing as soon as it is saved."}
-        </p>
+            {coverPanel === "search" && (
+              <div className="mt-3">
+                <BookLookup onPick={applyCandidate} heading={tr("sell.coverSearchTitle")} />
+              </div>
+            )}
 
-        {photos.length > 0 && (
-          <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            {photos.map((photo, index) => (
-              <li key={photo.id} className="rounded-none bg-ivory p-2">
-                <div className="relative overflow-hidden rounded-none bg-oatmeal">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={photo.previewUrl}
-                    alt={photo.file?.name ?? "Listing photo"}
-                    width={320}
-                    height={240}
-                    className="h-24 w-full object-cover"
+            {coverPanel === "isbn" && (
+              <div className="mt-3 border border-rule bg-cream-2 p-4">
+                <p className={label}>{tr("sell.coverIsbnTitle")}</p>
+                {/* Stacked on a phone: side by side, the two buttons left the field about thirty
+                    pixels wide and the barcode button sat on top of it. */}
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    id="sell-isbn"
+                    name="isbn"
+                    inputMode="numeric"
+                    value={form.isbn}
+                    onChange={(event) => {
+                      set("isbn", event.target.value);
+                      clearField("isbn");
+                    }}
+                    aria-invalid={Boolean(errors.isbn)}
+                    aria-describedby={errors.isbn ? "sell-isbn-error" : undefined}
+                    className={cx(field, "tabular-nums sm:flex-1")}
+                    placeholder="9780062315007"
                   />
                   <button
                     type="button"
-                    onClick={() => void removePhoto(photo)}
-                    aria-label={
-                      locale === "ar"
-                        ? tr("sell.removePhoto")
-                        : `Remove ${photo.file?.name ?? "this photo"}`
-                    }
-                    className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-none bg-cream-2 text-charcoal"
+                    onClick={() => setScanOpen(true)}
+                    className={cx(pillBase, pillSize.md, pill.lavender, "w-full shrink-0 justify-center sm:w-auto")}
                   >
-                    <XIcon size={14} />
+                    <ScanIcon size={16} />
+                    {tr("sell.scanBarcode")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void lookupIsbn(form.isbn)}
+                    disabled={lookup.status === "loading" || form.isbn.trim().length < 10}
+                    className={cx(pillBase, pillSize.md, pill.oatmeal, "w-full shrink-0 justify-center sm:w-auto")}
+                  >
+                    {lookup.status === "loading" ? tr("sell.lookingUp") : tr("sell.lookup")}
                   </button>
                 </div>
-                <div className="mt-1.5 h-1 overflow-hidden rounded-none bg-oatmeal">
-                  <div
-                    className={cx(
-                      "h-full origin-left transition-transform duration-[140ms]",
-                      photo.status === "failed" ? "bg-coral" : "bg-sage",
-                    )}
-                    style={{ transform: `scaleX(${photo.progress / 100})` }}
-                  />
-                </div>
-                <div className="mt-1.5 flex items-center justify-between">
-                  <span className={cx("text-[11px] tabular-nums", photo.status === "failed" ? "text-coral" : "text-taupe")}>
-                    {photo.status === "done"
-                      ? locale === "ar" ? tr("sell.uploaded") : "Uploaded"
-                      : photo.status === "uploading"
-                        ? `${photo.progress}%`
-                        : photo.status === "failed"
-                          ? locale === "ar" ? tr("sell.notUploaded") : "Not uploaded"
-                          : locale === "ar" ? tr("sell.ready") : "Ready"}
-                  </span>
-                  <span className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => move(index, -1)}
-                      aria-label={
-                        locale === "ar"
-                          ? tr("sell.moveEarlier")
-                          : `Move ${photo.file?.name ?? "photo"} earlier`
-                      }
-                      className="rounded-none px-1.5 text-[12px] text-taupe hover:text-charcoal"
-                    >
-                      {locale === "ar" ? "→" : "←"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => move(index, 1)}
-                      aria-label={
-                        locale === "ar"
-                          ? tr("sell.moveLater")
-                          : `Move ${photo.file?.name ?? "photo"} later`
-                      }
-                      className="rounded-none px-1.5 text-[12px] text-taupe hover:text-charcoal"
-                    >
-                      {locale === "ar" ? "←" : "→"}
-                    </button>
-                  </span>
-                </div>
-                {photo.error && (
-                  <p role="alert" className="mt-1 text-[11px] leading-relaxed text-coral">
-                    {photo.error}
+                <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted">{tr("sell.coverIsbnNote")}</p>
+                {errors.isbn && (
+                  <p id="sell-isbn-error" role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                    {errors.isbn}
                   </p>
                 )}
-              </li>
-            ))}
-          </ul>
-        )}
+                {lookup.message && (
+                  <p
+                    role="status"
+                    className={cx(
+                      "mt-2 border px-3 py-2 text-[12.5px] leading-relaxed",
+                      lookup.status === "found"
+                        ? "border-sage/40 bg-sage/10 text-[#3f6b46]"
+                        : "border-coral/40 bg-coral/8 text-coral",
+                    )}
+                  >
+                    {lookup.message}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
 
-        <fieldset className="mt-5">
-          <legend className={label}>{tr("sell.cover")}</legend>
-          {form.coverUrl ? (
-            <div className="flex items-center gap-3">
-              <BookCover
-                tone={PLATE_TONE_BY_CONDITION[form.condition]}
-                title={form.title || "Book cover"}
-                author={form.author}
-                coverUrl={form.coverUrl}
-                isbn={form.isbn}
-                size="sm"
-                className="w-16 shrink-0"
-              />
-              <div className="min-w-0">
-                <p className="text-[12.5px] font-medium text-charcoal">
-                  Cover found for this ISBN
+          <button
+            type="button"
+            onClick={() => setDetailsOpen((open) => !open)}
+            aria-expanded={detailsOpen}
+            aria-controls="sell-details"
+            className="mt-6 flex w-full items-center justify-between gap-4 border-t border-rule pt-4 text-start"
+          >
+            <span className="min-w-0">
+              <span className="block text-[13px] font-semibold text-brown">
+                {detailsOpen ? tr("sell.fewerDetails") : tr("sell.moreDetails")}
+              </span>
+              <span className="mt-0.5 block truncate text-[11.5px] text-muted">{detailsSummary}</span>
+            </span>
+            <ChevronDownIcon
+              size={18}
+              className={cx(
+                "shrink-0 text-brown-2 transition-transform duration-[140ms] ease-out",
+                detailsOpen && "rotate-180",
+              )}
+            />
+          </button>
+
+          {detailsOpen && (
+            <div id="sell-details" className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Field id="sell-author" label={tr("sell.author")} error={errors.author}>
+                <input
+                  id="sell-author"
+                  name="author"
+                  value={form.author}
+                  onChange={(event) => {
+                    set("author", event.target.value);
+                    clearField("author");
+                  }}
+                  aria-invalid={Boolean(errors.author)}
+                  className={field}
+                  placeholder={locale === "ar" ? "نجيب محفوظ" : "Paulo Coelho"}
+                />
+              </Field>
+              <Field id="sell-publisher" label={tr("sell.publisher")} error={errors.publisher}>
+                <input
+                  id="sell-publisher"
+                  name="publisher"
+                  value={form.publisher}
+                  onChange={(event) => {
+                    set("publisher", event.target.value);
+                    clearField("publisher");
+                  }}
+                  aria-invalid={Boolean(errors.publisher)}
+                  className={field}
+                  placeholder={locale === "ar" ? "دار الشروق" : "HarperOne"}
+                />
+              </Field>
+              <Field id="sell-edition" label={tr("sell.edition")} error={errors.edition}>
+                <input
+                  id="sell-edition"
+                  name="edition"
+                  value={form.edition}
+                  onChange={(event) => {
+                    set("edition", event.target.value);
+                    clearField("edition");
+                  }}
+                  aria-invalid={Boolean(errors.edition)}
+                  className={field}
+                  placeholder={locale === "ar" ? "الطبعة الثانية، 2019" : "2nd edition, 2019"}
+                />
+              </Field>
+              <Field id="sell-pages" label={tr("sell.pages")} error={errors.pageCount}>
+                <input
+                  id="sell-pages"
+                  name="pageCount"
+                  inputMode="numeric"
+                  value={form.pageCount}
+                  onChange={(event) => {
+                    set("pageCount", event.target.value.replace(/[^0-9]/g, ""));
+                    clearField("pageCount");
+                  }}
+                  aria-invalid={Boolean(errors.pageCount)}
+                  className={cx(field, "tabular-nums")}
+                  placeholder="208"
+                />
+              </Field>
+              <Field id="sell-language" label={tr("sell.language")}>
+                <select
+                  id="sell-language"
+                  name="language"
+                  value={form.language}
+                  onChange={(event) => set("language", event.target.value as BookLanguage)}
+                  className={field}
+                >
+                  {LANGUAGES.map((language) => (
+                    <option key={language} value={language}>
+                      {tr(`lang.${language}` as StringId)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field id="sell-quantity" label={tr("sell.copies")} error={errors.quantity}>
+                <input
+                  id="sell-quantity"
+                  name="quantity"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  value={form.quantity}
+                  onChange={(event) => {
+                    set("quantity", event.target.value);
+                    clearField("quantity");
+                  }}
+                  aria-invalid={Boolean(errors.quantity)}
+                  className={cx(field, "tabular-nums")}
+                />
+              </Field>
+
+              {/* One short sentence instead of a wall of chips: the category is a word in it. */}
+              <div className="sm:col-span-2">
+                <span className={label}>{tr("sell.reviewCategory")}</span>
+                <p className="text-[15px] leading-relaxed text-brown-2">
+                  {tr("sell.genreSentence")}{" "}
+                  <select
+                    id="sell-genre"
+                    name="genre"
+                    value={form.genre}
+                    onChange={(event) => {
+                      set("genre", event.target.value as Genre);
+                      clearField("genre");
+                    }}
+                    aria-label={tr("sell.reviewCategory")}
+                    className="max-w-full border-0 border-b border-rule-2 bg-transparent px-0 py-0.5 text-[15px] font-semibold text-brown focus:border-brown focus:outline-none"
+                  >
+                    <option value="">—</option>
+                    {genres.map((genre) => (
+                      <option key={genre.id} value={genre.nameEn}>
+                        {locale === "ar" && genre.nameAr ? genre.nameAr : genre.nameEn}
+                      </option>
+                    ))}
+                  </select>
+                  .
                 </p>
-                <p className="mt-0.5 text-[11.5px] text-taupe">{tr("sell.coverNote")}</p>
-                <button
-                  type="button"
-                  onClick={() => set("coverUrl", "")}
-                  className="mt-1 text-[11.5px] font-semibold text-coral hover:underline"
-                >{tr("sell.removeCover")}</button>
+                {errors.genre && (
+                  <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                    {errors.genre}
+                  </p>
+                )}
+              </div>
+
+              <div className="sm:col-span-2">
+                <span className={label}>{tr("sell.listingType")}</span>
+                <div id="sell-listing-type" tabIndex={-1} className="mt-1 flex flex-wrap gap-2 outline-none">
+                  {LISTING_TYPES.map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      aria-pressed={form.listingType === type}
+                      onClick={() => set("listingType", type)}
+                      className={cx(
+                        "h-10 rounded-none px-4 text-[13.5px] font-semibold transition-colors duration-[140ms] ease-out",
+                        form.listingType === type
+                          ? "bg-lavender text-white"
+                          : "bg-oatmeal text-charcoal hover:bg-sand",
+                      )}
+                    >
+                      {tr(`type.${type}` as StringId)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
+                <Field id="sell-description" label={tr("sell.description")} error={errors.description}>
+                  <p className="t-meta mb-2 text-muted">{tr("sell.detailNudge")}</p>
+                  <textarea
+                    id="sell-description"
+                    name="description"
+                    rows={4}
+                    value={form.description}
+                    onChange={(event) => {
+                      set("description", event.target.value);
+                      clearField("description");
+                    }}
+                    aria-invalid={Boolean(errors.description)}
+                    className={field}
+                    placeholder={tr("sell.descriptionHint")}
+                  />
+                </Field>
               </div>
             </div>
-          ) : (
-            <p className="text-[12px] leading-relaxed text-taupe">
-              {locale === "ar"
-                ? tr("sell.noCoverNote")
-                : "No cover image yet. Scan or look up the ISBN and one is fetched when the book exists; otherwise the card shows the colour below."}
-            </p>
           )}
-          <p className="mt-3 text-[12px] leading-relaxed text-taupe">
-            {locale === "ar" ? (
-              <>
-                {tr("sell.plateTone").split("{condition}")[0]}
-                <span className="text-charcoal">
-                  {tr(`cond.${form.condition}` as StringId)}
-                </span>
-                {tr("sell.plateTone").split("{condition}")[1]}
-              </>
-            ) : (
-              <>
-                The plate behind the cover takes its tone from the condition you choose:{" "}
-                <span className="text-charcoal">{form.condition}</span>. There is nothing else to
-                pick.
-              </>
-            )}
+        </div>
+      )}
+
+      {step === 2 && (
+        <>
+          <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
+            <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.location")}</h2>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-taupe">{tr("sell.locationNote")}</p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Field id="sell-governorate" label={tr("sell.governorate")}>
+                <select
+                  id="sell-governorate"
+                  name="governorate"
+                  value={form.governorate}
+                  onChange={(event) => {
+                    set("governorate", event.target.value);
+                    set("district", districtsFor(event.target.value)[0]?.name ?? "");
+                  }}
+                  className={field}
+                >
+                  {locations.governorates.map((g) => (
+                    <option key={g.name} value={g.name}>
+                      {locale === "ar" && g.nameAr ? g.nameAr : g.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field id="sell-district" label={tr("sell.district")} error={errors.district}>
+                <select
+                  id="sell-district"
+                  name="district"
+                  value={form.district}
+                  onChange={(event) => set("district", event.target.value)}
+                  className={field}
+                >
+                  {districts.map((d) => (
+                    <option key={d.id} value={d.name}>
+                      {locale === "ar" && d.nameAr ? d.nameAr : d.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </div>
+
+          <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
+            <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.reachHeading")}</h2>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-taupe">{tr("sell.reachNote")}</p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="sell-whatsapp" className={label}>
+                  {locale === "ar" ? "رقم واتساب " : "WhatsApp number "}
+                  <span className="font-normal tracking-normal normal-case text-muted">
+                    {locale === "ar" ? tr("sell.optional") : "(optional)"}
+                  </span>
+                </label>
+                <input
+                  id="sell-whatsapp"
+                  name="whatsapp"
+                  type="tel"
+                  inputMode="tel"
+                  value={reach.whatsapp}
+                  onChange={(event) => {
+                    setReach({ ...reach, whatsapp: event.target.value });
+                    clearField("whatsapp");
+                  }}
+                  aria-invalid={Boolean(errors.whatsapp)}
+                  className={cx(field, "tabular-nums")}
+                  placeholder="+20 100 123 4567"
+                />
+                {errors.whatsapp && (
+                  <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                    {errors.whatsapp}
+                  </p>
+                )}
+                {whatsAppHref(reach.whatsapp) && !errors.whatsapp && (
+                  <p className="mt-1.5 text-[11.5px] text-muted">{tr("sell.whatsappNote")}</p>
+                )}
+              </div>
+              <div>
+                <label htmlFor="sell-facebook" className={label}>
+                  {locale === "ar" ? "صفحة Facebook " : "Facebook profile "}
+                  <span className="font-normal tracking-normal normal-case text-muted">
+                    {locale === "ar" ? tr("sell.optional") : "(optional)"}
+                  </span>
+                </label>
+                <input
+                  id="sell-facebook"
+                  name="facebook"
+                  value={reach.facebook}
+                  onChange={(event) => {
+                    setReach({ ...reach, facebook: event.target.value });
+                    clearField("facebook");
+                  }}
+                  aria-invalid={Boolean(errors.facebook)}
+                  className={field}
+                  placeholder="facebook.com/your.name"
+                />
+                {errors.facebook && (
+                  <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                    {errors.facebook}
+                  </p>
+                )}
+                {facebookHref(reach.facebook) && !errors.facebook && (
+                  <p className="mt-1.5 text-[11.5px] text-muted">
+                    Saved as {facebookHref(reach.facebook)}.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {step === 3 && (
+        <div className="rounded-none bg-white p-5 border border-rule sm:p-6">
+          <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("sell.stepReview")}</h2>
+          <p className="mt-1.5 text-[12.5px] leading-relaxed text-taupe">{tr("sell.step3Note")}</p>
+
+          <div className="mt-5 flex gap-4">
+            <BookCover
+              tone={PLATE_TONE_BY_CONDITION[form.condition]}
+              title={form.title || tr("sell.bookCover")}
+              author={form.author}
+              coverUrl={form.coverUrl}
+              isbn={form.isbn}
+              size="sm"
+              className="w-16 shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-[20px] leading-tight font-semibold text-brown">
+                {form.title.trim() || "—"}
+              </p>
+              <p className="mt-1 text-[13px] text-brown-2">{form.author.trim() || tr("sell.noDetailsYet")}</p>
+              <p className="mt-2 text-[15px] font-semibold tabular-nums text-brown">
+                {exchangeOnly
+                  ? tr("sell.exchangeOnlyPrice")
+                  : form.price.trim()
+                    ? `${form.price.trim()} EGP`
+                    : "—"}
+              </p>
+            </div>
+          </div>
+
+          <dl className="mt-5 divide-y divide-rule border-t border-rule">
+            <ReviewRow
+              label={tr("sell.condition")}
+              value={tr(`cond.${form.condition}` as StringId)}
+              changeLabel={tr("sell.change")}
+              onChange={() => setStep(1)}
+            />
+            <ReviewRow
+              label={tr("sell.reviewCategory")}
+              value={form.genre || "—"}
+              changeLabel={tr("sell.change")}
+              onChange={() => {
+                setStep(1);
+                setDetailsOpen(true);
+              }}
+            />
+            <ReviewRow
+              label={tr("sell.language")}
+              value={[
+                tr(`lang.${form.language}` as StringId),
+                form.pageCount.trim()
+                  ? `${form.pageCount.trim()} ${locale === "ar" ? "صفحة" : "pp."}`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              changeLabel={tr("sell.change")}
+              onChange={() => {
+                setStep(1);
+                setDetailsOpen(true);
+              }}
+            />
+            <ReviewRow
+              label={tr("sell.location")}
+              value={[form.district, form.governorate].filter(Boolean).join(", ") || "—"}
+              changeLabel={tr("sell.change")}
+              onChange={() => setStep(2)}
+            />
+            <ReviewRow
+              label={tr("sell.reviewContact")}
+              value={
+                [reach.whatsapp.trim(), reach.facebook.trim()].filter(Boolean).join(" · ") ||
+                tr("sell.noContact")
+              }
+              changeLabel={tr("sell.change")}
+              onChange={() => setStep(2)}
+            />
+            <ReviewRow
+              label={tr("sell.reviewPhotos")}
+              value={
+                photos.length === 0
+                  ? tr("sell.noPhotos")
+                  : photos.length === 1
+                    ? tr("sell.photoCountOne")
+                    : tr("sell.photoCountMany").replace("{n}", String(photos.length))
+              }
+              changeLabel={tr("sell.change")}
+              onChange={() => setStep(1)}
+            />
+            <ReviewRow
+              label={tr("sell.description")}
+              value={form.description.trim() || tr("sell.noDetailsYet")}
+              changeLabel={tr("sell.change")}
+              onChange={() => {
+                setStep(1);
+                setDetailsOpen(true);
+              }}
+            />
+          </dl>
+
+          <p className="mt-4 flex items-start gap-2 rounded-none bg-sage/12 px-4 py-3 text-[12.5px] leading-relaxed text-[#3f6b46]">
+            <CheckIcon size={15} className="mt-0.5 shrink-0" />{tr("sell.freeNote")}
           </p>
-        </fieldset>
-      </div>
+        </div>
+      )}
 
       {restoredDraft && !existing && (
         <p className="text-[12px] leading-relaxed text-taupe">
@@ -1325,7 +1655,14 @@ export function SellForm({
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2.5">
+      <div className="flex flex-wrap items-center gap-2.5">
+        {step > 1 && (
+          <button
+            type="button"
+            onClick={goBack}
+            className={cx(pillBase, pillSize.lg, pill.outline)}
+          >{tr("sell.back")}</button>
+        )}
         {!existing && (
           <button
             type="button"
@@ -1336,23 +1673,32 @@ export function SellForm({
             {tr("sell.saveDraft")}
           </button>
         )}
-        <button
-          type="submit"
-          disabled={publishing}
-          className={cx(pillBase, pillSize.lg, pill.coral, "disabled:opacity-60")}
-        >
-          {publishing
-            ? (locale === "ar" ? tr("sell.saving") : "Saving…")
-            : existing
-              ? existing.status === "Draft"
-                ? tr("sell.publish")
-                : tr("sell.saveChanges")
-              : tr("sell.publish")}
-        </button>
         {existing && (
           <Link href={`/books/${existing.id}`} className={cx(pillBase, pillSize.lg, pill.oatmeal)}>
             {tr("sell.viewListing")}
           </Link>
+        )}
+        <div className="flex-1" />
+        {step < 3 ? (
+          <button
+            type="button"
+            onClick={advance}
+            className={cx(pillBase, pillSize.lg, pill.coral)}
+          >{tr("sell.continue")}</button>
+        ) : (
+          <button
+            type="submit"
+            disabled={publishing}
+            className={cx(pillBase, pillSize.lg, pill.coral, "disabled:opacity-60")}
+          >
+            {publishing
+              ? (locale === "ar" ? tr("sell.saving") : "Saving…")
+              : existing
+                ? existing.status === "Draft"
+                  ? tr("sell.publish")
+                  : tr("sell.saveChanges")
+                : tr("sell.publish")}
+          </button>
         )}
       </div>
 
@@ -1367,6 +1713,32 @@ export function SellForm({
       />
     </form>
     </>
+  );
+}
+
+function ReviewRow({
+  label: text,
+  value,
+  changeLabel,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  changeLabel: string;
+  onChange: () => void;
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-2.5">
+      <dt className="shrink-0 text-[9.5px] font-medium tracking-[0.2em] uppercase text-muted">{text}</dt>
+      <dd className="flex min-w-0 items-baseline gap-3 text-end">
+        <span className="min-w-0 truncate text-[13px] text-brown">{value}</span>
+        <button
+          type="button"
+          onClick={onChange}
+          className="shrink-0 text-[9.5px] font-medium tracking-[0.14em] uppercase text-brown-2 underline decoration-rule underline-offset-2 hover:text-brown"
+        >{changeLabel}</button>
+      </dd>
+    </div>
   );
 }
 
