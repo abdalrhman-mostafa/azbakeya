@@ -111,7 +111,7 @@ function ContactDialog({
   const [starting, setStarting] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
 
-  const message = contactMessage(seller.name, book.title, book.priceAsEntered || null);
+  const message = contactMessage(seller.name, book.title, book.priceAsEntered || null, locale);
   // The number is not in the page. A signed-in visitor asks for it, and the endpoint refuses
   // anyone without a session.
   const [fetchedContact, setFetchedContact] = useState<{
@@ -188,6 +188,30 @@ function ContactDialog({
       )}
 
       <ul className="space-y-2.5">
+        {waHref && (
+          <li>
+            <a
+              href={waHref}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="flex min-h-11 items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
+            >
+              <span className="flex size-10 items-center justify-center bg-accent text-cream-2">
+                <WhatsAppMark size={19} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[14px] font-semibold text-brown">
+                  {tr("listing.whatsappRow")}
+                </span>
+                <span className="block truncate text-[12.5px] text-muted tabular-nums">
+                  {contact?.whatsappNumber}
+                </span>
+              </span>
+              <ArrowRightIcon size={17} className="ml-auto text-muted rtl:-scale-x-100" />
+            </a>
+          </li>
+        )}
+
         {!ownListing && (
           <li>
             {!hydrated ? (
@@ -197,7 +221,7 @@ function ContactDialog({
                 type="button"
                 onClick={() => void messageOnAzbakeya()}
                 disabled={starting}
-                className="flex w-full items-center gap-3 bg-cream px-4 py-4 text-left transition-colors duration-[140ms] ease-out hover:bg-oatmeal disabled:opacity-60"
+                className="flex min-h-11 w-full items-center gap-3 bg-cream px-4 py-4 text-left transition-colors duration-[140ms] ease-out hover:bg-oatmeal disabled:opacity-60"
               >
                 <span className="flex size-10 items-center justify-center bg-brown text-cream-2">
                   <MessageIcon size={19} />
@@ -213,7 +237,7 @@ function ContactDialog({
             ) : (
               <Link
                 href={`/login?next=/books/${book.id}`}
-                className="flex items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
+                className="flex min-h-11 items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
               >
                 <span className="flex size-10 items-center justify-center bg-brown text-cream-2">
                   <MessageIcon size={19} />
@@ -229,30 +253,6 @@ function ContactDialog({
                 <ArrowRightIcon size={17} className="ml-auto text-muted rtl:-scale-x-100" />
               </Link>
             )}
-          </li>
-        )}
-
-        {waHref && (
-          <li>
-            <a
-              href={waHref}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="flex items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
-            >
-              <span className="flex size-10 items-center justify-center bg-accent text-cream-2">
-                <WhatsAppMark size={19} />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[14px] font-semibold text-brown">
-                  {tr("listing.whatsappRow")}
-                </span>
-                <span className="block truncate text-[12.5px] text-muted tabular-nums">
-                  {contact?.whatsappNumber}
-                </span>
-              </span>
-              <ArrowRightIcon size={17} className="ml-auto text-muted rtl:-scale-x-100" />
-            </a>
           </li>
         )}
 

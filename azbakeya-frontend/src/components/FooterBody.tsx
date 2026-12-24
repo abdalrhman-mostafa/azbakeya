@@ -76,7 +76,7 @@ export function FooterBody({ channels }: { channels: Channel[] }) {
                   <li key={link.id}>
                     <Link
                       href={hrefFor(locale, link.href)}
-                      className="flex min-h-9 items-center text-[12px] text-brown-2 transition-colors duration-[140ms] ease-out hover:text-brown"
+                      className="flex min-h-11 items-center text-[12px] text-brown-2 transition-colors duration-[140ms] ease-out hover:text-brown"
                     >
                       {tr(link.id)}
                     </Link>

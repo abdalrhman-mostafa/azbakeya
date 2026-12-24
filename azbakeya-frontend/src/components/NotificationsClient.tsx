@@ -47,7 +47,11 @@ export function NotificationsClient() {
             ? t(locale, "notifPage.checking")
             : unreadCount === 0
               ? t(locale, "notifPage.nothingUnread")
-              : count(unreadCount, UNREAD)}
+              : locale === "ar"
+                ? count(unreadCount, UNREAD)
+                : unreadCount === 1
+                  ? "1 unread notification"
+                  : `${unreadCount} unread notifications`}
         </p>
         <button
           type="button"

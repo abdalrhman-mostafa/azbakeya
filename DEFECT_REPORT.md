@@ -346,3 +346,69 @@ Branch: `fix/critical-defect-pass`.
 | `EXPLAIN (ANALYZE, BUFFERS)` — Gov + genre filter (5k seeded) | `Index Scan using listings_active_latest_idx` — **0.218 ms**, 34 shared hit |
 | `EXPLAIN (ANALYZE, BUFFERS)` — Arabic FTS prefix search (5k seeded) | `Bitmap Index Scan on listings_search_gin` → `Bitmap Heap Scan` — **3.205 ms**, 128 shared hit |
 | Ephemeral `azb-b4-pg` container & `azb-b4-net` network cleanup | Completed |
+
+
+---
+
+# Batch 5 — Discoverability, Raw HTML SEO, 23 Dec Live Defects & Auth Enumeration
+
+## 1. Locked Product Decisions Audit
+
+| # | Decision | Status / Evidence |
+| --- | --- | --- |
+| 1 | Arabic default at `/`, English behind language control | **Flagged (not altered):** `/` currently serves English (`src/app/page.tsx`) and `/ar` serves Arabic (`src/app/ar/page.tsx`). Moving root routing to Arabic would break existing paths/tests without an explicit cutover plan; `x-default` points to `/ar` on every bilingual page and sitemap entry. |
+| 2 | Mobile language control is a single character outside menu (`44px` tap target) | **Fixed** in [SiteNav.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/SiteNav.tsx): added `size-11` (`44×44px`) single-character toggle (`ع` / `E`) at the far edge of the header outside the drawer (`sm:hidden`). |
+| 3 | Mobile merged menu (no duplicates, no header controls, notifications belong to bell) | **Updated** in [SiteNav.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/SiteNav.tsx): removed `notifications` (owned by bell) and the language row (moved outside menu) from the mobile drawer. Account dropdown remains desktop/header-level; further full merge into the profile avatar can be done in a follow-up UI pass. |
+| 4 | Listing delete stays a soft remove | **Verified intact:** `ModerationRepository.DeleteListingAsync` sets `deleted_at = now()`. No hard delete introduced. |
+| 5 | `og:image` is catalogue cover (Open Library) first; seller photo fallback only | **Implemented** in [og/route.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/books/%5Bid%5D/og/route.ts): fetches Open Library cover by ISBN first, falls back to seller photo only when absent, converts WebP/PNG/JPEG via `sharp` to 1200×630 JPEG (`<290 KB`). |
+
+## 2. Discoverability & Raw HTML SEO (§9)
+
+- **[robots.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/robots.ts):** Serves `/robots.txt`, allows public crawling, declares explicit AI crawler policy (`GPTBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`), points to `https://azbakeya.com/sitemap.xml`, and keeps `/admin` and private `/api/*` out of `Disallow` so `noindex` is visible. Added `robots: { index: false, follow: false }` to [admin/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/admin/page.tsx).
+- **[llms.txt/route.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/llms.txt/route.ts):** Serves `/llms.txt` (`text/plain; charset=utf-8`) covering what Azbakeya is, what a listing is, where listings live, how to read a book page, and what is not for sale. Excluded from middleware matcher in [middleware.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/middleware.ts).
+- **[seo.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/lib/seo.ts):** Shared helpers for canonical + `hreflang` (`ar`, `en`, `x-default` → Arabic), `openGraph.locale` / `alternateLocale`, faceted browse crawl rules, generated book meta description, and JSON-LD builders (`WebSite` + `SearchAction`, `Book`/`Offer`, `BreadcrumbList`).
+  - **Faceted browse crawl rules (`browseMetadataPolicy`):**
+    - Unfiltered `/browse` (`/ar/browse`), single `?genre=...`, or single `?governorate=...`: `index, follow`, canonical to that clean URL.
+    - Non-content modifiers (`sort`, `page`, `listingType`, `sellerType`, `language`) without low-value facets: `index, follow`, canonical to unfiltered `/browse` (`/ar/browse`).
+    - Search query (`q`), price range (`min`/`max`), `condition`, `district`, or multi-facet (`genre` + `governorate`): `noindex, follow`, canonical to unfiltered `/browse` (`/ar/browse`).
+- **[sitemap.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/sitemap.ts):** Cached (`revalidate = 3600`). Includes bilingual home/browse/static routes, genre pages (both locales), and published (`ACTIVE`) listings from the API. Removed (soft-deleted), expired, sold, and draft listings are excluded by the API query (`status = 'ACTIVE' AND deleted_at IS NULL`) and leave the sitemap on the next hourly revalidation.
+- **[JsonLd.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/JsonLd.tsx):** Escapes `<` as `\u003c`. Wired on [page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/page.tsx), [ar/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/ar/page.tsx), [books/[id]/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/books/%5Bid%5D/page.tsx), and [sellers/[id]/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/sellers/%5Bid%5D/page.tsx). `buildBookJsonLd` returns `null` when required fields (`title`, `author`, `id`) are missing.
+- **No-JS raw HTML check:** Verified by code inspection that `/`, `/browse`, `/books/[id]`, `/browse?genre=...`, and `/sellers/[id]` are all server-rendered (`async` Server Components) containing title, price, condition, seller name, and contact affordance (sign-in link to contact when anonymous).
+
+## 3. 23 Dec Live Defects (§10)
+
+| # | Defect | Status / Fix |
+| --- | --- | --- |
+| 1 | Book page meta description used seller's raw note | **Reproduced & fixed:** [books/[id]/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/books/%5Bid%5D/page.tsx) now uses `buildBookMetaDescription` (title, author, condition, price only). |
+| 2 | Contact dialog order | **Reproduced & fixed:** [ListingActions.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/ListingActions.tsx) now renders WhatsApp first, in-site message second, Facebook third. |
+| 3 | WhatsApp opener locale / Arabic grammar | **Reproduced & fixed:** [contact.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/lib/contact.ts) accepts `locale` and formats Arabic cleanly (`مرحباً، أود التواصل مع <name> بخصوص إعلان كتاب «<title>»...`). |
+| 4 | Unified cover display rule | **Verified:** `BookCover.tsx` (`coverSources`) uses `coverUrl` first, then `/covers/{isbn}`, then `/covers/search`. `BookGallery.tsx` renders uploaded photos first when present. |
+| 5 | English Notifications count rendered in Arabic | **Reproduced & fixed:** [NotificationsClient.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/NotificationsClient.tsx) now renders `"1 unread notification"` / `"{n} unread notifications"` when `locale === "en"`. |
+| 6 | Signed-in header flash before hydration | **Reproduced & fixed:** [layout.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/layout.tsx) checks `cookies().has("azb_session")` on the server and passes `initialHasSession` to [session.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/session.tsx); [SiteNav.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/SiteNav.tsx) suppresses `SIGN IN / SIGN UP` until hydration finishes. |
+| 7 | 360×800 book page above-the-fold | **Fixed:** [BookGallery.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/BookGallery.tsx) caps mobile cover height at `240px` (`sm:min-h-[480px]` on larger screens) and [books/[id]/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/books/%5Bid%5D/page.tsx) tightens spread top margin (`mt-4 sm:mt-8`). |
+| 8 | Sticky header anchor offset | **Fixed:** [globals.css](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/globals.css) adds `scroll-padding-top: 96px` on `html` and `scroll-margin-top: 96px` on `[id]`. |
+| 9 | Sell form silently preselected Fiction | **Reproduced & fixed:** [SellForm.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/SellForm.tsx) defaults `genre` to `""`, adds a `"Choose a genre…"` / `"اختر التصنيف…"` option, and refuses submit with a field error until a genre is chosen (no silent fallback to `genres[0]`). |
+| 10 | Interactive targets >= 44px | **Fixed:** [FooterBody.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/FooterBody.tsx) links changed from `min-h-9` (36px) to `min-h-11` (44px); mobile language toggle is `size-11` (44px). |
+| 11 | Registration phone/email existence leak | **Reproduced & fixed:** [AuthService.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/Modules/Azbakeya.Modules.Auth/AuthService.cs) now returns the same generic `409 Conflict` message (`account` error key) for both duplicate email and duplicate phone. Password reset (`EmailAuthService.RequestPasswordResetAsync`) already returned a constant `202`. |
+| 12 | QA accounts & removed listings | **Needs decision from Eyad (Section 7):** Do not delete production rows automatically; confirm whether to keep or clean up the two QA accounts and removed listings. |
+
+## 4. Needs a Decision from Eyad (Batch 5)
+
+- **Root `/` locale cutover:** `/` currently serves English and `/ar` serves Arabic. Confirm if/when you want a full root cutover so Arabic renders at `/` directly.
+- **QA accounts / removed listings (Defect #12):** Confirm which QA accounts and soft-removed listings should be retained or archived; none were deleted.
+
+## 5. Verification Results (Docker)
+
+| Check | Result |
+| --- | --- |
+| `node:22-alpine`: `npx next typegen` | **Passed** |
+| `node:22-alpine`: `npx tsc --noEmit` | **Passed (0 errors)** |
+| `node:22-alpine`: `npm run lint` | **Passed (0 errors, 15 pre-existing warnings)** |
+| `node:22-alpine`: `npm run test` | **Passed** |
+| `node:22-alpine`: `npm run build` | **Succeeded** (`/robots.txt`, `/llms.txt`, `/sitemap.xml`, `/books/[id]/og` generated) |
+| `node:22-alpine`: JSON-LD & SEO policy validator | **PASSED** (`WebSite`, `BreadcrumbList`, `Book`/`Offer`, missing-field skip, faceted rules) |
+| `dotnet/sdk:10.0`: `dotnet build Azbakeya.slnx -c Debug` | **Succeeded (0 warnings, 0 errors)** |
+| `dotnet/sdk:10.0`: `Azbakeya.Api --migrate` | **Succeeded (`executed=20 error=(null)`)** |
+| `dotnet/sdk:10.0`: `Azbakeya.UnitTests` | **Passed: 304, Failed: 0, Skipped: 0** |
+| `dotnet/sdk:10.0`: `AuthApiTests` | **Passed: 12, Failed: 0, Skipped: 0** |
+| Ephemeral `azb-b5-pg` container & `azb-b5-net` network cleanup | Completed |

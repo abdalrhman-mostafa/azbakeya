@@ -39,15 +39,40 @@ function chipLabel(
   return arabicNames.get(chip.label) ?? chip.label;
 }
 
-export const metadata: Metadata = {
-  title: { absolute: "تصفّح الكتب — أزبكية" },
-  description:
-    "كتب مستعملة معروضة في القاهرة، من أصحابها والمكتبات. صفِّ بحسب التصنيف والحالة والسعر.",
-  alternates: {
-    canonical: "/ar/browse",
-    languages: { ar: "/ar/browse", en: "/browse", "x-default": "/ar/browse" },
-  },
-};
+import { browseMetadataPolicy, buildAlternates, buildOgLocale } from "@/lib/seo";
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<Metadata> {
+  const sp = await searchParams;
+  const params: BrowseParams = {
+    q: readParam(sp.q),
+    genre: readParam(sp.genre),
+    governorate: readParam(sp.governorate),
+    district: readParam(sp.district),
+    min: readParam(sp.min),
+    max: readParam(sp.max),
+    condition: readParam(sp.condition),
+    language: readParam(sp.language),
+    listingType: readParam(sp.listingType),
+    sellerType: readParam(sp.sellerType),
+    sort: readParam(sp.sort),
+    page: readParam(sp.page),
+  };
+  const policy = browseMetadataPolicy("/ar/browse", params);
+  const title = "تصفّح الكتب — أزبكية";
+  const description = "كتب مستعملة معروضة في القاهرة، من أصحابها والمكتبات. صفِّ بحسب التصنيف والحالة والسعر.";
+  return {
+    title: { absolute: title },
+    description,
+    robots: policy.robots,
+    alternates: buildAlternates(policy.canonical, policy.canonical.replace(/^\/ar\/browse/, "/browse"), policy.canonical),
+    openGraph: { title, description, type: "website", url: policy.canonical, ...buildOgLocale("ar") },
+    twitter: { card: "summary", title, description },
+  };
+}
 
 export default async function ArabicBrowsePage({
   searchParams,
