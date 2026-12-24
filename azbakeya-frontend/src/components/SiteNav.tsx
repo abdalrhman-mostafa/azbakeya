@@ -222,14 +222,14 @@ export function SiteNav() {
                       <MenuLink href={hrefFor(locale, "/dashboard")} icon={<StoreIcon size={15} />}>
                         {tr("nav.dashboard")}
                       </MenuLink>
-                      <MenuLink href="/favorites" icon={<HeartIcon size={15} />}>
+                      <MenuLink href={hrefFor(locale, "/favorites")} icon={<HeartIcon size={15} />}>
                         {tr("nav.favorites")}
                       </MenuLink>
                       <MenuLink href={messagesHref} icon={<MessageIcon size={15} />}>
                         {tr("nav.messages")}
                         {unreadMessages > 0 ? ` (${unreadMessages})` : ""}
                       </MenuLink>
-                      <MenuLink href="/exchanges" icon={<SwapIcon size={15} />}>
+                      <MenuLink href={hrefFor(locale, "/exchanges")} icon={<SwapIcon size={15} />}>
                         {tr("nav.exchanges")}
                       </MenuLink>
                       {user.role === "admin" && (

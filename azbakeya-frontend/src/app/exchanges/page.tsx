@@ -15,7 +15,7 @@ export default async function ExchangesPage() {
   // Proposals belong to an account, so a guest is sent to sign in rather than shown an empty
   // list that looks like their own.
   const me = await apiGetServer<{ user: { id: string } }>("/api/auth/me");
-  if (!me) redirect("/login?next=/exchanges");
+  if (!me) redirect("/en/login?next=/en/exchanges");
   // Which side of a proposal this account is on decides whether the row offers Accept and Reject or
   // Cancel. Without the id the page treated every proposal as one this account had sent, so a buyer's
   // offer reached the seller as "To a seller" with only a Cancel button and could never be answered.

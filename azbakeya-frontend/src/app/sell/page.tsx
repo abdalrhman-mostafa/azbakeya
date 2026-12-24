@@ -39,7 +39,7 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
 
   // Selling needs an account: without one the form can be filled and then refuses at publish, which
   // is a dead end. Send the visitor to sign in first, as the dashboard and the profile already do.
-  if (!me) redirect("/login?next=/sell");
+  if (!me) redirect("/en/login?next=/en/sell");
 
   // ?id= is the edit page. The listing is loaded here, on the server, and only the seller may edit
   // it: a form that posted a new listing instead would leave the seller with two copies of the
@@ -62,10 +62,10 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
               : "The listing may have been removed, or the link is wrong. Nothing was changed."}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.lavender)}>
+            <Link href="/en/dashboard" className={cx(pillBase, pillSize.md, pill.lavender)}>
               My listings
             </Link>
-            <Link href="/sell" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+            <Link href="/en/sell" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
               Sell a book
             </Link>
           </div>
@@ -79,7 +79,7 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
           </p>
           <p className="t-meta mt-2 text-muted">
             Many books at once?{" "}
-            <Link href="/sell/bulk" className="underline hover:text-brown">
+            <Link href="/en/sell/bulk" className="underline hover:text-brown">
               Import a sheet
             </Link>
             .

@@ -22,7 +22,7 @@ export default function NotFound() {
         wrong. Browse what is available right now.
       </p>
       <Link
-        href="/browse"
+        href="/en/browse"
         className={cx(pillBase, pillSize.lg, pill.lavender, "mt-6")}
       >
         Browse Books

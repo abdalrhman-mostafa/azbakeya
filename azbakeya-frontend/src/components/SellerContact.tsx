@@ -9,6 +9,7 @@ import { useSession } from "@/components/session";
 import { apiGet } from "@/lib/api";
 import { facebookHref, whatsAppHref } from "@/lib/contact";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
+import { hrefFor } from "@/lib/i18n/locales";
 
 /**
  * A seller's contact details, for a signed-in visitor only.
@@ -89,7 +90,7 @@ export function SellerContact({
   if (!signedIn) {
     return (
       <Link
-        href={`/login?next=${encodeURIComponent(path)}`}
+        href={hrefFor(locale, `/login?next=${encodeURIComponent(path)}`)}
         className={cx(pillBase, pillSize.md, pill.accent)}
       >
         <WhatsAppMark size={16} />{t(locale, "contact.signIn")}</Link>

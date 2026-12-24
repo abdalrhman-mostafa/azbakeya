@@ -101,7 +101,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
         ]}
       />
       <Link
-        href="/browse"
+        href="/en/browse"
         className="t-label inline-flex items-center gap-1.5 py-1 text-muted transition-colors duration-[140ms] hover:text-brown"
       >
         <ChevronLeftIcon size={15} />
@@ -187,7 +187,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
             <ReservationPanel book={book} />
             {unavailable ? (
               <Link
-                href="/browse"
+                href="/en/browse"
                 className="inline-flex h-12 items-center justify-center border border-brown px-6 text-[10px] font-medium tracking-[0.2em] uppercase text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2"
               >
                 Find a similar copy
@@ -249,7 +249,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
 
             <div className="mt-4 flex items-center justify-between gap-3">
               <Link
-                href={`/sellers/${seller.id}`}
+                href={`/en/sellers/${seller.id}`}
                 className="t-label inline-flex h-10 items-center border border-rule-2 px-4 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown"
               >
                 Seller profile

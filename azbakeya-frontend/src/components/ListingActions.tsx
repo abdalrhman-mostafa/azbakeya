@@ -16,6 +16,7 @@ import type { BookListing, Seller } from "@/data/types";
 import type { ApiListing } from "@/lib/live";
 import { contactMessage, facebookHref, whatsAppHref } from "@/lib/contact";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
+import { hrefFor } from "@/lib/i18n/locales";
 
 export function ListingActions({
   book,
@@ -156,10 +157,10 @@ function ContactDialog({
 
       const query = new URLSearchParams({ c: conversationId, compose: "1" });
       onClose();
-      router.push(`/messages?${query}`);
+      router.push(hrefFor(locale, `/messages?${query}`));
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
-        router.push(`/login?next=/books/${book.id}`);
+        router.push(hrefFor(locale, `/login?next=${hrefFor(locale, `/books/${book.id}`)}`));
         return;
       }
       setChatError(
@@ -236,7 +237,7 @@ function ContactDialog({
               </button>
             ) : (
               <Link
-                href={`/login?next=/books/${book.id}`}
+                href={hrefFor(locale, `/login?next=${hrefFor(locale, `/books/${book.id}`)}`)}
                 className="flex min-h-11 items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
               >
                 <span className="flex size-10 items-center justify-center bg-brown text-cream-2">
@@ -411,7 +412,7 @@ function ExchangeDialog({
           proposal needs your account.
         </p>
         <Link
-          href={`/login?next=/books/${book.id}`}
+          href={hrefFor(locale, `/login?next=${hrefFor(locale, `/books/${book.id}`)}`)}
           className={cx(pillBase, pillSize.lg, pill.accent, "mt-4 w-full")}
         >
           Sign in
@@ -439,7 +440,7 @@ function ExchangeDialog({
             It is waiting under Exchanges until they answer.
           </p>
           <Link
-            href="/exchanges"
+            href={hrefFor(locale, "/exchanges")}
             className={cx(pillBase, pillSize.md, pill.oatmeal, "mt-5")}
           >
             View my exchanges
@@ -462,7 +463,7 @@ function ExchangeDialog({
                 swap from this page.
               </p>
               <Link
-                href="/sell"
+                href={hrefFor(locale, "/sell")}
                 className={cx(pillBase, pillSize.md, pill.outline, "mt-3 w-full")}
               >
                 List a book

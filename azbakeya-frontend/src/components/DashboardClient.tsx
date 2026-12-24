@@ -276,7 +276,7 @@ export function DashboardClient({
                   )}
 
                   <Link
-                    href={`/sell?id=${listing.id}`}
+                    href={hrefFor(locale, `/sell?id=${listing.id}`)}
                     className={cx(pillBase, pillSize.sm, pill.ghost)}
                   >
                     <PencilIcon size={14} />

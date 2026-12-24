@@ -8,6 +8,7 @@ import { apiGet, apiMutate } from "@/lib/api";
 import { AdminClient, type AdminReport } from "@/components/AdminClient";
 import { PlanPanel, type PlanOption, type PlanState } from "@/components/PlanPanel";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
+import { hrefFor } from "@/lib/i18n/locales";
 
 /**
  * The moderation console: what the site looks like from above, who is on it, and the actions an
@@ -433,7 +434,7 @@ function UserPanel({
                       {listing.deleted ? " · deleted" : ""}
                     </span>
                   </span>
-                  <a href={`/books/${listing.id}`} className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.view")}</a>
+                  <a href={hrefFor("en", `/books/${listing.id}`)} className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.view")}</a>
                   <button type="button" disabled={listing.deleted} onClick={() => { setEditing(listing); setDeleting(null); }}
                     className={cx(pillBase, pillSize.md, pill.outline)}>{t(locale, "adm.edit")}</button>
                   <button type="button" disabled={listing.deleted} onClick={() => { setDeleting(listing); setEditing(null); }}

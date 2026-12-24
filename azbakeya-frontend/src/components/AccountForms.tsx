@@ -170,7 +170,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
             Every other device is signed out. Sign in with the new password.
           </p>
         </div>
-        <Link href="/login" className={cx(pillBase, pillSize.md, pill.accent, "w-full")}>
+        <Link href={hrefFor(locale, "/login")} className={cx(pillBase, pillSize.md, pill.accent, "w-full")}>
           Sign in
         </Link>
       </div>

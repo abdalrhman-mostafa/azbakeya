@@ -17,7 +17,7 @@ export default async function ShelfPhotoPage() {
     user: { accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" };
   }>("/api/auth/me");
 
-  if (!me) redirect("/login?next=/sell/photo");
+  if (!me) redirect("/en/login?next=/en/sell/photo");
 
   const [genres, locations] = await Promise.all([liveGenres(), liveLocations()]);
 
@@ -33,11 +33,11 @@ export default async function ShelfPhotoPage() {
         </p>
         <p className="t-meta mt-2 text-muted">
           Have the details in a spreadsheet?{" "}
-          <Link href="/sell/bulk" className="underline hover:text-brown">
+          <Link href="/en/sell/bulk" className="underline hover:text-brown">
             Import a sheet
           </Link>
           . Listing one book?{" "}
-          <Link href="/sell" className="underline hover:text-brown">
+          <Link href="/en/sell" className="underline hover:text-brown">
             Use the form
           </Link>
           .

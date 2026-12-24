@@ -121,7 +121,7 @@ export default async function BrowsePage({
           ))}
           <li>
             <Link
-              href="/browse"
+              href="/en/browse"
               className="t-label inline-flex h-8 items-center border-b border-rule-2 px-2 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown"
             >
               Clear filters

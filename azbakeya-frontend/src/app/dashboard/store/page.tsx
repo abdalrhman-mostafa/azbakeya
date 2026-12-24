@@ -22,7 +22,7 @@ interface StoreAccount {
 
 export default async function StorePage() {
   const me = await apiGetServer<{ user: StoreAccount }>("/api/auth/me");
-  if (!me) redirect("/login?next=/dashboard/store");
+  if (!me) redirect("/en/login?next=/en/dashboard/store");
 
   // There is no upgrade path from an individual account to a bookstore one, so this page says
   // what the account is rather than showing a store manager that belongs to nobody.
@@ -43,10 +43,10 @@ export default async function StorePage() {
             buyers reach you on, is on My profile.
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
-            <Link href="/profile" className={cx(pillBase, pillSize.md, pill.accent)}>
+            <Link href="/en/profile" className={cx(pillBase, pillSize.md, pill.accent)}>
               Go to My profile
             </Link>
-            <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+            <Link href="/en/dashboard" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
               Back to My listings
             </Link>
           </div>
@@ -68,7 +68,7 @@ export default async function StorePage() {
           </p>
         </div>
         <Link
-          href={`/sellers/${me.user.id}`}
+          href={`/en/sellers/${me.user.id}`}
           className={cx(pillBase, pillSize.md, pill.oatmeal)}
         >
           View public store page

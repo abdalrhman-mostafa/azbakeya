@@ -186,10 +186,10 @@ export default function AzbakeyaMarketPage() {
               us and we never change a price.
             </p>
             <div className="mt-5 flex flex-wrap gap-2.5">
-              <Link href="/browse" className={cx(pillBase, pillSize.md, pill.accent)}>
+              <Link href="/en/browse" className={cx(pillBase, pillSize.md, pill.accent)}>
                 Browse the books
               </Link>
-              <Link href="/sell" className={cx(pillBase, pillSize.md, pill.outline)}>
+              <Link href="/en/sell" className={cx(pillBase, pillSize.md, pill.outline)}>
                 List your book
               </Link>
             </div>

@@ -36,7 +36,7 @@ export default async function CompleteRegistrationPage({
   const me = await apiGetServer<{ user: SessionUser }>("/api/auth/me");
   // The sign-in form reads next, not returnTo, and the destination is this step: bouncing someone
   // from here to /dashboard would make the step unreachable.
-  if (!me?.user) redirect("/login?next=/register/complete");
+  if (!me?.user) redirect("/en/login?next=/en/register/complete");
   if (!me.user.needsOnboarding) redirect(returnTo);
 
   const locations = await liveLocations();

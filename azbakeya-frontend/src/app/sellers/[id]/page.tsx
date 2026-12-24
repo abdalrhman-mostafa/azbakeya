@@ -95,7 +95,7 @@ export default async function SellerPage({
           <h2 className={sectionTitle}>
             {listings.length} {listings.length === 1 ? "listing" : "listings"}
           </h2>
-          <Link href="/browse" className={cx(pillBase, pillSize.sm, pill.oatmeal)}>
+          <Link href="/en/browse" className={cx(pillBase, pillSize.sm, pill.oatmeal)}>
             Browse all books
           </Link>
         </div>

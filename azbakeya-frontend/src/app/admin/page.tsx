@@ -22,7 +22,7 @@ type Stats = {
 
 export default async function AdminPage() {
   const me = await apiGetServer<Session>("/api/auth/me");
-  if (!me) redirect("/login?next=/admin");
+  if (!me) redirect("/en/login?next=/admin");
 
   // The role is the account's own, read from the API on this request. Nothing about the site is
   // fetched, rendered or serialized unless this is an admin session.

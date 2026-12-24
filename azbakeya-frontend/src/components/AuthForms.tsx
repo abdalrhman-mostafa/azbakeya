@@ -571,11 +571,11 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
             {locale === "ar" ? (
               <>
                 اقبل{" "}
-                <Link href="/about#terms" className="font-semibold text-charcoal hover:underline">
+                <Link href={hrefFor(locale, "/about#terms")} className="font-semibold text-charcoal hover:underline">
                   الشروط
                 </Link>{" "}
                 و
-                <Link href="/about#privacy" className="font-semibold text-charcoal hover:underline">
+                <Link href={hrefFor(locale, "/about#privacy")} className="font-semibold text-charcoal hover:underline">
                   سياسة الخصوصية
                 </Link>{" "}
                 للمتابعة.
@@ -583,11 +583,11 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
             ) : (
               <>
                 I agree to the{" "}
-                <Link href="/about#terms" className="font-semibold text-charcoal hover:underline">
+                <Link href={hrefFor(locale, "/about#terms")} className="font-semibold text-charcoal hover:underline">
                   Terms of Service
                 </Link>{" "}
                 and{" "}
-                <Link href="/about#privacy" className="font-semibold text-charcoal hover:underline">
+                <Link href={hrefFor(locale, "/about#privacy")} className="font-semibold text-charcoal hover:underline">
                   Privacy Policy
                 </Link>
                 . Listings are free and Azbakeya takes no commission.

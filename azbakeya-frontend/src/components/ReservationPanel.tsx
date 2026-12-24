@@ -10,6 +10,7 @@ import { useLocale } from "@/lib/i18n/use-locale";
 import { holdClock, holdLeft } from "@/lib/reservation";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
 import type { BookListing } from "@/data/types";
+import { hrefFor } from "@/lib/i18n/locales";
 
 /**
  * The hold, on the book's own page, for whoever is looking at it.
@@ -80,7 +81,7 @@ export function ReservationPanel({ book }: { book: BookListing }) {
     if (!user) {
       return (
         <Link
-          href={`/login?next=/books/${book.id}`}
+          href={hrefFor(locale, `/login?next=${hrefFor(locale, `/books/${book.id}`)}`)}
           className={cx(pillBase, pillSize.lg, pill.accent, "w-full")}
         >
           {tr("reserve.signIn")}

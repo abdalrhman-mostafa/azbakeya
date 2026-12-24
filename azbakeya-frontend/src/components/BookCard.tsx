@@ -8,6 +8,7 @@ import type { BookListing } from "@/data/types";
 import { cx } from "@/lib/ui";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { t } from "@/lib/i18n/dictionary";
+import { hrefFor } from "@/lib/i18n/locales";
 
 export function BookCard({
   book,
@@ -33,7 +34,7 @@ export function BookCard({
   if (variant === "compact") {
     return (
       <Link
-        href={`/books/${book.id}`}
+        href={hrefFor(locale, `/books/${book.id}`)}
         className={cx(
           "group flex items-center gap-4 border-b border-rule py-3 transition-colors duration-[140ms] ease-out hover:bg-cream-2",
           className,
@@ -81,7 +82,7 @@ export function BookCard({
         <FavoriteButton listingId={book.id} title={book.title} />
       </div>
 
-      <Link href={`/books/${book.id}`} className="block">
+      <Link href={hrefFor(locale, `/books/${book.id}`)} className="block">
         <BookCover
           tone={book.plateTone}
           title={book.title}

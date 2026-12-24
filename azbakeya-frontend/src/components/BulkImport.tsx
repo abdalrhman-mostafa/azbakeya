@@ -9,6 +9,7 @@ import { mapSheet, parseCsv, type SheetRow } from "@/lib/csv";
 import { cx, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { hrefFor } from "@/lib/i18n/locales";
 
 /** The fields the ISBN lookup knows that a sheet can be missing. */
 interface LookupFields {
@@ -226,7 +227,7 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
           {tr("bulk.doneBody")}
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.accent)}>
+          <Link href={hrefFor(locale, "/dashboard")} className={cx(pillBase, pillSize.md, pill.accent)}>
             {tr("bulk.myListings")}
           </Link>
           <button type="button" onClick={reset} className={cx(pillBase, pillSize.md, pill.oatmeal)}>

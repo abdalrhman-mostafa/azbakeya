@@ -17,7 +17,7 @@ export default async function DashboardPage() {
   const me = await apiGetServer<{
     user: { id: string; accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" };
   }>("/api/auth/me");
-  if (!me) redirect("/login?next=/dashboard");
+  if (!me) redirect("/en/login?next=/en/dashboard");
 
   // Only a bookstore account has a store to manage; an individual account that saw this link
   // landed on a page describing somebody else's shop.
@@ -42,14 +42,14 @@ export default async function DashboardPage() {
           <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-taupe">
             Every book you have listed and what it is doing. Listing stays free and
             Azbakeya takes no commission. Your name and contact details are on{" "}
-            <Link href="/profile" className="font-semibold text-brown underline">
+            <Link href="/en/profile" className="font-semibold text-brown underline">
               My profile
             </Link>
             .
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/exchanges" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+          <Link href="/en/exchanges" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
             <SwapIcon size={16} />
             Book exchanges
             {pendingExchanges > 0 && (
@@ -58,7 +58,7 @@ export default async function DashboardPage() {
               </span>
             )}
           </Link>
-          <Link href="/profile" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+          <Link href="/en/profile" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
             <UserIcon size={16} />
             My profile
           </Link>

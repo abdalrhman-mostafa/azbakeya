@@ -81,7 +81,7 @@ export default function AboutPage() {
         </div>
 
         <Link
-          href="/sell"
+          href="/en/sell"
           className={cx(pillBase, pillSize.md, pill.coral, "mt-6")}
         >
           List a book for free

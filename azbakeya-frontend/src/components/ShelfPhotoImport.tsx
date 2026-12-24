@@ -8,6 +8,8 @@ import { ApiError, csrfToken } from "@/lib/api";
 import type { ApiGenre } from "@/lib/live";
 import type { Locations } from "@/lib/live-locations";
 import { cx, field, label as fieldLabel, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
+import { hrefFor } from "@/lib/i18n/locales";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 /** What the API answers for one scan. Every field is text the model produced, cleaned server-side. */
 interface ShelfScanResponse {
@@ -173,6 +175,7 @@ export function ShelfPhotoImport({
   locations: Locations;
 }) {
   const router = useRouter();
+  const locale = useLocale();
   const [step, setStep] = useState<"photos" | "review" | "done">("photos");
   const [files, setFiles] = useState<{ file: File; url: string; id: string }[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
@@ -462,7 +465,7 @@ export function ShelfPhotoImport({
           They are live on Browse now. The whole batch went in, or nothing did.
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.accent)}>
+          <Link href={hrefFor(locale, "/dashboard")} className={cx(pillBase, pillSize.md, pill.accent)}>
             My listings
           </Link>
           <button type="button" onClick={reset} className={cx(pillBase, pillSize.md, pill.oatmeal)}>

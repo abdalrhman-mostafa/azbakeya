@@ -15,7 +15,7 @@ export default async function BulkImportPage() {
     user: { accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" };
   }>("/api/auth/me");
 
-  if (!me) redirect("/login?next=/sell/bulk");
+  if (!me) redirect("/en/login?next=/en/sell/bulk");
 
   return (
     <div className="shell section pb-24">
@@ -36,7 +36,7 @@ export default async function BulkImportPage() {
         </p>
         <p className="t-meta mt-2 text-muted">
           Listing one book at a time?{" "}
-          <Link href="/sell" className="underline hover:text-brown">
+          <Link href="/en/sell" className="underline hover:text-brown">
             Use the form
           </Link>
           .

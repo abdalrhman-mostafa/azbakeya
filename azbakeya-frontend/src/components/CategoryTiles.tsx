@@ -99,7 +99,7 @@ export function CategoryTiles({
         {phoneHidden > 0 && (
           <li className="shrink-0">
             <Link
-              href="/browse"
+              href={joinPath(prefix, "/browse")}
               className="inline-flex h-8 items-center px-2.5 text-[10px] tracking-[0.13em] uppercase whitespace-nowrap text-muted"
             >
               {moreTemplate.replace("{n}", String(phoneHidden))}

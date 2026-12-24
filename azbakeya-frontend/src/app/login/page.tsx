@@ -51,7 +51,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
 
       <p className="mt-5 text-center text-[12.5px] text-taupe">
         Listing a book is free and Azbakeya takes no commission.{" "}
-        <Link href="/about" className="font-semibold text-charcoal hover:underline">
+        <Link href="/en/about" className="font-semibold text-charcoal hover:underline">
           How it works
         </Link>
       </p>

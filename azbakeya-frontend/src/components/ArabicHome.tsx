@@ -1,3 +1,4 @@
+// locale-links: ar — this is the Arabic home page and nothing else, so every path in it is bare.
 import Link from "next/link";
 import { ArrowRightIcon } from "@/components/icons";
 import { CategoryTiles } from "@/components/CategoryTiles";

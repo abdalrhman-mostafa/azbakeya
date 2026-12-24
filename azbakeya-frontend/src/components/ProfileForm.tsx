@@ -15,6 +15,7 @@ import type { Locations } from "@/lib/live-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { t } from "@/lib/i18n/dictionary";
+import { hrefFor } from "@/lib/i18n/locales";
 
 export interface ProfileUser {
   id: string;
@@ -325,7 +326,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
           <button type="submit" disabled={pending} className={cx(pillBase, pillSize.md, pill.lavender)}>
             {pending ? t(locale, "prof.saving") : t(locale, "prof.save")}
           </button>
-          <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.oatmeal)}>{t(locale, "prof.goListings")}</Link>
+          <Link href={hrefFor(locale, "/dashboard")} className={cx(pillBase, pillSize.md, pill.oatmeal)}>{t(locale, "prof.goListings")}</Link>
           <span
             aria-live="polite"
             className={cx(
@@ -384,7 +385,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
       hasPassword={user.hasPassword !== false}
       onClosed={async () => {
         await signOut();
-        router.push("/");
+        router.push(hrefFor(locale, "/"));
       }}
     />
     </>

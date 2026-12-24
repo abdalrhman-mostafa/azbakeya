@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default async function ProfilePage() {
   const me = await apiGetServer<{ user: ProfileUser }>("/api/auth/me");
-  if (!me) redirect("/login?next=/profile");
+  if (!me) redirect("/en/login?next=/en/profile");
 
   const locations = await liveLocations();
 
@@ -25,7 +25,7 @@ export default async function ProfilePage() {
           <h1 className={pageTitle}>My profile</h1>
           <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-taupe">
             Your account details and how buyers reach you. Your books live on{" "}
-            <Link href="/dashboard" className="font-semibold text-brown underline">
+            <Link href="/en/dashboard" className="font-semibold text-brown underline">
               My Listings
             </Link>
             .

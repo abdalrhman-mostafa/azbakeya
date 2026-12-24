@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/format";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
 import { has, t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { hrefFor } from "@/lib/i18n/locales";
 
 /** One row of `GET /api/moderation/admin/reports`. */
 export type AdminReport = {
@@ -142,7 +143,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
             </button>
           ))}
         </div>
-        <Link href="/dashboard" className={cx(pillBase, pillSize.sm, pill.ghost)}>
+        <Link href={hrefFor("en", "/dashboard")} className={cx(pillBase, pillSize.sm, pill.ghost)}>
           {t(locale, "adm.backToDashboard")}
         </Link>
       </div>
@@ -185,7 +186,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
 
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-sand/60 pt-3">
                 <Link
-                  href={`/books/${report.listingId}`}
+                  href={hrefFor("en", `/books/${report.listingId}`)}
                   className={cx(pillBase, pillSize.sm, pill.oatmeal)}
                 >
                   {t(locale, "adm.openListing")}
