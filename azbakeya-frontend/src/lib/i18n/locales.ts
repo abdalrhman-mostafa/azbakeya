@@ -52,6 +52,7 @@ export const TRANSLATED_ROUTES = new Set([
   "/sell",
   "/favorites",
   "/about",
+  "/azbakeya-book-market",
   "/plans",
   "/dashboard",
   "/messages",
