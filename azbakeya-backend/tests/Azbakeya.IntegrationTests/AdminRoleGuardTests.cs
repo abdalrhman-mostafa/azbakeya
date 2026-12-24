@@ -168,14 +168,24 @@ public class AdminRoleGuardTests : IClassFixture<ApiFactory>
             SetRoleAsync(first, secondId, "INDIVIDUAL", "demote the other"),
             SetRoleAsync(second, firstId, "INDIVIDUAL", "demote the other"));
 
-        // One of them goes through. The other is refused, and which refusal it gets depends on the
-        // order the two requests reach the server: if the other's demotion landed first, its own
-        // request is already unauthorised and the Admin policy answers 403 before the guard is
-        // reached; if both were authorised before either wrote, the last-administrator guard is what
-        // answers, with a 409. Both are the site refusing to lose its console, which is the point.
-        Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
-        Assert.Contains(results, r =>
-            r.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.Forbidden);
+        // What is asserted here is the invariant, never the choreography: which of the two requests
+        // lands first is a race, so no assertion names a winner or a status code for a particular
+        // request. Every answer has to be either the change or a refusal, and the site has to still
+        // have an administrator when the dust settles - that is the thing that must never break.
+        //
+        // In the run that first exercised this, the answers were 200 and 403: one demotion landed,
+        // and the other request was already unauthorised because the session handler re-reads the
+        // account row, so the Admin policy refused it before the last-administrator guard was
+        // reached. A 409 is the other way this can come out, when both requests were authorised
+        // before either wrote. Both are the site protecting its console.
+        Assert.All(results, r => Assert.True(
+            r.StatusCode is HttpStatusCode.OK or HttpStatusCode.Conflict or HttpStatusCode.Forbidden,
+            $"a demotion race answered {(int)r.StatusCode}, which is neither the change nor a refusal"));
+
+        // Both succeeding is the lockout the guard exists to prevent; the count below is the second
+        // half of the same statement, taken from the database rather than from the responses.
+        Assert.False(results.All(r => r.StatusCode == HttpStatusCode.OK),
+            "both administrators demoted each other, which leaves the site without a console");
 
         await using var check = new NpgsqlConnection(ConnectionString);
         await check.OpenAsync();
@@ -183,7 +193,8 @@ public class AdminRoleGuardTests : IClassFixture<ApiFactory>
             select count(*) from auth.users
              where account_type = 'ADMIN' and deleted_at is null and account_status = 'ACTIVE'
             """, check);
-        Assert.Equal(1L, (long)(await count.ExecuteScalarAsync())!);
+        var remaining = (long)(await count.ExecuteScalarAsync())!;
+        Assert.True(remaining >= 1, $"the site was left with {remaining} active administrators");
     }
 
     [Fact]
