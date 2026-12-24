@@ -1,0 +1,154 @@
+# The daily security check, 05:00 Cairo.
+#
+# Mechanical and fast on purpose. It answers questions that have one right answer - did the console
+# refuse an anonymous caller, is a package known-vulnerable, is there a credential in the tree, are
+# the headers there, is the certificate good - and it never interprets. Anything that needs judgment
+# belongs in the weekly pass, which reads the JSON this run leaves behind.
+#
+# Read-only against the live site: a couple of dozen requests, no bodies that could write, no fuzzing
+# and no load. It cannot take the site down and it is not trying to.
+name: Security, daily
+
+on:
+  schedule:
+    # 03:00 UTC, which is 05:00 in Cairo.
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-daily
+  cancel-in-progress: false
+
+env:
+  BASE: https://azbakeya.com
+  FINDINGS: /tmp/findings.tsv
+
+jobs:
+  security:
+    name: The site, the packages, the tree and the certificate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # gitleaks reads history, so the whole of it, not a shallow clone.
+          fetch-depth: 0
+
+      - name: Live checks - what refuses, what it answers with, what the certificate says
+        run: bash .github/scripts/security-live.sh
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Known vulnerabilities in the .NET packages
+        run: |
+          set -uo pipefail
+          sln=$(find . -maxdepth 3 -name Azbakeya.slnx -print -quit)
+          if [ -z "$sln" ]; then
+            printf 'WARN\tpackages .NET\tthe solution file was not found, so the packages were not checked\n' >> "$FINDINGS"
+            exit 0
+          fi
+          out=$(cd "$(dirname "$sln")" && dotnet list "$(basename "$sln")" package --vulnerable --include-transitive 2>&1) || true
+          echo "$out"
+          if echo "$out" | grep -qiE 'has the following vulnerable packages'; then
+            echo "$out" | grep -iE '> (Critical|High|Moderate|Low)' | sed 's/^[[:space:]]*//' | while read -r line; do
+              case "$line" in
+                "> Critical"*|"> High"*) printf 'CRITICAL\tpackages .NET\t%s\n' "$line" >> "$FINDINGS" ;;
+                *) printf 'WARN\tpackages .NET\t%s\n' "$line" >> "$FINDINGS" ;;
+              esac
+            done
+          else
+            printf 'OK\tpackages .NET\tno known vulnerabilities reported\n' >> "$FINDINGS"
+          fi
+
+      - name: Known vulnerabilities in the npm packages
+        run: |
+          set -uo pipefail
+          if [ ! -f azbakeya-frontend/package-lock.json ]; then
+            printf 'WARN\tpackages npm\tthere is no lockfile, so the packages were not checked\n' >> "$FINDINGS"
+            exit 0
+          fi
+          out=$(cd azbakeya-frontend && npm audit --json 2>/dev/null) || true
+          if ! echo "$out" | jq -e '.metadata.vulnerabilities' > /dev/null 2>&1; then
+            printf 'WARN\tpackages npm\tnpm audit did not return a report, so the packages were not checked\n' >> "$FINDINGS"
+            exit 0
+          fi
+          high=$(echo "$out" | jq -r '.metadata.vulnerabilities.high // 0')
+          crit=$(echo "$out" | jq -r '.metadata.vulnerabilities.critical // 0')
+          if [ "$crit" -gt 0 ] || [ "$high" -gt 0 ]; then
+            echo "$out" | jq -r '.vulnerabilities | to_entries[] | select(.value.severity=="critical" or .value.severity=="high") | "\(.value.severity)\t\(.key)\t\(.value.via | map(if type=="object" then .title else . end) | join("; "))"' \
+              | while IFS=$'\t' read -r sev name detail; do
+                  if [ "$sev" = "critical" ]; then
+                    printf 'CRITICAL\tpackages npm %s\t%s\n' "$name" "$detail" >> "$FINDINGS"
+                  else
+                    printf 'WARN\tpackages npm %s\t%s\n' "$name" "$detail" >> "$FINDINGS"
+                  fi
+                done
+          else
+            printf 'OK\tpackages npm\tno high or critical advisories\n' >> "$FINDINGS"
+          fi
+
+      - name: Credentials in the tree and in its history
+        run: |
+          set -uo pipefail
+          # gitleaks, the real scanner, not a regex of my own: the whole history of the repository.
+          url=$(curl -sSfL https://api.github.com/repos/gitleaks/gitleaks/releases/latest \
+                | jq -r '.assets[] | select(.name | test("linux_x64.tar.gz$")) | .browser_download_url' | head -1)
+          if [ -z "$url" ] || ! curl -sSfL "$url" | tar -xz -C /tmp gitleaks 2>/dev/null; then
+            printf 'WARN\tsecrets\tthe scanner could not be installed, so the repository was not scanned\n' >> "$FINDINGS"
+            exit 0
+          fi
+          /tmp/gitleaks detect --source . --redact --no-banner --report-format json \
+            --report-path /tmp/gitleaks.json --exit-code 0 > /tmp/gitleaks.log 2>&1 || true
+          if [ ! -f /tmp/gitleaks.json ]; then
+            printf 'WARN\tsecrets\tthe scanner produced no report, so the repository was not scanned\n' >> "$FINDINGS"
+            exit 0
+          fi
+          found=$(jq 'length' /tmp/gitleaks.json 2>/dev/null || echo 0)
+          if [ "$found" -gt 0 ]; then
+            jq -r '.[] | "\(.RuleID)\t\(.File):\(.StartLine) (commit \(.Commit[0:7]))"' /tmp/gitleaks.json \
+              | while IFS=$'\t' read -r rule where; do
+                  printf 'CRITICAL\tsecrets %s\t%s\n' "$rule" "$where" >> "$FINDINGS"
+                done
+          else
+            printf 'OK\tsecrets\tno credentials found in the tracked files or the history\n' >> "$FINDINGS"
+          fi
+
+      - name: The report he reads in the morning
+        if: always()
+        run: bash .github/scripts/security-report.sh
+
+      - name: The same findings as a file, for the weekly pass
+        if: always()
+        run: |
+          bash .github/scripts/security-json.sh > /dev/null
+          cp /tmp/security-daily.json "security-daily-$(date -u +%Y-%m-%d).json"
+
+      - name: Keep it
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-daily
+          path: security-daily-*.json
+          if-no-files-found: ignore
+
+      - name: Fail when anything is critical
+        if: always()
+        run: |
+          set -uo pipefail
+          if grep -q '^CRITICAL' "$FINDINGS" 2>/dev/null; then
+            echo "Critical findings are in the report above." >&2
+            exit 1
+          fi
+          if [ ! -s "$FINDINGS" ]; then
+            echo "No check produced a result, which is a failure rather than a pass." >&2
+            exit 1
+          fi
