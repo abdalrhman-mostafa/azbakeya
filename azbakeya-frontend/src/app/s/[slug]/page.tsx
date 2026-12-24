@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import SellerPage from "../../sellers/[id]/page";
-import { liveSellerBySlug } from "@/lib/live";
+import { Storefront } from "@/components/Storefront";
+import { liveListingsBySeller, liveSellerBySlug } from "@/lib/live";
 import { languageAlternates } from "@/lib/seo";
 
 /**
@@ -36,8 +36,6 @@ export default async function ShopPage({ params }: { params: Promise<{ slug: str
   // belong, and it is the only place that has one.
   if (!seller.slug) permanentRedirect(`/en/sellers/${seller.id}`);
 
-  return SellerPage({
-    params: Promise.resolve({ id: seller.id }),
-    searchParams: Promise.resolve({}),
-  });
+  const listings = await liveListingsBySeller(seller.id);
+  return <Storefront seller={seller} listings={listings} locale="en" />;
 }

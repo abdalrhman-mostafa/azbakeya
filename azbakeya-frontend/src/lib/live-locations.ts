@@ -38,3 +38,22 @@ export async function liveLocations(): Promise<Locations> {
     })),
   };
 }
+
+/**
+ * The Arabic name of every place the API stores, and a function that looks one up. The storefront and
+ * the seller profile both need it, and a second copy of this mapping is how two pages start calling
+ * the same district by different names.
+ */
+export async function arabicPlaceNames(): Promise<{
+  names: Map<string, string>;
+  place: (name: string | null | undefined) => string | null;
+}> {
+  const places = await liveLocations();
+  const names = new Map<string, string>();
+  for (const district of places.districts) names.set(district.name, district.nameAr || district.name);
+  for (const governorate of places.governorates) names.set(governorate.name, governorate.nameAr || governorate.name);
+  return {
+    names,
+    place: (name) => (name ? (names.get(name) ?? name) : null),
+  };
+}
