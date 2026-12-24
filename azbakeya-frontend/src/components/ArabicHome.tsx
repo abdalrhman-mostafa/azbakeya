@@ -68,7 +68,7 @@ export function ArabicHome({
           <div className="hidden flex-col justify-center pt-8 sm:flex lg:col-span-5 lg:pt-0 lg:ps-12">
             <div className="border border-brown bg-cream-2 p-2">
               <div className="border border-rule-2 px-4 pt-5 pb-3.5 text-center">
-                <Wordmark size="plate" className="mx-auto" />
+                <Wordmark size="plate" className="mx-auto" label="أزبكية" />
                 <p className="t-label mt-3 text-muted">أزبكية</p>
                 <p className="mt-3 font-arabic-ui text-[13px] text-brown-2">
                   سوق مصر للكتب المستعملة، يحفظها من قرأها.
@@ -138,7 +138,7 @@ export function ArabicHome({
           )}
 
           <div className="mt-7 flex items-center justify-between gap-3 border border-rule-2 bg-cream-2 px-3.5 py-3 sm:hidden">
-            <Wordmark size="band" />
+            <Wordmark size="band" label="أزبكية" />
             <p className="text-right text-[9px] leading-[1.7] tracking-[0.16em] text-muted">
               القاهرة
               <br />

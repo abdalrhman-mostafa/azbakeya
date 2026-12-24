@@ -122,13 +122,16 @@ const SIZES = {
 export function Wordmark({
   className,
   size = "nav",
+  label = "Azbakeya",
 }: {
   className?: string;
   size?: "nav" | "plate" | "band";
+  /** The accessible name, in the reader's language. */
+  label?: string;
 }) {
   const s = SIZES[size];
   return (
-    <span role="img" aria-label="Azbakeya" className={cx("inline-block text-brown", className)}>
+    <span role="img" aria-label={label} className={cx("inline-block text-brown", className)}>
       <svg
         aria-hidden="true"
         focusable="false"

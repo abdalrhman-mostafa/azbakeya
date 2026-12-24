@@ -134,13 +134,13 @@ export function SiteNav() {
 
       <header className="sticky top-0 z-50 border-b border-rule-2 bg-cream">
         <div className="mx-auto flex h-[74px] max-w-[var(--shell)] items-center justify-between gap-4 px-4 sm:px-6">
-          <Link href={hrefFor(locale, "/")} className="flex items-center gap-3.5" aria-label="Azbakeya home">
-            <Wordmark />
+          <Link href={hrefFor(locale, "/")} className="flex items-center gap-3.5" aria-label={t(locale, "aria.home")}>
+            <Wordmark label={t(locale, "aria.azbakeya")} />
             <span aria-hidden="true" className="hidden h-6 w-px bg-rule-2 sm:block" />
             <WordmarkLatin className="hidden sm:block" />
           </Link>
 
-          <nav aria-label="Main" className="hidden items-center gap-7 lg:flex">
+          <nav aria-label={t(locale, "aria.mainNav")} className="hidden items-center gap-7 lg:flex">
             {LINKS.map((link) => {
               const active = link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
               return (
@@ -263,7 +263,7 @@ export function SiteNav() {
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              aria-label="Open menu"
+              aria-label={t(locale, "aria.openMenu")}
               aria-expanded={mobileOpen}
               className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] ease-out hover:text-brown lg:hidden"
             >
@@ -294,11 +294,11 @@ export function SiteNav() {
           )}
         >
           <div className="flex items-center justify-between border-b border-rule pb-3">
-            <Wordmark />
+            <Wordmark label={t(locale, "aria.azbakeya")} />
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              aria-label="Close menu"
+              aria-label={t(locale, "aria.closeMenu")}
               className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] hover:text-brown"
             >
               <XIcon size={19} />
@@ -324,7 +324,7 @@ export function SiteNav() {
             </Link>
           )}
 
-          <nav aria-label="Mobile" className="mt-4 flex flex-col">
+          <nav aria-label={t(locale, "aria.mobileNav")} className="mt-4 flex flex-col">
             {([...LINKS, ...(user ? [
               { href: "/favorites", id: "nav.favorites" },
               {

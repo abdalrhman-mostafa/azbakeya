@@ -57,7 +57,7 @@ export function FooterBody({ channels }: { channels: Channel[] }) {
           Arabic without any extra rule. */}
       <div className="mx-auto grid max-w-[var(--shell)] grid-cols-2 gap-x-6 gap-y-10 px-4 py-12 sm:px-6 md:grid-cols-[1.6fr_1fr_1fr_1fr] md:gap-10">
         <div className="col-span-2 md:col-span-1">
-          <Wordmark />
+          <Wordmark label={tr("aria.azbakeya")} />
           <p className="mt-4 max-w-64 text-[13px] leading-relaxed text-brown-2">
             {tr("footer.tagline")}
           </p>
