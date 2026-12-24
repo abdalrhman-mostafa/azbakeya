@@ -1387,7 +1387,7 @@ export function SellForm({
                     aria-label={tr("sell.reviewCategory")}
                     className="max-w-[15rem] border-0 border-b border-rule-2 bg-transparent px-0 py-0.5 text-[15px] font-semibold text-brown focus:border-brown focus:outline-none"
                   >
-                    <option value="">—</option>
+                    <option value="">{tr("sell.genrePick")}</option>
                     {genres.map((genre) => (
                       <option key={genre.id} value={genre.nameEn}>
                         {locale === "ar" && genre.nameAr ? genre.nameAr : genre.nameEn}
