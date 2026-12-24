@@ -140,41 +140,66 @@ public sealed class ModerationRepository : IModerationRepository
     {
         using var db = await _factory.OpenAsync(ct);
         using var tx = db.BeginTransaction();
+        await TakeAccountWriteLockAsync(db, tx);
 
-        // Banned and deleted accounts are refused here rather than silently updated: the console
-        // reads a target before acting, and a stale panel should not be able to re-ban a deleted
-        // account or take the last administrator out of the site.
-        var target = await db.QuerySingleOrDefaultAsync<TargetUser?>("""
-            select account_type as Type, account_status as AccountStatus, deleted_at as DeletedAt
-              from auth.users where id = @userId for update
-            """, new { userId }, tx);
+        try
+        {
+            // Banned and deleted accounts are refused here rather than silently updated: the console
+            // reads a target before acting, and a stale panel should not be able to re-ban a deleted
+            // account or take the last administrator out of the site.
+            var target = await db.QuerySingleOrDefaultAsync<TargetUser?>("""
+                select account_type as Type, account_status as AccountStatus, deleted_at as DeletedAt
+                  from auth.users where id = @userId for update
+                """, new { userId }, tx);
 
-        if (target is null) return UserWriteOutcome.NotFound;
-        if (target.DeletedAt is not null) return UserWriteOutcome.NotActive;
-        if (userId == adminId) return UserWriteOutcome.Self;
+            if (target is null) return UserWriteOutcome.NotFound;
+            if (target.DeletedAt is not null) return UserWriteOutcome.NotActive;
+            if (userId == adminId) return UserWriteOutcome.Self;
 
-        // The site must not be able to lock itself out of moderation: an administrator who is the
-        // last active one cannot be suspended or banned, by anyone.
-        if (target.Type == "ADMIN" && status != "ACTIVE" && await ActiveAdminsLockedAsync(db, tx) <= 1)
-            return UserWriteOutcome.LastAdmin;
+            // The site must not be able to lock itself out of moderation: an administrator who is
+            // the last active one cannot be suspended or banned, by anyone.
+            if (target.Type == "ADMIN" && status != "ACTIVE" && await ActiveAdminsLockedAsync(db, tx) <= 1)
+                return UserWriteOutcome.LastAdmin;
 
-        var affected = await db.ExecuteAsync(
-            "update auth.users set account_status = @status where id = @userId", new { status, userId }, tx);
+            var affected = await db.ExecuteAsync(
+                "update auth.users set account_status = @status where id = @userId", new { status, userId }, tx);
 
-        if (affected == 0) return UserWriteOutcome.NotFound;
+            if (affected == 0) return UserWriteOutcome.NotFound;
 
-        await db.ExecuteAsync("""
-            insert into moderation.actions (target_user_id, admin_id, action_type, reason)
-            values (@userId, @adminId, @actionType, @reason)
-            """, new { userId, adminId, actionType, reason }, tx);
+            await db.ExecuteAsync("""
+                insert into moderation.actions (target_user_id, admin_id, action_type, reason)
+                values (@userId, @adminId, @actionType, @reason)
+                """, new { userId, adminId, actionType, reason }, tx);
 
-        tx.Commit();
-        return UserWriteOutcome.Done;
+            tx.Commit();
+            return UserWriteOutcome.Done;
+        }
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DeadlockDetected
+                                               or PostgresErrorCodes.SerializationFailure)
+        {
+            // Two console actions crossed and the database refused to pick a winner. That is a
+            // refusal the console can show, not an internal error.
+            return UserWriteOutcome.Busy;
+        }
     }
 
     /// <summary>
+    /// One lock order for every write that changes an account's role, its status or its existence.
+    ///
+    /// The checks below need a count of administrators that is still true when the write lands, and
+    /// two administrators acting on each other used to lock their target rows in opposite order and
+    /// deadlock - Postgres killed one transaction and the console answered 500. This is a single
+    /// transaction-scoped advisory lock taken before anything else in every one of those writes, so
+    /// they queue instead of crossing. It is released when the transaction ends, whether it commits
+    /// or rolls back. Console volume is hand-driven, so the wait is nothing.
+    /// </summary>
+    private static Task TakeAccountWriteLockAsync(IDbConnection db, IDbTransaction tx) =>
+        db.ExecuteAsync("select pg_advisory_xact_lock(hashtext('admin-account-writes'))", transaction: tx);
+
+    /// <summary>
     /// Every active administrator row, locked, so a decision taken from the count cannot be taken
-    /// twice at the same moment by two administrators.
+    /// twice at the same moment by two administrators. Called inside the account-write lock, so the
+    /// count and the write it justifies are one decision.
     /// </summary>
     private static async Task<int> ActiveAdminsLockedAsync(IDbConnection db, IDbTransaction tx)
     {
@@ -191,76 +216,95 @@ public sealed class ModerationRepository : IModerationRepository
     {
         using var db = await _factory.OpenAsync(ct);
         using var tx = db.BeginTransaction();
+        await TakeAccountWriteLockAsync(db, tx);
 
-        var target = await db.QuerySingleOrDefaultAsync<TargetUser?>("""
-            select account_type as Type, account_status as AccountStatus, deleted_at as DeletedAt
-              from auth.users where id = @userId for update
-            """, new { userId }, tx);
+        try
+        {
+            var target = await db.QuerySingleOrDefaultAsync<TargetUser?>("""
+                select account_type as Type, account_status as AccountStatus, deleted_at as DeletedAt
+                  from auth.users where id = @userId for update
+                """, new { userId }, tx);
 
-        if (target is null) return UserWriteOutcome.NotFound;
-        if (target.DeletedAt is not null || target.AccountStatus != "ACTIVE")
-            return UserWriteOutcome.NotActive;
+            if (target is null) return UserWriteOutcome.NotFound;
+            if (target.DeletedAt is not null || target.AccountStatus != "ACTIVE")
+                return UserWriteOutcome.NotActive;
 
-        // An administrator does not change their own role. Demoting yourself is a lockout with one
-        // click, and granting yourself a role you already have is noise in the record.
-        if (userId == adminId) return UserWriteOutcome.Self;
+            // An administrator does not change their own role. Demoting yourself is a lockout with
+            // one click, and granting yourself a role you already have is noise in the record.
+            if (userId == adminId) return UserWriteOutcome.Self;
 
-        var granting = role == "ADMIN";
-        if (!granting && target.Type == "ADMIN" && await ActiveAdminsLockedAsync(db, tx) <= 1)
-            return UserWriteOutcome.LastAdmin;
+            var granting = role == "ADMIN";
+            if (!granting && target.Type == "ADMIN" && await ActiveAdminsLockedAsync(db, tx) <= 1)
+                return UserWriteOutcome.LastAdmin;
 
-        var affected = await db.ExecuteAsync("""
-            update auth.users set account_type = @role, updated_at = now() where id = @userId
-            """, new { role, userId }, tx);
+            var affected = await db.ExecuteAsync("""
+                update auth.users set account_type = @role, updated_at = now() where id = @userId
+                """, new { role, userId }, tx);
 
-        if (affected == 0) return UserWriteOutcome.NotFound;
+            if (affected == 0) return UserWriteOutcome.NotFound;
 
-        await db.ExecuteAsync("""
-            insert into moderation.actions (target_user_id, admin_id, action_type, reason)
-            values (@userId, @adminId, @actionType, @reason)
-            """, new { userId, adminId, actionType = granting ? "GRANT_ADMIN" : "REVOKE_ADMIN", reason }, tx);
+            await db.ExecuteAsync("""
+                insert into moderation.actions (target_user_id, admin_id, action_type, reason)
+                values (@userId, @adminId, @actionType, @reason)
+                """, new { userId, adminId, actionType = granting ? "GRANT_ADMIN" : "REVOKE_ADMIN", reason }, tx);
 
-        tx.Commit();
-        return UserWriteOutcome.Done;
+            tx.Commit();
+            return UserWriteOutcome.Done;
+        }
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DeadlockDetected
+                                               or PostgresErrorCodes.SerializationFailure)
+        {
+            return UserWriteOutcome.Busy;
+        }
     }
 
     public async Task<UserWriteOutcome> DeleteUserAsync(Guid userId, Guid adminId, string reason, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
         using var tx = db.BeginTransaction();
+        await TakeAccountWriteLockAsync(db, tx);
 
-        var target = await db.QuerySingleOrDefaultAsync<TargetUser?>("""
-            select account_type as Type, account_status as AccountStatus, deleted_at as DeletedAt
-              from auth.users where id = @userId for update
-            """, new { userId }, tx);
+        try
+        {
+            var target = await db.QuerySingleOrDefaultAsync<TargetUser?>("""
+                select account_type as Type, account_status as AccountStatus, deleted_at as DeletedAt
+                  from auth.users where id = @userId for update
+                """, new { userId }, tx);
 
-        if (target is null) return UserWriteOutcome.NotFound;
-        if (target.DeletedAt is not null) return UserWriteOutcome.NotActive;
-        if (userId == adminId) return UserWriteOutcome.Self;
+            if (target is null) return UserWriteOutcome.NotFound;
+            if (target.DeletedAt is not null) return UserWriteOutcome.NotActive;
+            if (userId == adminId) return UserWriteOutcome.Self;
 
-        // Deleting the last active administrator closes the console for good, exactly as demoting
-        // them would. The check is here as well as in the role path because this is the button that
-        // already existed.
-        if (target.Type == "ADMIN" && await ActiveAdminsLockedAsync(db, tx) <= 1)
-            return UserWriteOutcome.LastAdmin;
+            // Deleting the last active administrator closes the console for good, exactly as
+            // demoting them would. The check is here as well as in the role path because this is
+            // the button that already existed.
+            if (target.Type == "ADMIN" && await ActiveAdminsLockedAsync(db, tx) <= 1)
+                return UserWriteOutcome.LastAdmin;
 
-        // Banned as well as stamped, so any session that is already open stops working at once:
-        // the session handler refuses a banned account and the account is filtered out of every read.
-        var affected = await db.ExecuteAsync("""
-            update auth.users
-               set deleted_at = now(), account_status = 'BANNED', updated_at = now()
-             where id = @userId and deleted_at is null
-            """, new { userId }, tx);
+            // Banned as well as stamped, so any session that is already open stops working at once:
+            // the session handler refuses a banned account and the account is filtered out of every
+            // read.
+            var affected = await db.ExecuteAsync("""
+                update auth.users
+                   set deleted_at = now(), account_status = 'BANNED', updated_at = now()
+                 where id = @userId and deleted_at is null
+                """, new { userId }, tx);
 
-        if (affected == 0) return UserWriteOutcome.NotFound;
+            if (affected == 0) return UserWriteOutcome.NotFound;
 
-        await db.ExecuteAsync("""
-            insert into moderation.actions (target_user_id, admin_id, action_type, reason)
-            values (@userId, @adminId, 'DELETE_USER', @reason)
-            """, new { userId, adminId, reason }, tx);
+            await db.ExecuteAsync("""
+                insert into moderation.actions (target_user_id, admin_id, action_type, reason)
+                values (@userId, @adminId, 'DELETE_USER', @reason)
+                """, new { userId, adminId, reason }, tx);
 
-        tx.Commit();
-        return UserWriteOutcome.Done;
+            tx.Commit();
+            return UserWriteOutcome.Done;
+        }
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DeadlockDetected
+                                               or PostgresErrorCodes.SerializationFailure)
+        {
+            return UserWriteOutcome.Busy;
+        }
     }
 
     public async Task<bool> DeleteListingAsync(Guid listingId, Guid adminId, string reason, CancellationToken ct)

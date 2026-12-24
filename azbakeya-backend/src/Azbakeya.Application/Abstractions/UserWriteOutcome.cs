@@ -22,4 +22,10 @@ public enum UserWriteOutcome
 
     /// <summary>An administrator cannot do this to their own account.</summary>
     Self,
+
+    /// <summary>
+    /// Another console action crossed this one and the database refused to pick a winner. Nothing
+    /// was written; the administrator tries again.
+    /// </summary>
+    Busy,
 }

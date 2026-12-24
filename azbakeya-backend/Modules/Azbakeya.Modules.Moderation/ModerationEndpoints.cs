@@ -311,6 +311,9 @@ public static class ModerationEndpoints
         UserWriteOutcome.Self => Results.Problem(
             "You cannot do this to your own account. Another administrator has to.",
             statusCode: StatusCodes.Status409Conflict),
+        UserWriteOutcome.Busy => Results.Problem(
+            "Another console action crossed this one, so nothing was written. Try again.",
+            statusCode: StatusCodes.Status409Conflict),
         UserWriteOutcome.LastAdmin => Results.Problem(
             "This is the last administrator. Removing them would close the console for good.",
             statusCode: StatusCodes.Status409Conflict),
