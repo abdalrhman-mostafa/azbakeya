@@ -68,6 +68,14 @@ export function middleware(request: NextRequest) {
     return withRobots(pathname, NextResponse.rewrite(rewriteUrl, { request: { headers } }));
   }
 
+  // The printable QR is a file, not a page: it has no Arabic twin, and its language comes from the
+  // ?locale= parameter. Under the /sellers/ prefix it would be rewritten into the Arabic tree, where
+  // no route handler exists, and the download would answer 404.
+  if (/^\/(?:en\/)?sellers\/[^/]+\/qr$/.test(pathname)) {
+    headers.set("x-locale", "en");
+    return withRobots(pathname, NextResponse.next({ request: { headers } }));
+  }
+
   if (hasTranslation(pathname)) {
     headers.set("x-locale", "ar");
     const arTarget = pathname === "/" ? "/ar" : `/ar${pathname}`;

@@ -69,7 +69,7 @@ export const TRANSLATED_ROUTES = new Set([
 ]);
 
 /** Bare route prefixes that exist in both Arabic and English. */
-export const TRANSLATED_PREFIXES = ["/books/", "/sellers/"];
+export const TRANSLATED_PREFIXES = ["/books/", "/sellers/", "/s/"];
 
 function isTranslatedBare(bare: string): boolean {
   return (
