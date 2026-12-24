@@ -54,7 +54,8 @@ public sealed class R2ObjectStorage : IObjectStorage, IDisposable
             {
                 ServiceURL = endpoint,
                 ForcePathStyle = true,
-                AuthenticationRegion = section["Region"] ?? "auto"
+                AuthenticationRegion = section["Region"] ?? "auto",
+                Timeout = TimeSpan.FromSeconds(30)
             });
     }
 

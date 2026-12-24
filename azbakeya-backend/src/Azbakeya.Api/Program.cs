@@ -69,7 +69,8 @@ if (isDevelopment && config.GetValue("Google:UseFakeClient", false))
 }
 else
 {
-    builder.Services.AddHttpClient<IGoogleOAuthClient, GoogleOAuthClient>();
+    builder.Services.AddHttpClient<IGoogleOAuthClient, GoogleOAuthClient>(client =>
+        client.Timeout = TimeSpan.FromSeconds(15));
 }
 
 // Every 5xx, counted so /health/report can answer for it. See ErrorSignal.
