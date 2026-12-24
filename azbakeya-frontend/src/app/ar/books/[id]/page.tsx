@@ -11,6 +11,7 @@ import {
 } from "@/components/Badges";
 import { FavoriteCount } from "@/components/FavoriteButton";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
+import { ShareListing } from "@/components/ShareListing";
 import { ChevronRightIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
 import { liveListing, liveSeller } from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
@@ -56,6 +57,23 @@ export async function generateMetadata({
     alternates: {
       canonical: `/ar/books/${id}`,
       languages: { ar: `/ar/books/${id}`, en: `/books/${id}`, "x-default": `/ar/books/${id}` },
+    },
+    openGraph: {
+      type: "book",
+      title: `${book.titleAr || book.title} — ${book.authorAr || book.author}`,
+      description: listingDescription(book, "ar"),
+      url: `/ar/books/${id}`,
+      siteName: "أزبكية",
+      locale: "ar_EG",
+      // The Arabic card, not the English one: the picture is read before the words are.
+      images: [
+        {
+          url: `/ar/books/${id}/opengraph-image`,
+          width: 1200,
+          height: 630,
+          alt: `${book.titleAr || book.title} — ${book.authorAr || book.author}`,
+        },
+      ],
     },
     ...(book.status === "Active" || book.status === "Reserved"
       ? {}
@@ -199,6 +217,8 @@ export default async function ArabicBookPage({
               <ListingActions book={book} seller={seller} />
             )}
           </div>
+
+          <ShareListing book={book} />
 
           {/* the bibliographic block: one hairline per line, no boxes */}
           <dl className="biblio mt-10">

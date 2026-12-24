@@ -11,6 +11,7 @@ import {
 } from "@/components/Badges";
 import { FavoriteCount } from "@/components/FavoriteButton";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
+import { ShareListing } from "@/components/ShareListing";
 import { ChevronLeftIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
 import { JsonLd } from "@/components/JsonLd";
 import { liveListing, liveSeller } from "@/lib/live";
@@ -42,9 +43,15 @@ export async function generateMetadata({
       title: `${book.title} by ${book.author}`,
       description,
       url: path,
-      images: book.coverUrl
-        ? [{ url: book.coverUrl, alt: book.title }]
-        : [{ url: "/og/azbakeya.png", width: 1200, height: 630, alt: book.title }],
+      // The card this listing draws for itself: the cover, the title, the price and the condition.
+      images: [
+        {
+          url: `${path}/opengraph-image`,
+          width: 1200,
+          height: 630,
+          alt: `${book.title} — ${book.author}`,
+        },
+      ],
     },
     // A copy that has gone keeps its page for anyone following an old link, but the live listing of
     // the same book is what a search for the title should land on.
@@ -177,6 +184,8 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
               <ListingActions book={book} seller={seller} />
             )}
           </div>
+
+          <ShareListing book={book} />
 
           {/* the bibliographic block: one hairline per line, no boxes */}
           <dl className="biblio mt-10">
