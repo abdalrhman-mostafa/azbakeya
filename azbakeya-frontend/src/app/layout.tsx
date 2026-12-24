@@ -61,8 +61,10 @@ export const dynamic = "force-dynamic";
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // The path decides the document's language, not a client effect: a document that says "en" on an
   // Arabic page lays out its header, nav and footer left to right whatever the page body says.
-  const pathname = (await headers()).get("x-pathname") ?? "/";
-  const locale = pathname.startsWith("/ar") ? "ar" : "en";
+  const requestHeaders = await headers();
+  // The middleware decides the language and passes it down: Arabic now lives at the bare paths, so
+  // the address alone no longer says which language a reader asked for.
+  const locale: "ar" | "en" = requestHeaders.get("x-locale") === "en" ? "en" : "ar";
 
   return (
     <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className="h-full">

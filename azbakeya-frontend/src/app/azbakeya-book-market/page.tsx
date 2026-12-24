@@ -11,8 +11,8 @@ export const metadata: Metadata = {
   description:
     "A guide to Sour El-Azbakeya, Cairo's second-hand book market: where it sits by the Ataba metro station, what you find there, and how to buy from it.",
   alternates: {
-    canonical: PATH,
-    languages: languageAlternates("/ar/azbakeya-book-market", PATH),
+    canonical: `/en${PATH}`,
+    languages: languageAlternates(PATH),
   },
   openGraph: {
     type: "article",

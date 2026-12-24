@@ -17,13 +17,13 @@ export async function generateMetadata({
   const { id } = await params;
   const seller = await liveSeller(id);
   if (!seller) return { title: "Seller not found", robots: { index: false, follow: false } };
-  const path = `/sellers/${id}`;
+  const path = `/en/sellers/${id}`;
   return {
     title: seller.name,
     description:
       seller.bio ||
       `${seller.name} lists second-hand books on Azbakeya, in ${seller.governorate}. Contact the seller directly.`,
-    alternates: { canonical: path, languages: languageAlternates(`/ar/sellers/${id}`, path) },
+    alternates: { canonical: path, languages: languageAlternates(`/sellers/${id}`) },
   };
 }
 

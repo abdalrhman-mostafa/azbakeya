@@ -29,14 +29,14 @@ export async function generateMetadata({
   // The seller's own note is often a few characters long, and it is what the page used to hand a
   // search engine. The sentence is composed instead, so every listing describes itself.
   const description = listingDescription(book, "en");
-  const path = `/books/${id}`;
+  const path = `/en/books/${id}`;
 
   return {
     title: `${book.title} by ${book.author}`,
     description,
     alternates: {
       canonical: path,
-      languages: languageAlternates(`/ar/books/${id}`, path),
+      languages: languageAlternates(`/books/${id}`),
     },
     openGraph: {
       type: "book",

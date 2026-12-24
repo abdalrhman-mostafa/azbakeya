@@ -10,8 +10,8 @@ export const metadata: Metadata = {
   description:
     "Azbakeya is a second-hand book marketplace built on the idea that a book should keep moving between readers. No commission, no price changes, direct contact.",
   alternates: {
-    canonical: "/about",
-    languages: languageAlternates("/ar/about", "/about"),
+    canonical: "/en/about",
+    languages: languageAlternates("/about"),
   },
 };
 

@@ -53,10 +53,10 @@ export function ArabicHome({
               <SearchBar label="ابحث في الأرشيف" />
             </div>
             <div className="mt-6 flex flex-wrap gap-2.5">
-              <Link href="/ar/browse" className={cx(pillBase, pillSize.md, pill.accent)}>
+              <Link href="/browse" className={cx(pillBase, pillSize.md, pill.accent)}>
                 تصفّح الكتب
               </Link>
-              <Link href="/ar/sell" className={cx(pillBase, pillSize.md, pill.outline)}>
+              <Link href="/sell" className={cx(pillBase, pillSize.md, pill.outline)}>
                 اعرض كتابك
               </Link>
             </div>
@@ -89,7 +89,7 @@ export function ArabicHome({
           genres={genres}
           counts={genreCounts}
           total={total}
-          base="/ar"
+          base="/"
           ariaLabel="تصفّح حسب التصنيف"
           allLabel="كل التصنيفات"
           moreTemplate="و{n} غيرها"
@@ -113,7 +113,7 @@ export function ArabicHome({
                 الكاتالوج فارغ. اعرض كتاباً وسيظهر هنا وفي «تصفّح» فوراً.
               </p>
               <Link
-                href="/ar/sell"
+                href="/sell"
                 className="t-label mt-4 inline-flex h-11 items-center gap-2.5 border border-brown px-5 text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2"
               >
                 اعرض كتاباً
@@ -123,7 +123,7 @@ export function ArabicHome({
           ) : (
             <Shelf
               books={books}
-              base="/ar"
+              base="/"
               label="كتب أُضيفت حديثاً"
               note="اسحب الرف، أو استخدم مفاتيح الأسهم"
               arrowPrev="الكتب السابقة"
@@ -155,7 +155,7 @@ export function ArabicHome({
             </div>
             <Shelf
               books={exchanges}
-              base="/ar"
+              base="/"
               label="كتب متاحة للتبادل"
               note="تبادل، بدون سعر. اسحب الرف أو استخدم مفاتيح الأسهم"
               arrowPrev="الكتب السابقة"
@@ -174,7 +174,7 @@ export function ArabicHome({
           <div className="section-head">
             <h2 className="t-h2 text-brown">المكتبات على أزبكية</h2>
             <Link
-              href="/ar/register?type=bookstore"
+              href="/register?type=bookstore"
               className="t-label inline-flex h-11 items-center border border-brown px-4 text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2"
             >
               اعرض مكتبتك
@@ -186,7 +186,7 @@ export function ArabicHome({
               وتعرض صفحة المكتبة فروعها وكاتالوجها.
             </p>
             <Link
-              href="/ar/register?type=bookstore"
+              href="/register?type=bookstore"
               className="t-label mt-4 inline-flex h-11 items-center gap-2.5 border border-brown px-5 text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2"
             >
               افتح حساب مكتبة
@@ -204,7 +204,7 @@ export function ArabicHome({
               امنحها بيتاً جديداً. عرض كتبك على أزبكية مجاني، والسعر دائماً بيدك.
             </p>
             <Link
-              href="/ar/sell"
+              href="/sell"
               className="t-label mt-4 inline-flex h-11 items-center gap-2.5 bg-cream px-5 text-brown transition-colors duration-[140ms] ease-out hover:bg-cream-2"
             >
               اعرض كتاباً مجاناً
