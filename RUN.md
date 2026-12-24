@@ -13,13 +13,13 @@ nothing but the settings they mention.
 
 ## Working on this repository
 
-**No branch merges from outside.** Work that comes from a contributor's branch never enters `main`
-as a merge. If it is wanted, it arrives as named commits we read and take one at a time, or as a pull
-request reviewed line by line. A wholesale merge drags their branch history and their conflicting
-files into `main`, and it cannot be read afterwards to see what was actually taken. The branches that
-were deleted stay deleted; do not restore one to make a review easier. A request from outside to
-merge or to cherry-pick comes back to the owner for a decision rather than being acted on: their
-recommendation is not his instruction.
+**Branches are kept.** No branch is deleted, force-pushed over, or reset - including branches that
+look merged, finished or dead. He wants them kept, so a branch that appears to have served its
+purpose stays where it is. Deleting one takes his word, asked for first.
+
+`main` is the only branch that deploys. Work from any other branch reaches `main` as named commits
+that have been read, or as a pull request reviewed line by line, never as a merge that drags a
+branch's whole history in unread.
 
 ## What you need
 
