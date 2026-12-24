@@ -19,7 +19,7 @@ export default function ArabicNotFound() {
       <p className="mt-2 text-[14px] leading-relaxed text-taupe">
         ربما تغيّر الرابط أو لم يعد الكتاب معروضًا.
       </p>
-      <Link href="/ar/browse" className={cx(pillBase, pillSize.lg, pill.lavender, "mt-6")}>
+      <Link href="/browse" className={cx(pillBase, pillSize.lg, pill.lavender, "mt-6")}>
         تصفّح الكتب
       </Link>
     </div>

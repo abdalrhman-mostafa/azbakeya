@@ -11,13 +11,13 @@ Azbakeya is an online market for pre-loved and used books in Egypt, modeled afte
 Each listing represents a specific copy (or bookstore stock) offered for Sale, Exchange, or Sale/Exchange. Sellers set their own prices in EGP and Azbakeya never alters them.
 
 ## Where listings live
-- Arabic home (default locale target): https://azbakeya.com/ar
-- English home: https://azbakeya.com/
-- Arabic catalogue browse: https://azbakeya.com/ar/browse
-- English catalogue browse: https://azbakeya.com/browse
+- Arabic home (default): https://azbakeya.com/
+- English home: https://azbakeya.com/en
+- Arabic catalogue browse: https://azbakeya.com/browse
+- English catalogue browse: https://azbakeya.com/en/browse
 - Genre filter example: https://azbakeya.com/browse?genre=Fiction
-- Book detail page: https://azbakeya.com/books/{id}
-- Bookstore/seller profile: https://azbakeya.com/sellers/{id}
+- Book detail page: https://azbakeya.com/books/{id} (English: https://azbakeya.com/en/books/{id})
+- Bookstore/seller profile: https://azbakeya.com/sellers/{id} (English: https://azbakeya.com/en/sellers/{id})
 - Sitemap: https://azbakeya.com/sitemap.xml
 
 ## How to read a book page

@@ -1,56 +1,50 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { hasTranslation } from "@/lib/i18n/locales";
 
 /**
- * The root layout is one layout for both languages, so it cannot see which page is being rendered.
- * This hands it the path, which is the only thing it needs to put the right lang and dir on <html>:
- * a document that says "en" on an Arabic page lays the header, the nav and the footer out left to
- * right, whatever the page body says.
+ * Root locale routing:
+ * - /ar and /ar/* -> 301 permanent redirect to / and /* (preserves query string & SEO equity).
+ * - /en and /en/* -> internally rewritten to the English bare route tree with x-locale="en".
+ * - Translated bare paths (/, /browse, /books/[id], ...) -> internally rewritten to /ar... with x-locale="ar".
+ * - English-only paths (/admin, /dashboard/store, /sell/photo) -> pass through with x-locale="en".
  */
 export function middleware(request: NextRequest) {
-  // There is one moderation console and it is English: admin-only surfaces are not localized, so an
-  // Arabic reader who reaches this path is sent to /admin rather than to a second, half-Arabic page.
-  if (request.nextUrl.pathname === "/ar/admin") {
-    return NextResponse.redirect(new URL("/admin", request.url));
+  const { pathname, search } = request.nextUrl;
+
+  if (pathname === "/ar" || pathname.startsWith("/ar/")) {
+    const targetPath = pathname === "/ar" ? "/" : pathname.slice(3);
+    const url = new URL(`${targetPath}${search}`, request.url);
+    return NextResponse.redirect(url, 301);
+  }
+
+  if (pathname === "/en/admin" || pathname.startsWith("/en/admin/")) {
+    const url = new URL(`/admin${search}`, request.url);
+    return NextResponse.redirect(url, 301);
   }
 
   const headers = new Headers(request.headers);
-  headers.set("x-pathname", request.nextUrl.pathname);
-  const response = NextResponse.next({ request: { headers } });
+  headers.set("x-pathname", pathname);
 
-  // The pages that only make sense with a session are not in the sitemap and are not blocked in
-  // robots.txt, because a page a crawler is forbidden to fetch can never be told to leave the
-  // index. They carry the instruction on the response instead, which works in both languages.
-  if (isSessionOnly(request.nextUrl.pathname)) {
-    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (pathname === "/en" || pathname.startsWith("/en/")) {
+    const bare = pathname === "/en" ? "/" : pathname.slice(3);
+    headers.set("x-locale", "en");
+    const rewriteUrl = new URL(`${bare}${search}`, request.url);
+    return NextResponse.rewrite(rewriteUrl, { request: { headers } });
   }
-  return response;
-}
 
-/** The routes behind a session: nothing there is a search result, in either language. */
-const SESSION_ONLY = [
-  "/dashboard",
-  "/messages",
-  "/notifications",
-  "/profile",
-  "/favorites",
-  "/exchanges",
-  "/login",
-  "/register",
-  "/forgot-password",
-  "/reset-password",
-  "/verify-email",
-  "/sell",
-  "/sell/photo",
-  "/sell/bulk",
-  "/admin",
-];
+  if (hasTranslation(pathname)) {
+    headers.set("x-locale", "ar");
+    const arTarget = pathname === "/" ? "/ar" : `/ar${pathname}`;
+    const rewriteUrl = new URL(`${arTarget}${search}`, request.url);
+    return NextResponse.rewrite(rewriteUrl, { request: { headers } });
+  }
 
-function isSessionOnly(pathname: string): boolean {
-  const bare = pathname.startsWith("/ar/") ? pathname.slice(3) : pathname;
-  return SESSION_ONLY.some((route) => bare === route || bare.startsWith(`${route}/`));
+  headers.set("x-locale", "en");
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {
-  // Everything but the build output and the static assets: those are the same in both languages.
-  matcher: ["/((?!_next/|fonts/|covers/|favicon|icon|apple-icon|manifest|sitemap|robots|llms\\.txt).*)"],
+  matcher: [
+    "/((?!_next/|api/|fonts/|covers/|isbn/|healthz|favicon|icon|apple-icon|manifest|sitemap|robots|llms\\.txt|books/[^/]+/og).*)",
+  ],
 };

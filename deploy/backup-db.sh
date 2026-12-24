@@ -242,6 +242,7 @@ print("" if value is None else value)' "$1" "${2:-}"
 # this host and the run reports that instead of reporting a backup it did not take off the machine.
 
 REPO_PRIVATE=""
+UPLOAD_SKIPPED=0
 
 repo_private() { # sets REPO_PRIVATE to true or false, and asks once
   if [ -n "$REPO_PRIVATE" ]; then return 0; fi
@@ -279,8 +280,8 @@ upload_release() {
     # phone number, password hash and address. It does not go up. It stays here, the newest
     # LOCAL_RETENTION are kept, and the run says so plainly rather than passing quietly.
     KEEP_DUMP=1
+    UPLOAD_SKIPPED=1
     warn "repository $REPO is public, so the dump cannot be uploaded: it stays on this host at $WORK_DIR and the newest $LOCAL_RETENTION are kept. No off-site copy was made this run."
-    printf '::warning::Backup taken and verified on the server, but no off-site copy was made: the repository is public and a dump holds real user data.\n'
     return 0
   fi
   log "repository $REPO is private; the dump is uploaded to a release"
@@ -585,6 +586,11 @@ case "$MODE" in
     cleanup_dump
     prune_local
     prune_releases
+    # The dump is real and it is on this host, but the job must not read as a backup that was made
+    # when the half that makes it a backup of anything but this machine did not happen.
+    if [ "${UPLOAD_SKIPPED:-0}" = "1" ]; then
+      die "no off-site copy was made: the repository is public, so the dump was kept on this host only ($WORK_DIR, newest $LOCAL_RETENTION). The backup itself succeeded; the upload is what did not happen."
+    fi
     ;;
   restore-test)
     take_dump

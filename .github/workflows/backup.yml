@@ -242,8 +242,11 @@ jobs:
           2. If the instance is Offline, check amazon-ssm-agent and its IAM instance role.
           3. If the dump was refused, the log says whether it was too small, unreadable, or missing
              tables; the previous dumps in the releases are untouched.
-          4. If the upload failed, check that the repository is still private: the script refuses to
-             upload a dump into a public repository on purpose.
+          4. If the run says "no off-site copy was made", the repository is public. That failure is
+             the intended one: a release on a public repository is a public download and a dump is
+             every user's email, phone number and password hash. The dump is still taken, verified
+             and kept on the server (newest seven). Make the repository private again and the next
+             run uploads as before, with no other change.
           5. If a restore test failed, the log lists every table with its live and restored counts.
 
           To inspect the host manually:

@@ -7,8 +7,8 @@ export const metadata: Metadata = {
   title: { absolute: "استعادة كلمة المرور — أزبكية" },
   description: "اطلب رابطًا لاختيار كلمة مرور جديدة.",
   alternates: {
-    canonical: "/ar/forgot-password",
-    languages: { ar: "/ar/forgot-password", en: "/forgot-password", "x-default": "/ar/forgot-password" },
+    canonical: "/forgot-password",
+    languages: { ar: "/forgot-password", en: "/en/forgot-password", "x-default": "/forgot-password" },
   },
   robots: { index: false, follow: false },
 };

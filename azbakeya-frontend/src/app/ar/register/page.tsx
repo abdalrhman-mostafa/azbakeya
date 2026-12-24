@@ -9,8 +9,8 @@ export const metadata: Metadata = {
   title: { absolute: "إنشاء حساب — أزبكية" },
   description: "انضم إلى أزبكية قارئًا أو مكتبة. عرض الكتب مجاني، ولا نأخذ عمولة.",
   alternates: {
-    canonical: "/ar/register",
-    languages: { ar: "/ar/register", en: "/register", "x-default": "/ar/register" },
+    canonical: "/register",
+    languages: { ar: "/register", en: "/en/register", "x-default": "/register" },
   },
   robots: { index: false, follow: false },
 };
@@ -39,7 +39,7 @@ export default async function ArabicRegisterPage({ searchParams }: PageProps<"/r
 
       <p className="mt-5 text-center text-[12.5px] text-taupe">
         {t("ar", "reg.freeLine")}{" "}
-        <Link href="/ar/about" className="font-semibold text-charcoal hover:underline">
+        <Link href="/about" className="font-semibold text-charcoal hover:underline">
           {t("ar", "reg.howItWorks")}
         </Link>
       </p>

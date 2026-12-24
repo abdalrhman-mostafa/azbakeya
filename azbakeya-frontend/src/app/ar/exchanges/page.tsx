@@ -11,8 +11,8 @@ export const metadata: Metadata = {
   title: { absolute: "تبادل الكتب — أزبكية" },
   description: "عروض التبادل التي أرسلتها والتي وصلتك.",
   alternates: {
-    canonical: "/ar/exchanges",
-    languages: { ar: "/ar/exchanges", en: "/exchanges", "x-default": "/ar/exchanges" },
+    canonical: "/exchanges",
+    languages: { ar: "/exchanges", en: "/en/exchanges", "x-default": "/exchanges" },
   },
 };
 
@@ -20,7 +20,7 @@ export default async function ArabicExchangesPage() {
   // Proposals belong to an account, so a guest is sent to the Arabic sign-in with this page as the
   // destination, the same way the other gated Arabic pages carry their own path.
   const me = await apiGetServer<{ user: { id: string } }>("/api/auth/me");
-  if (!me) redirect("/ar/login?next=/ar/exchanges");
+  if (!me) redirect("/login?next=/exchanges");
 
   // Which side of a proposal this account is on decides whether the row offers Accept and Reject or
   // Cancel, so the page needs the account's own id.

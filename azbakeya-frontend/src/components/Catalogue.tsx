@@ -25,7 +25,7 @@ export function Catalogue({
 }) {
   const { view } = useCatalogueView();
   const locale = useLocale();
-  const base = locale === "ar" ? "/ar" : "";
+  const base = locale === "en" ? "/en" : "";
   const swap = t(locale, "book.exchangeOnly");
   const conditionWord = (condition: string) =>
     has(locale, `cond.${condition}` as StringId)

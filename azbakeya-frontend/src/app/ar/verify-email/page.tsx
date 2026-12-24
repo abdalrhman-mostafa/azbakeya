@@ -8,8 +8,8 @@ export const metadata: Metadata = {
   title: { absolute: "تأكيد البريد — أزبكية" },
   description: "أكّد البريد على حسابك.",
   alternates: {
-    canonical: "/ar/verify-email",
-    languages: { ar: "/ar/verify-email", en: "/verify-email", "x-default": "/ar/verify-email" },
+    canonical: "/verify-email",
+    languages: { ar: "/verify-email", en: "/en/verify-email", "x-default": "/verify-email" },
   },
   robots: { index: false, follow: false },
 };

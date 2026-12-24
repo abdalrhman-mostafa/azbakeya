@@ -14,8 +14,8 @@ export const metadata: Metadata = {
   description:
     "اعرض كتابًا مستعملًا مجانًا. العرض مجاني، والسعر سعرك، والمشتري يتواصل معك مباشرة.",
   alternates: {
-    canonical: "/ar/sell",
-    languages: { ar: "/ar/sell", en: "/sell", "x-default": "/ar/sell" },
+    canonical: "/sell",
+    languages: { ar: "/sell", en: "/en/sell", "x-default": "/sell" },
   },
 };
 
@@ -45,7 +45,7 @@ export default async function ArabicSellPage({
 
   // Selling needs an account, exactly as it does in English. There is no Arabic sign-in page yet,
   // so this lands on the English one and comes back here.
-  if (!me) redirect("/ar/login?next=/ar/sell");
+  if (!me) redirect("/login?next=/sell");
 
   const editing = editingId ? await liveListing(editingId) : null;
   const refused = Boolean(editingId) && (!editing || editing.sellerId !== me?.user.id);
@@ -65,10 +65,10 @@ export default async function ArabicSellPage({
               : "ربما حُذف أو تغيّر رابطه."}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link href="/ar/dashboard" className={cx(pillBase, pillSize.md, pill.lavender)}>
+            <Link href="/dashboard" className={cx(pillBase, pillSize.md, pill.lavender)}>
               عروضي
             </Link>
-            <Link href="/ar/sell" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+            <Link href="/sell" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
               اعرض كتابًا
             </Link>
           </div>
@@ -80,7 +80,7 @@ export default async function ArabicSellPage({
           </p>
           <p className="t-meta mt-2 text-muted">
             كتب كثيرة معًا؟{" "}
-            <Link href="/ar/sell/bulk" className="underline hover:text-brown">
+            <Link href="/sell/bulk" className="underline hover:text-brown">
               استورد ملفًا
             </Link>
             .

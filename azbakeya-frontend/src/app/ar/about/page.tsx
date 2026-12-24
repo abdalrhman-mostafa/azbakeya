@@ -9,8 +9,8 @@ export const metadata: Metadata = {
   description:
     "أزبكية سوق للكتب المستعملة، مبني على فكرة أن الكتاب ينتقل بين القرّاء لا أن يقف على رف.",
   alternates: {
-    canonical: "/ar/about",
-    languages: { ar: "/ar/about", en: "/about", "x-default": "/ar/about" },
+    canonical: "/about",
+    languages: { ar: "/about", en: "/en/about", "x-default": "/about" },
   },
 };
 
@@ -89,7 +89,7 @@ export default function ArabicAboutPage() {
           ))}
         </div>
 
-        <Link href="/ar/sell" className={cx(pillBase, pillSize.md, pill.coral, "mt-6")}>
+        <Link href="/sell" className={cx(pillBase, pillSize.md, pill.coral, "mt-6")}>
           اعرض كتابًا مجانًا
         </Link>
       </section>

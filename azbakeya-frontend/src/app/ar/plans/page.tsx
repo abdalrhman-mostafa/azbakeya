@@ -14,8 +14,8 @@ export const metadata: Metadata = {
   // bought: an indexed page nobody can act on is worse than no page.
   robots: { index: false, follow: false },
   alternates: {
-    canonical: "/ar/plans",
-    languages: { ar: "/ar/plans", en: "/plans", "x-default": "/ar/plans" },
+    canonical: "/plans",
+    languages: { ar: "/plans", en: "/en/plans", "x-default": "/plans" },
   },
 };
 

@@ -10,8 +10,8 @@ export const metadata: Metadata = {
   title: { absolute: "استيراد جدول — أزبكية" },
   description: "اعرض كتبًا كثيرة مرة واحدة من ملف CSV.",
   alternates: {
-    canonical: "/ar/sell/bulk",
-    languages: { ar: "/ar/sell/bulk", en: "/sell/bulk", "x-default": "/ar/sell/bulk" },
+    canonical: "/sell/bulk",
+    languages: { ar: "/sell/bulk", en: "/en/sell/bulk", "x-default": "/sell/bulk" },
   },
   robots: { index: false, follow: false },
 };
@@ -20,7 +20,7 @@ export default async function ArabicBulkPage() {
   const me = await apiGetServer<{
     user: { accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" };
   }>("/api/auth/me");
-  if (!me) redirect("/ar/login?next=/ar/sell/bulk");
+  if (!me) redirect("/login?next=/sell/bulk");
 
   return (
     <div className="shell section pb-24">
@@ -37,7 +37,7 @@ export default async function ArabicBulkPage() {
         </p>
         <p className="t-meta mt-2 text-muted">
           {t("ar", "bulk.oneAtATime")}{" "}
-          <Link href="/ar/sell" className="underline hover:text-brown">
+          <Link href="/sell" className="underline hover:text-brown">
             {t("ar", "bulk.useForm")}
           </Link>
           .
