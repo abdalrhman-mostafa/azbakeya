@@ -39,7 +39,6 @@ export function StoreManager({
   contact,
   branches: initialBranches,
   locations,
-  listingCap,
   activeListings,
 }: {
   storeName: string;
@@ -47,7 +46,6 @@ export function StoreManager({
   contact: string;
   branches: ApiBranch[];
   locations: Locations;
-  listingCap: number | null;
   activeListings: number;
 }) {
   const router = useRouter();
@@ -211,12 +209,10 @@ export function StoreManager({
             {locale === "ar" ? (
               <>
                 {`${tr("store.activeListings")}: ${activeListings}`}
-                {listingCap === null ? "" : ` · ${tr("store.cap")}: ${listingCap}`}
               </>
             ) : (
               <>
                 {activeListings} active {activeListings === 1 ? "listing" : "listings"}
-                {listingCap === null ? "" : ` · ${listingCap} allowed on your plan`}
               </>
             )}
           </p>

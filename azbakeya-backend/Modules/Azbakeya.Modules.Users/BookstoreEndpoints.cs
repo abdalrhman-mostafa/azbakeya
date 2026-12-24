@@ -48,11 +48,10 @@ public static class BookstoreEndpoints
             var profile = await repo.GetProfileAsync(userId, ct);
             var branches = await repo.GetBranchesAsync(userId, ct);
             var active = await repo.CountActiveListingsAsync(userId, ct);
-            var cap = await repo.GetListingCapAsync(userId, ct);
 
             var plan = await repo.GetActivePlanAsync(userId, ct);
 
-            return Results.Ok(new { profile, branches, activeListings = active, listingCap = cap, plan });
+            return Results.Ok(new { profile, branches, activeListings = active, plan });
         }).RequireAuthorization().WithName("GetMyBookstore");
 
         stores.MapPut("/me", async (SaveStoreProfileRequest request, HttpContext http,

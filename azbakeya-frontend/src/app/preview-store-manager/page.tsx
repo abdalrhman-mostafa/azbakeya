@@ -39,7 +39,6 @@ export default function PreviewStoreManager() {
             },
           ]}
           locations={locations}
-          listingCap={25}
           activeListings={7}
         />
       </div>

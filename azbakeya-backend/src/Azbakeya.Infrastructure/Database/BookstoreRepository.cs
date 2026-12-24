@@ -20,7 +20,6 @@ public sealed class BookstoreRepository : IBookstoreRepository
     /// The free ceiling: what an account has when it has bought nothing. Null means the
     /// configuration asked for no ceiling at all, which is not the same as a ceiling of zero.
     /// </summary>
-    private readonly int? _freeCap;
 
     private readonly IDbConnectionFactory _factory;
 
@@ -29,8 +28,6 @@ public sealed class BookstoreRepository : IBookstoreRepository
         _factory = factory;
         // 25 published books for everyone who has bought nothing, unless configuration says
         // otherwise. A ceiling of 0 or less would be a bug, so it is read as no ceiling at all.
-        var free = config.GetValue("ListingPlans:FreeCap", 25);
-        _freeCap = free > 0 ? free : null;
     }
 
     public async Task<BookstoreProfile?> GetProfileAsync(Guid userId, CancellationToken ct)
@@ -187,18 +184,10 @@ public sealed class BookstoreRepository : IBookstoreRepository
               (select count(*) from catalog.listings l
                 where l.seller_id = @userId and l.status in ('ACTIVE','RESERVED')
                   and l.deleted_at is null)::int as Published,
-              case
-                when exists (select 1 from auth.bookstore_profiles b
-                              where b.user_id = @userId and b.listing_cap is not null)
-                  then (select b.listing_cap from auth.bookstore_profiles b where b.user_id = @userId)
-                when exists (select 1 from ads.subscriptions s
-                              where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now())
-                  then (select p.listing_cap
-                          from ads.subscriptions s join ads.plans p on p.id = s.plan_id
-                         where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now()
-                         order by s.ends_at desc limit 1)
-                else @freeCap::int
-              end as Cap,
+              -- There is no ceiling any more, so there is no number to report. The columns that
+              -- held one (auth.bookstore_profiles.listing_cap, ads.plans.listing_cap) are still
+              -- there and still hold what they held; nothing reads them.
+              null::int as Cap,
               p.code as PlanCode, p.name as PlanName, live.ends_at as EndsAt
               from (select 1) one
               left join lateral (
@@ -206,33 +195,8 @@ public sealed class BookstoreRepository : IBookstoreRepository
                    where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now()
                    order by s.ends_at desc limit 1) live on true
               left join ads.plans p on p.id = live.plan_id
-            """, new { userId, freeCap = _freeCap });
+            """, new { userId });
         return state;
     }
 
-    /// <summary>
-    /// What this account may keep published: its own override, then its live plan, then the free
-    /// ceiling. Null means no ceiling at all, which is what the top plan sells. Every account is
-    /// asked the same question - the account type does not enter into it any more.
-    /// </summary>
-    public async Task<int?> GetListingCapAsync(Guid userId, CancellationToken ct)
-    {
-        using var db = await _factory.OpenAsync(ct);
-        return await db.ExecuteScalarAsync<int?>("""
-            select case
-                when exists (select 1 from auth.bookstore_profiles b
-                              where b.user_id = @userId and b.listing_cap is not null)
-                  then (select b.listing_cap from auth.bookstore_profiles b where b.user_id = @userId)
-                when exists (select 1 from ads.subscriptions s
-                              where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now())
-                  then (select p.listing_cap
-                          from ads.subscriptions s
-                          join ads.plans p on p.id = s.plan_id
-                         where s.store_user_id = @userId and s.status = 'ACTIVE' and s.ends_at > now()
-                         order by s.ends_at desc
-                         limit 1)
-                else @freeCap
-              end
-            """, new { userId, freeCap = _freeCap });
-    }
 }

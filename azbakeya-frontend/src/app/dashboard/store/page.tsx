@@ -83,7 +83,6 @@ export default async function StorePage() {
             contact={me.user.whatsappNumber ?? ""}
             branches={store.branches}
             locations={locations}
-            listingCap={store.listingCap}
             activeListings={store.activeListings}
           />
         ) : (

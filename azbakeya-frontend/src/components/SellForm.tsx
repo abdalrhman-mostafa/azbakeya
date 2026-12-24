@@ -114,7 +114,6 @@ export function SellForm({
   genres,
   contact,
   homeDistrictId,
-  limits,
 }: {
   /**
    * The seller's own listing when this is the edit page. The page loads it and refuses one that
@@ -132,12 +131,9 @@ export function SellForm({
    * How many books this account may keep published, and how many it has. Shown before the form,
    * because a ceiling a seller only meets at the end of a form is a refusal they cannot plan for.
    */
-  limits?: { cap: number | null; published: number; remaining: number | null };
 }) {
   const locale = useLocale();
   const tr = (id: StringId) => t(locale, id);
-  const fill = (text: string, n: number, cap: number) =>
-    text.replace("{n}", String(n)).replace("{cap}", String(cap));
   const router = useRouter();
   // Editing patches the listing that was loaded; a new listing is posted.
   const existing = initial;
@@ -637,15 +633,8 @@ export function SellForm({
       router.refresh();
     } catch (cause) {
       if (cause instanceof ApiError) {
-        // The ceiling's refusal is written by the API in English. On an Arabic page it is turned
-        // back into the deck's sentence, with this account's own numbers, instead of showing
-        // English in a red box.
-        if (locale === "ar" && limits && limits.cap !== null && cause.message.includes("books published")) {
-          showErrors({}, [fill(tr("sell.limitRefusal"), limits.published, limits.cap)]);
-        } else {
-          const mapped = mapApiFieldErrors(cause.fieldErrors, cause.message);
-          showErrors(mapped.fieldErrors, mapped.formLevel);
-        }
+        const mapped = mapApiFieldErrors(cause.fieldErrors, cause.message);
+        showErrors(mapped.fieldErrors, mapped.formLevel);
       } else {
         showErrors({}, [tr("sell.notSaved")]);
       }
@@ -730,15 +719,6 @@ export function SellForm({
 
   return (
     <>
-      {limits && limits.cap !== null ? (
-        <p className="mb-4 border border-rule-2 bg-cream-2 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-brown-2">
-          {fill(
-            limits.remaining === 0 ? tr("sell.limitFull") : tr("sell.limitLine"),
-            limits.published,
-            limits.cap,
-          )}
-        </p>
-      ) : null}
     <form
       ref={formRef}
       onSubmit={(event: FormEvent) => {

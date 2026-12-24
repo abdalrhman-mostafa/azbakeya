@@ -308,14 +308,12 @@ public sealed class BulkImportService
 
     private async Task<BulkCapacity> CapacityAsync(Guid sellerId, string accountType, int requested, CancellationToken ct)
     {
-        // One source of truth, the same one the create path asks: the account's ceiling, whatever
-        // its type. The old config key for individuals is gone with the two-answer version of this.
-        var cap = await _bookstores.GetListingCapAsync(sellerId, ct);
+        // There is no ceiling any more, here or on the create path: anyone who signs up can list
+        // without a limit from the first day. The count of what the account already has is still
+        // reported, because the report shows it beside the rows; the cap is always null, so nothing
+        // on this path can refuse a sheet for being too big.
         var used = await _bookstores.CountActiveListingsAsync(sellerId, ct);
-
-        var remaining = cap is null ? int.MaxValue : Math.Max(cap.Value - used, 0);
-        return new BulkCapacity(cap, used, cap is null ? -1 : remaining, requested,
-            cap is not null && requested > remaining);
+        return new BulkCapacity(null, used, -1, requested, false);
     }
 
 

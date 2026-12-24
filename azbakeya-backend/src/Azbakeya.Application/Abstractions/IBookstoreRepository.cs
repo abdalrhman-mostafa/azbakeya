@@ -29,8 +29,6 @@ public interface IBookstoreRepository
         string? phone, string? workingHoursJson, CancellationToken ct);
     Task<bool> DeleteBranchAsync(Guid userId, Guid branchId, CancellationToken ct);
     Task<int> CountActiveListingsAsync(Guid userId, CancellationToken ct);
-    /// <summary>Profile cap first, then the active subscription plan's cap. Null means unlimited.</summary>
-    Task<int?> GetListingCapAsync(Guid userId, CancellationToken ct);
 
     /// <summary>The plan a store is on right now, with the day it ends, or null when it has none.</summary>
     Task<StorePlan?> GetActivePlanAsync(Guid userId, CancellationToken ct);
