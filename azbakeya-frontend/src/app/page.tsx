@@ -6,6 +6,8 @@ import { Shelf } from "@/components/Shelf";
 import { Wordmark } from "@/components/Wordmark";
 import { ArrowRightIcon } from "@/components/icons";
 import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
+import { JsonLd } from "@/components/JsonLd";
+import { buildAlternates, buildOgLocale, buildWebSiteJsonLd } from "@/lib/seo";
 
 const BAND_ITEMS = [
   { no: "01", title: "Free to list", body: "No listing fee" },
@@ -14,7 +16,21 @@ const BAND_ITEMS = [
 ];
 
 export const metadata: Metadata = {
-  alternates: { canonical: "/", languages: { ar: "/ar", en: "/", "x-default": "/ar" } },
+  alternates: buildAlternates("/", "/", "/ar"),
+  openGraph: {
+    title: "Azbakeya — Give Books a Second Life",
+    description:
+      "Azbakeya is Egypt's second-hand book marketplace. Discover pre-loved books, contact sellers directly, and list your own books for free.",
+    type: "website",
+    url: "/",
+    ...buildOgLocale("en"),
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Azbakeya — Give Books a Second Life",
+    description:
+      "Azbakeya is Egypt's second-hand book marketplace. Discover pre-loved books, contact sellers directly, and list your own books for free.",
+  },
 };
 
 export default async function HomePage() {
@@ -32,6 +48,7 @@ export default async function HomePage() {
 
   return (
     <>
+      <JsonLd data={buildWebSiteJsonLd("en")} />
       <div className="shell">
         <section className="section phone-hero grid-12 border-b border-rule-2">
           <div className="lg:col-span-7 lg:border-r lg:border-rule lg:pr-12">

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import "./globals.css";
 import { LocaleDocument } from "@/components/LocaleDocument";
 import { SiteNav } from "@/components/SiteNav";
@@ -40,6 +40,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Arabic page lays out its header, nav and footer left to right whatever the page body says.
   const pathname = (await headers()).get("x-pathname") ?? "/";
   const locale = pathname.startsWith("/ar") ? "ar" : "en";
+  const initialHasSession = (await cookies()).has("azb_session");
 
   return (
     <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className="h-full">
@@ -54,7 +55,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         />
       </head>
       <body className="flex min-h-full flex-col bg-cream text-brown">
-        <SessionProvider>
+        <SessionProvider initialHasSession={initialHasSession}>
           <LanguageSync />
           <NotificationsProvider>
           <FavoritesProvider>

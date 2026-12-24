@@ -20,5 +20,5 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   // Everything but the build output and the static assets: those are the same in both languages.
-  matcher: ["/((?!_next/|fonts/|covers/|favicon|icon|apple-icon|manifest|sitemap|robots).*)"],
+  matcher: ["/((?!_next/|fonts/|covers/|favicon|icon|apple-icon|manifest|sitemap|robots|llms\\.txt).*)"],
 };

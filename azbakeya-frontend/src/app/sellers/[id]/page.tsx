@@ -7,6 +7,8 @@ import { SellerTypePill, VerifiedPill } from "@/components/Badges";
 import { MapPinIcon } from "@/components/icons";
 import { liveListingsBySeller, liveSeller } from "@/lib/live";
 import { formatDate, initials } from "@/lib/format";
+import { JsonLd } from "@/components/JsonLd";
+import { buildAlternates, buildBreadcrumbJsonLd, buildOgLocale } from "@/lib/seo";
 import { cx, pageTitle, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 
 export async function generateMetadata({
@@ -14,8 +16,21 @@ export async function generateMetadata({
 }: PageProps<"/sellers/[id]">): Promise<Metadata> {
   const { id } = await params;
   const seller = await liveSeller(id);
-  if (!seller) return { title: "Seller not found" };
-  return { title: seller.name, description: seller.bio };
+  if (!seller) return { title: "Seller not found", robots: { index: false, follow: false } };
+  const description = seller.bio || `${seller.name} on Azbakeya — browse their second-hand books.`;
+  return {
+    title: seller.name,
+    description,
+    alternates: buildAlternates(`/sellers/${seller.id}`),
+    openGraph: {
+      title: seller.name,
+      description,
+      type: "profile",
+      url: `/sellers/${seller.id}`,
+      ...buildOgLocale("en", false),
+    },
+    twitter: { card: "summary", title: seller.name, description },
+  };
 }
 
 export default async function SellerPage({
@@ -29,6 +44,13 @@ export default async function SellerPage({
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6">
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: "Azbakeya", url: "/" },
+          { name: "Browse", url: "/browse" },
+          { name: seller.name, url: `/sellers/${seller.id}` },
+        ])}
+      />
       <div className="rounded-none bg-white p-6 border border-rule sm:p-8">
         {/* A phone stacks: avatar and name on one row, the bio under them, the contact buttons
             below both. As a wrapping flex row the name column collapsed to a word's width and the

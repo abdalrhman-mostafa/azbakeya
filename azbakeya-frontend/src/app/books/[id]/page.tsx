@@ -14,6 +14,15 @@ import { ListingActions, ReportListingLink } from "@/components/ListingActions";
 import { ChevronLeftIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
 import { liveListing, liveSeller } from "@/lib/live";
 import { formatCount, formatDate, relativeDays } from "@/lib/format";
+import { JsonLd } from "@/components/JsonLd";
+import {
+  buildAlternates,
+  buildBookJsonLd,
+  buildBookMetaDescription,
+  buildBreadcrumbJsonLd,
+  buildOgLocale,
+  SITE_URL,
+} from "@/lib/seo";
 import { cx } from "@/lib/ui";
 
 export async function generateMetadata({
@@ -21,10 +30,28 @@ export async function generateMetadata({
 }: PageProps<"/books/[id]">): Promise<Metadata> {
   const { id } = await params;
   const book = await liveListing(id);
-  if (!book) return { title: "Listing not found" };
+  if (!book) return { title: "Listing not found", robots: { index: false, follow: false } };
+  const title = `${book.title} by ${book.author}`;
+  const description = buildBookMetaDescription(book, "en");
+  const ogImage = `${SITE_URL}/books/${book.id}/og`;
   return {
-    title: `${book.title} by ${book.author}`,
-    description: book.description.slice(0, 150),
+    title,
+    description,
+    alternates: buildAlternates(`/books/${book.id}`),
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      url: `/books/${book.id}`,
+      ...buildOgLocale("en", false),
+      images: [{ url: ogImage, width: 1200, height: 630, type: "image/jpeg", alt: title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImage],
+    },
   };
 }
 
@@ -51,9 +78,19 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
   const unavailable = book.status !== "Active";
   const folio =
     typeof book.catalogNo === "number" ? `No. ${String(book.catalogNo).padStart(4, "0")}` : null;
+  const ogImage = `${SITE_URL}/books/${book.id}/og`;
+  const bookJsonLd = buildBookJsonLd(book, seller.name, ogImage);
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "Azbakeya", url: "/" },
+    { name: "Browse", url: "/browse" },
+    ...(book.genre ? [{ name: book.genre, url: `/browse?genre=${encodeURIComponent(book.genre)}` }] : []),
+    { name: book.title, url: `/books/${book.id}` },
+  ]);
 
   return (
     <div className="shell section pb-24">
+      <JsonLd data={bookJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
       <Link
         href="/browse"
         className="t-label inline-flex items-center gap-1.5 py-1 text-muted transition-colors duration-[140ms] hover:text-brown"
@@ -78,7 +115,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
       )}
 
       {/* the spread: the cover plate on the left, the ruled bibliographic block on the right */}
-      <div className="spread mt-8">
+      <div className="spread mt-4 sm:mt-8">
         <BookGallery book={book} />
 
         <div>

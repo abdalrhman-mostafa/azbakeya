@@ -67,7 +67,7 @@ export function SiteNav() {
   // The switch only appears on pages that exist in both languages, and it always goes to the same
   // page in the other one, never to a home page.
   const switchLocale = hasTranslation(pathname) ? otherLocale(pathname.startsWith("/ar") ? "ar" : "en") : null;
-  const { user, signOut } = useSession();
+  const { user, hydrated, hasServerSession, signOut } = useSession();
   // The count comes from the same poll that feeds the bell, so the two never disagree.
   const { messageUnread } = useNotifications();
   const unreadMessages = messageUnread.messages;
@@ -243,6 +243,8 @@ export function SiteNav() {
                   )}
                 </div>
               </>
+            ) : !hydrated && hasServerSession ? (
+              <div className="h-11 w-20 shrink-0" aria-hidden="true" />
             ) : (
               <div className="hidden items-center gap-3 sm:flex">
                 <Link
@@ -269,6 +271,18 @@ export function SiteNav() {
             >
               <MenuIcon size={20} />
             </button>
+
+            {switchLocale && (
+              <Link
+                href={otherLocalePath(pathname)}
+                hrefLang={switchLocale}
+                lang={switchLocale}
+                aria-label={switchLocale === "ar" ? "التبديل إلى العربية" : "Switch to English"}
+                className="flex size-11 shrink-0 items-center justify-center border border-rule-2 text-[14px] font-medium text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown sm:hidden"
+              >
+                {switchLocale === "ar" ? "ع" : "E"}
+              </Link>
+            )}
           </div>
         </div>
       </header>
@@ -305,25 +319,6 @@ export function SiteNav() {
             </button>
           </div>
 
-          {switchLocale && (
-            <Link
-              href={otherLocalePath(pathname)}
-              hrefLang={switchLocale}
-              lang={switchLocale}
-              onClick={() => setMobileOpen(false)}
-              className="mt-4 flex min-h-12 items-center justify-between border-b border-rule text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown"
-            >
-              <span className={locale === "ar" ? "" : "tracking-[0.18em] uppercase"}>{tr("nav.language")}</span>
-              <span className="flex items-center">
-                <span className="text-muted">{LOCALE_LABEL[locale]}</span>
-                <span aria-hidden="true" className="px-1.5 text-rule-2">
-                  |
-                </span>
-                <span>{LOCALE_LABEL[switchLocale]}</span>
-              </span>
-            </Link>
-          )}
-
           <nav aria-label="Mobile" className="mt-4 flex flex-col">
             {([...LINKS, ...(user ? [
               { href: "/favorites", id: "nav.favorites" },
@@ -333,7 +328,6 @@ export function SiteNav() {
                 count: unreadMessages,
               },
               { href: "/exchanges", id: "nav.exchanges" },
-              { href: "/notifications", id: "nav.notifications" },
               { href: "/profile", id: "nav.profile" },
               { href: "/dashboard", id: "nav.dashboard" },
             ] : [])] as { href: string; id: Parameters<typeof t>[1]; count?: number }[]).map((link) => (

@@ -19,11 +19,38 @@ import {
   type BrowseParams,
 } from "@/lib/browse";
 
-export const metadata: Metadata = {
-  title: "Browse Books",
-  description:
-    "Search second-hand books by title, author or ISBN across every Egyptian governorate.",
-};
+import { browseMetadataPolicy, buildAlternates, buildOgLocale } from "@/lib/seo";
+
+export async function generateMetadata({
+  searchParams,
+}: PageProps<"/browse">): Promise<Metadata> {
+  const sp = await searchParams;
+  const params: BrowseParams = {
+    q: readParam(sp.q),
+    genre: readParam(sp.genre),
+    governorate: readParam(sp.governorate),
+    district: readParam(sp.district),
+    min: readParam(sp.min),
+    max: readParam(sp.max),
+    condition: readParam(sp.condition),
+    language: readParam(sp.language),
+    listingType: readParam(sp.listingType),
+    sellerType: readParam(sp.sellerType),
+    sort: readParam(sp.sort),
+    page: readParam(sp.page),
+  };
+  const policy = browseMetadataPolicy("/browse", params);
+  const title = params.genre ? `${params.genre} Books` : params.governorate ? `Books in ${params.governorate}` : "Browse Books";
+  const description = "Search second-hand books by title, author or ISBN across every Egyptian governorate.";
+  return {
+    title,
+    description,
+    robots: policy.robots,
+    alternates: buildAlternates(policy.canonical, policy.canonical, policy.canonical.replace(/^\/browse/, "/ar/browse")),
+    openGraph: { title, description, type: "website", url: policy.canonical, ...buildOgLocale("en") },
+    twitter: { card: "summary", title, description },
+  };
+}
 
 export default async function BrowsePage({
   searchParams,

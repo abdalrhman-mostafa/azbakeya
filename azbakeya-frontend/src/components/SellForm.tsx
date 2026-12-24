@@ -152,7 +152,7 @@ export function SellForm({
     author: initial?.author ?? "",
     isbn: initial?.isbn ?? "",
     language: (initial?.language ?? "English") as BookLanguage,
-    genre: initial?.genre ?? genres[0]?.nameEn ?? "",
+    genre: initial?.genre ?? "",
     description: initial?.description ?? "",
     condition: (initial?.condition ?? "Good") as Condition,
     listingType: (initial?.listingType ?? "For Sale") as ListingType,
@@ -477,7 +477,11 @@ export function SellForm({
       return;
     }
 
-    const genreId = genres.find((item) => item.nameEn === form.genre)?.id ?? genres[0]?.id ?? 0;
+    const genreId = genres.find((item) => item.nameEn === form.genre)?.id ?? 0;
+    if (!genreId) {
+      showErrors({ genre: locale === "ar" ? "اختر التصنيف." : "Choose a genre." });
+      return;
+    }
     const governorate = locations.governorates.find((item) => item.name === form.governorate);
     const district = districts.find((item) => item.name === form.district);
 
@@ -896,6 +900,9 @@ export function SellForm({
               onChange={(event) => set("genre", event.target.value as Genre)}
               className={field}
             >
+              <option value="">
+                {locale === "ar" ? "اختر التصنيف…" : "Choose a genre…"}
+              </option>
               {genres.map((genre) => (
                 <option key={genre.id} value={genre.nameEn}>
                   {locale === "ar" && genre.nameAr ? genre.nameAr : genre.nameEn}
