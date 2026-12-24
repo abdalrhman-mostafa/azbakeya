@@ -612,6 +612,15 @@ export function SellForm({
    */
   async function save(action: "draft" | "publish" | "save") {
     const mode = action === "publish" || (action === "save" && initial?.status !== "Draft") ? "active" : "draft";
+
+    // The picture is one of the four things a listing cannot go out without. A cover the search or
+    // the ISBN brought in counts as one: it is the image buyers see on the card.
+    if (mode === "active" && photos.length === 0 && !form.coverUrl.trim()) {
+      setStep(1);
+      showErrors({}, [tr("sell.errPhotos")]);
+      return;
+    }
+
     const found = collectErrors(mode);
     if (Object.keys(found).length > 0) {
       showErrors(found);
@@ -868,6 +877,7 @@ export function SellForm({
           advance();
           return;
         }
+
         save(existing ? (existing.status === "Draft" ? "publish" : "save") : "publish");
       }}
       className="space-y-4"
@@ -1282,6 +1292,7 @@ export function SellForm({
 
           {detailsOpen && (
             <div id="sell-details" className="mt-4 grid gap-4 sm:grid-cols-2">
+              <p className="t-meta text-muted sm:col-span-2">{tr("sell.detailsOptional")}</p>
               <Field id="sell-author" label={tr("sell.author")} error={errors.author}>
                 <input
                   id="sell-author"
@@ -1587,7 +1598,9 @@ export function SellForm({
               <p className="font-display text-[20px] leading-tight font-semibold text-brown">
                 {form.title.trim() || "—"}
               </p>
-              <p className="mt-1 text-[13px] text-brown-2">{form.author.trim() || tr("sell.noDetailsYet")}</p>
+              {form.author.trim() && (
+                <p className="mt-1 text-[13px] text-brown-2">{form.author.trim()}</p>
+              )}
               <p className="mt-2 text-[15px] font-semibold tabular-nums text-brown">
                 {exchangeOnly
                   ? tr("sell.exchangeOnlyPrice")
@@ -1605,15 +1618,17 @@ export function SellForm({
               changeLabel={tr("sell.change")}
               onChange={() => setStep(1)}
             />
-            <ReviewRow
-              label={tr("sell.reviewCategory")}
-              value={genreLabel}
-              changeLabel={tr("sell.change")}
-              onChange={() => {
-                setStep(1);
-                setDetailsOpen(true);
-              }}
-            />
+            {chosenGenre && (
+              <ReviewRow
+                label={tr("sell.reviewCategory")}
+                value={genreLabel}
+                changeLabel={tr("sell.change")}
+                onChange={() => {
+                  setStep(1);
+                  setDetailsOpen(true);
+                }}
+              />
+            )}
             <ReviewRow
               label={tr("sell.language")}
               value={[
@@ -1636,15 +1651,14 @@ export function SellForm({
               changeLabel={tr("sell.change")}
               onChange={() => setStep(2)}
             />
-            <ReviewRow
-              label={tr("sell.reviewContact")}
-              value={
-                [reach.whatsapp.trim(), reach.facebook.trim()].filter(Boolean).join(" · ") ||
-                tr("sell.noContact")
-              }
-              changeLabel={tr("sell.change")}
-              onChange={() => setStep(2)}
-            />
+            {(reach.whatsapp.trim() || reach.facebook.trim()) && (
+              <ReviewRow
+                label={tr("sell.reviewContact")}
+                value={[reach.whatsapp.trim(), reach.facebook.trim()].filter(Boolean).join(" · ")}
+                changeLabel={tr("sell.change")}
+                onChange={() => setStep(2)}
+              />
+            )}
             <ReviewRow
               label={tr("sell.reviewPhotos")}
               value={
@@ -1657,15 +1671,17 @@ export function SellForm({
               changeLabel={tr("sell.change")}
               onChange={() => setStep(1)}
             />
-            <ReviewRow
-              label={tr("sell.description")}
-              value={form.description.trim() || tr("sell.noDetailsYet")}
-              changeLabel={tr("sell.change")}
-              onChange={() => {
-                setStep(1);
-                setDetailsOpen(true);
-              }}
-            />
+            {form.description.trim() && (
+              <ReviewRow
+                label={tr("sell.description")}
+                value={form.description.trim()}
+                changeLabel={tr("sell.change")}
+                onChange={() => {
+                  setStep(1);
+                  setDetailsOpen(true);
+                }}
+              />
+            )}
           </dl>
 
           <p className="mt-4 flex items-start gap-2 rounded-none bg-sage/12 px-4 py-3 text-[12.5px] leading-relaxed text-[#3f6b46]">
