@@ -70,6 +70,12 @@ export function coverSources({
   // S is the 160px row thumbnail, M the 200px card, L the detail page's larger render.
   const scale = size === "sm" ? "S" : size === "lg" ? "L" : "M";
 
+  // A seller's own photograph of their copy is not a cover we fetch from anywhere: it is stored in
+  // our bucket and streamed by our own upload route, so its address is drawn exactly as it is. Only
+  // an address on someone else's host needs the remote proxy, and only that proxy can fetch it.
+  const ownUpload = coverUrl?.startsWith("/") ? coverUrl : null;
+  if (ownUpload) sources.push(ownUpload);
+
   const clean = isbn?.replace(/[^0-9Xx]/g, "");
   const hasIsbn = Boolean(clean && (clean.length === 10 || clean.length === 13));
   if (hasIsbn) {

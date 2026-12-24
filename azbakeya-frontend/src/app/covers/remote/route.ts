@@ -21,7 +21,10 @@ const ALLOWED_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/we
 
 export async function GET(request: NextRequest) {
   const raw = request.nextUrl.searchParams.get("u");
-  if (!raw || !isAllowedCoverUrl(raw)) {
+  // Only a full address on a host the cover chain trusts. A path of our own - a seller's uploaded
+  // photo under /api/uploads - is not for this route: it is served by the upload route itself, and
+  // asking this proxy to fetch it is what broke six covers on the homepage.
+  if (!raw || raw.startsWith("/") || !isAllowedCoverUrl(raw)) {
     return new Response("Not a cover address", { status: 400 });
   }
 
