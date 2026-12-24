@@ -3,6 +3,8 @@ using Azbakeya.Application.Abstractions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace Azbakeya.Modules.Ads;
 
@@ -18,6 +20,12 @@ public sealed record UpdateCampaignRequest(
 
 public sealed record AdEventRequest(Guid CampaignId, string? EventType);
 
+/// <summary>What a shop sends when it asks for a plan. Nothing here is a purchase.</summary>
+public sealed record PlanRequestRequest(string? ShopName, string? Contact, string? PlanCode, string? Note);
+
+/// <summary>The console closing a request it has dealt with.</summary>
+public sealed record ClosePlanRequestRequest(string? Status);
+
 public static class AdsEndpoints
 {
     private static readonly string[] AdTypes = { "PROMOTED_LISTING", "STORE_BANNER" };
@@ -29,6 +37,90 @@ public static class AdsEndpoints
 
         ads.MapGet("/plans", async (IMonetizationRepository repo, CancellationToken ct) =>
             Results.Ok(new { items = await repo.GetActivePlansAsync(ct) })).WithName("ListPlans");
+
+        // A shop asking for a plan. This is a request, not a checkout: no payment, no account needed,
+        // and the answer it gets says so. The request is written down before it is emailed, because
+        // an email gets lost and he still needs to see what came in - and because the console grants
+        // a plan by hand, so the request is the thing the console works from.
+        ads.MapPost("/plan-requests", async (PlanRequestRequest request, HttpContext http,
+            IMonetizationRepository repo, IEmailSender email, IConfiguration config,
+            ILoggerFactory logs, CancellationToken ct) =>
+        {
+            var shopName = request.ShopName?.Trim() ?? "";
+            var contact = request.Contact?.Trim() ?? "";
+            var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note!.Trim();
+
+            if (shopName.Length is < 2 or > 120)
+                return Results.ValidationProblem(Problem("shopName", "Say the shop's name."));
+            if (contact.Length is < 5 or > 120)
+                return Results.ValidationProblem(Problem("contact", "Leave a phone number or an email address."));
+            if (note is { Length: > 500 })
+                return Results.ValidationProblem(Problem("note", "Keep it under 500 characters."));
+
+            var planCode = string.IsNullOrWhiteSpace(request.PlanCode) ? null : request.PlanCode!.Trim().ToUpperInvariant();
+            if (planCode is not null && await repo.GetPlanAsync(planCode, ct) is null)
+                return Results.ValidationProblem(Problem("planCode", "That is not a plan we have."));
+
+            // A shop may ask before it has an account: the request is anonymous by design, and the
+            // account it eventually uses is attached when there is one.
+            Guid? userId = Guid.TryParse(
+                http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
+
+            var row = await repo.SavePlanRequestAsync(new NewPlanRequest(shopName, contact, planCode, note, userId), ct);
+
+            // The email is a courtesy to whoever reads the inbox; the row is the record. A mail that
+            // cannot be sent must not fail the request the shop just made.
+            try
+            {
+                var to = config.GetValue<string>("PlanRequests:NotifyAddress") ?? "info@azbakeya.com";
+                await email.SendAsync(new EmailMessage(
+                    to,
+                    $"Plan request: {row.ShopName}{(row.PlanCode is null ? "" : $" - {row.PlanCode}")}",
+                    $"""
+                     Shop: {row.ShopName}
+                     Contact: {row.Contact}
+                     Plan: {row.PlanCode ?? "not chosen"}
+                     Note: {row.Note ?? "-"}
+                     Asked: {row.UpdatedAt:yyyy-MM-dd HH:mm} UTC{(row.IsRepeat ? " (this shop has asked before)" : "")}
+
+                     The console lists it under People. Nothing has been charged and no plan is on.
+                     """,
+                    null,
+                    row.Contact.Contains('@') ? row.Contact : null),
+                    ct);
+            }
+            catch (Exception cause)
+            {
+                logs.CreateLogger("Azbakeya.PlanRequests")
+                    .LogWarning(cause, "A plan request was saved but its email did not go out.");
+            }
+
+            return Results.Created($"/api/plan-requests/{row.Id}", new { request = row, repeat = row.IsRepeat });
+        }).RequireRateLimiting("auth").WithName("RequestPlan");
+
+        // The console's list of requests, and the button that closes one. Both are admin only: this
+        // is a queue of strangers' phone numbers.
+        ads.MapGet("/moderation/admin/plan-requests", async (string? status, IMonetizationRepository repo,
+            CancellationToken ct) =>
+        {
+            var filter = string.IsNullOrWhiteSpace(status) ? "OPEN" : status.ToUpperInvariant();
+            if (filter is not ("OPEN" or "HANDLED" or "DECLINED" or "ALL"))
+                return Results.ValidationProblem(Problem("status", "Unknown request status."));
+
+            var items = await repo.ListPlanRequestsAsync(filter == "ALL" ? null : filter, 200, ct);
+            return Results.Ok(new { items });
+        }).RequireAuthorization("Admin").WithName("AdminListPlanRequests");
+
+        ads.MapPost("/moderation/admin/plan-requests/{id:guid}/close", async (Guid id, ClosePlanRequestRequest request,
+            IMonetizationRepository repo, CancellationToken ct) =>
+        {
+            var status = request.Status?.Trim().ToUpperInvariant();
+            if (status is not ("HANDLED" or "DECLINED"))
+                return Results.ValidationProblem(Problem("status", "A request closes as HANDLED or DECLINED."));
+
+            var closed = await repo.ClosePlanRequestAsync(id, status, ct);
+            return closed ? Results.NoContent() : Results.Problem("That request is not open.", statusCode: 409);
+        }).RequireAuthorization("Admin").WithName("AdminClosePlanRequest");
 
         ads.MapGet("/ads/placement", async (short? governorateId, short? genreId, IMonetizationRepository repo,
             CancellationToken ct) =>

@@ -95,10 +95,6 @@ export default async function PlansPage() {
                       Your books come first in Browse, marked as promoted
                     </li>
                   )}
-                  <li className="flex items-start gap-2.5 text-[13.5px] text-charcoal/85">
-                    <CheckIcon size={15} className="mt-0.5 shrink-0 text-sage-ink" />
-                    No commission on a sale, ever
-                  </li>
                 </ul>
 
                 <Link

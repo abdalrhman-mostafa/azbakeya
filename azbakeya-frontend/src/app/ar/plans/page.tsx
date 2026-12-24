@@ -113,10 +113,6 @@ export default async function ArabicPlansPage() {
                       كتبك تظهر أولًا في التصفح، بعلامة «مميز»
                     </li>
                   )}
-                  <li className="flex items-start gap-2.5 text-[13.5px] text-charcoal/85">
-                    <CheckIcon size={15} className="mt-0.5 shrink-0 text-sage-ink" />
-                    بلا عمولة على البيع، دائمًا
-                  </li>
                 </ul>
 
                 <Link

@@ -112,6 +112,69 @@ public sealed class MonetizationRepository : IMonetizationRepository
             """, new { campaignId, eventType }) > 0;
     }
 
+    /// <summary>
+    /// One row per shop that asks, and the second ask is the same row. The partial unique index on
+    /// lower(contact) where status = 'OPEN' is what makes that true even if two asks arrive together:
+    /// the insert conflicts, and the update branch keeps the newest words and the newest plan.
+    /// </summary>
+    public async Task<PlanRequestRow> SavePlanRequestAsync(NewPlanRequest request, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var row = await db.QuerySingleAsync<PlanRequestRow>("""
+            with asked as (
+                insert into ads.plan_requests (shop_name, contact, plan_code, note, user_id)
+                values (@ShopName, @Contact, @PlanCode, @Note, @UserId)
+                on conflict (lower(contact)) where status = 'OPEN' do update
+                   set shop_name = excluded.shop_name,
+                       plan_code = excluded.plan_code,
+                       note = coalesce(excluded.note, ads.plan_requests.note),
+                       user_id = coalesce(excluded.user_id, ads.plan_requests.user_id),
+                       updated_at = now()
+                returning id, shop_name as ShopName, contact as Contact, plan_code as PlanCode,
+                          note as Note, status as Status, created_at as CreatedAt,
+                          updated_at as UpdatedAt
+            )
+            select a.Id, a.ShopName, a.Contact, a.PlanCode, a.Note, a.Status, a.CreatedAt, a.UpdatedAt,
+                   exists (select 1 from ads.plan_requests p
+                            where lower(p.contact) = lower(a.Contact) and p.id <> a.Id) as IsRepeat
+              from asked a
+            """, new
+        {
+            request.ShopName,
+            request.Contact,
+            request.PlanCode,
+            request.Note,
+            request.UserId
+        });
+        return row;
+    }
+
+    public async Task<IReadOnlyList<PlanRequestRow>> ListPlanRequestsAsync(string? status, int limit,
+        CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var rows = await db.QueryAsync<PlanRequestRow>("""
+            select r.id as Id, r.shop_name as ShopName, r.contact as Contact, r.plan_code as PlanCode,
+                   r.note as Note, r.status as Status, r.created_at as CreatedAt, r.updated_at as UpdatedAt,
+                   exists (select 1 from ads.plan_requests p
+                            where lower(p.contact) = lower(r.contact) and p.id <> r.id) as IsRepeat
+              from ads.plan_requests r
+             where (@status::text is null or r.status = @status)
+             order by r.created_at desc
+             limit @limit
+            """, new { status, limit });
+        return rows.ToList();
+    }
+
+    public async Task<bool> ClosePlanRequestAsync(Guid id, string status, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteAsync("""
+            update ads.plan_requests set status = @status, updated_at = now()
+             where id = @id and status = 'OPEN'
+            """, new { id, status }) > 0;
+    }
+
     public async Task<AdCampaign?> GetActiveCampaignForPlacementAsync(short? governorateId, short? genreId, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
