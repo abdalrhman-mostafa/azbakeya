@@ -1,4 +1,4 @@
-# The browser journeys against the live site, once a night.
+# The browser journeys against the live site, once a week.
 #
 # He asked for the journeys to be there so they do a test, but only at midnight: "لي متخليها عادي
 # موجوده علشان يعمل تيست بس تبقي 12 بليل بس". journeys.yml already runs the full set on its own
@@ -16,8 +16,13 @@ name: Browser journeys on the live site
 
 on:
   schedule:
-    # 01:00 UTC, which is 03:00 in Cairo: after the backup, while nobody is reading.
-    - cron: '0 1 * * *'
+    # Sunday 01:00 UTC, which is 03:00 in Cairo: after the backup, while nobody is reading.
+    #
+    # Weekly, not nightly. Fifteen minutes a night is four hundred and fifty a month, and the
+    # account's monthly Actions allowance cannot carry it beside the pushes. The trade is written
+    # down rather than discovered later: a break that only exists in production is now found on
+    # Sunday morning instead of the next morning. workflow_dispatch runs it any night it is wanted.
+    - cron: '0 1 * * 0'
   workflow_dispatch:
 
 permissions:
