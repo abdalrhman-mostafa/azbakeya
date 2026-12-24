@@ -395,7 +395,7 @@ public static class CatalogEndpoints
             var key = $"listings/{id:N}/{Guid.NewGuid():N}{extension}";
             var lifetime = TimeSpan.FromSeconds(config.GetValue("Storage:UploadUrlTtlSeconds", 900));
 
-            // The size goes into the signature, not just into the check above: R2 then refuses an
+            // The size goes into the signature, not just into the check above: S3 then refuses an
             // object larger than the number the API approved. The check here is what keeps an
             // oversized claim out of the bucket in the first place; the signature is what keeps a
             // client from ignoring the claim.

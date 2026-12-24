@@ -243,7 +243,7 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
     {
         // The test host runs in Development, where an unconfigured server keeps uploads on local
         // disk and serves them itself, so a checkout with no bucket can still list a book with
-        // photos. Outside Development the same request answers 503 (see R2ObjectStorageTests).
+        // photos. Outside Development the same request answers 503 (see S3ObjectStorageTests).
         var (client, _) = await SignedInAsync(_factory);
         var id = await CreateListingAsync(client);
         var token = await CsrfAsync(client);

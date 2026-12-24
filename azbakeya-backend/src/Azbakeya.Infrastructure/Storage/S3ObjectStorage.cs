@@ -9,7 +9,12 @@ using Microsoft.Extensions.Configuration;
 namespace Azbakeya.Infrastructure.Storage;
 
 /// <summary>
-/// Cloudflare R2 (or AWS S3) through the S3 API.
+/// Object storage over the S3 API: AWS S3 in production, and any S3-compatible service that speaks
+/// the same protocol. The deployment sets <c>Storage:Endpoint</c> to the service's endpoint and
+/// <c>Storage:Region</c> to the bucket's own region, which is what AWS S3 expects; an S3-compatible
+/// provider that signs with "auto" wants an empty region instead. The class was named for one such
+/// provider and is named for the protocol now, because the bucket behind it is AWS S3 and the name
+/// cost a reader an afternoon.
 ///
 /// The browser used to PUT straight to the bucket with a presigned URL. That does not work on the
 /// site: its Content-Security-Policy is <c>connect-src 'self'</c>, so the browser refuses the
@@ -18,7 +23,7 @@ namespace Azbakeya.Infrastructure.Storage;
 /// bytes to the bucket. The URL the browser is given is a same-origin path with a one-time token, so
 /// the policy stays as strict as it is and the bucket needs no CORS rule either.
 /// </summary>
-public sealed class R2ObjectStorage : IObjectStorage, IDisposable
+public sealed class S3ObjectStorage : IObjectStorage, IDisposable
 {
     /// <summary>Where the browser uploads and reads photos. Same origin, so the CSP allows it.</summary>
     public const string UploadPath = "/api/uploads";
@@ -31,7 +36,7 @@ public sealed class R2ObjectStorage : IObjectStorage, IDisposable
     private readonly TimeSpan _defaultLifetime;
     private readonly ConcurrentDictionary<string, IssuedUpload> _issued = new(StringComparer.Ordinal);
 
-    public R2ObjectStorage(IConfiguration configuration)
+    public S3ObjectStorage(IConfiguration configuration)
     {
         var section = configuration.GetSection("Storage");
         var endpoint = section["Endpoint"];

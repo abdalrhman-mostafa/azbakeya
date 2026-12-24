@@ -9,7 +9,7 @@ namespace Azbakeya.Infrastructure.Storage;
 /// Development-only object storage: the browser uploads to the API, the API writes the bytes under
 /// Storage:LocalRoot, and the API serves them back from the same path.
 ///
-/// It exists because a photo that quietly disappears is worse than a photo that cannot be added. R2
+/// It exists because a photo that quietly disappears is worse than a photo that cannot be added. S3
 /// needs four settings nobody has on a fresh checkout, and until now an unconfigured server answered
 /// 503 on the presign route while the sell form never uploaded anything at all, so a seller's photos
 /// were lost with no message. With this in place a local run stores and serves real photos.
@@ -67,7 +67,7 @@ public sealed class LocalObjectStorage : IObjectStorage
         // One live upload per key is enough: the browser asks for a URL, uses it, and the confirm
         // step reads the file. A second request for the same key simply replaces the first token.
         // The declared size travels with the token so the PUT can be held to it, which is the local
-        // stand-in for the content-length that R2 checks against the signature.
+        // stand-in for the content-length that S3 checks against the signature.
         _issued[objectKey] = new IssuedUpload(token, expires, contentType, sizeBytes);
 
         var url = $"{UploadPath}/{objectKey}?token={token}";
@@ -83,7 +83,7 @@ public sealed class LocalObjectStorage : IObjectStorage
 
     /// <summary>
     /// The same check, plus the byte count the URL was issued for. The PUT is refused once it writes
-    /// more than that, so the declared size is a ceiling here exactly as it is at R2.
+    /// more than that, so the declared size is a ceiling here exactly as it is at S3.
     /// </summary>
     public bool TryAuthorize(string objectKey, string? token, out string contentType, out long sizeBytes)
     {

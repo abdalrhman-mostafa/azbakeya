@@ -10,7 +10,7 @@ var connectionString = builder.Configuration.GetConnectionString("Postgres")
     ?? throw new InvalidOperationException("ConnectionStrings:Postgres is required.");
 
 builder.Services.AddSingleton<IDbConnectionFactory, NpgsqlConnectionFactory>();
-builder.Services.AddSingleton<IObjectStorage, R2ObjectStorage>();
+builder.Services.AddSingleton<IObjectStorage, S3ObjectStorage>();
 builder.Services.AddSingleton<WorkerJobs>();
 builder.Services.AddSingleton<WorkerRunner>();
 

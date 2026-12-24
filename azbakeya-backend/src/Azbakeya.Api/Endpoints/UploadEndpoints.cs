@@ -14,17 +14,17 @@ namespace Azbakeya.Api.Endpoints;
 /// authorised by the one-time token in the URL, the same way a presigned URL is, so it carries no
 /// session and is exempt from the CSRF check that the rest of the API needs.
 ///
-/// Both routes exist only when the API is using <see cref="R2ObjectStorage"/> (see Program.cs);
+/// Both routes exist only when the API is using <see cref="S3ObjectStorage"/> (see Program.cs);
 /// Development keeps its own disk-backed pair in <c>DevUploadEndpoints</c>.
 /// </summary>
 public static class UploadEndpoints
 {
     public static IEndpointRouteBuilder MapUploadEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPut($"{R2ObjectStorage.UploadPath}/{{**key}}", async (
+        app.MapPut($"{S3ObjectStorage.UploadPath}/{{**key}}", async (
             string key, HttpRequest request, IObjectStorage storage, CancellationToken ct) =>
         {
-            if (storage is not R2ObjectStorage remote) return Results.NotFound();
+            if (storage is not S3ObjectStorage remote) return Results.NotFound();
 
             if (!remote.TryAuthorizeUpload(key, request.Query["token"], out var contentType, out var declaredBytes))
                 return Results.Problem("This upload link is not valid any more. Add the photo again.",
@@ -68,10 +68,10 @@ public static class UploadEndpoints
             return Results.NoContent();
         }).AllowAnonymous().WithName("UploadPhoto");
 
-        app.MapGet($"{R2ObjectStorage.UploadPath}/{{**key}}", async (
+        app.MapGet($"{S3ObjectStorage.UploadPath}/{{**key}}", async (
             string key, HttpResponse response, IObjectStorage storage, CancellationToken ct) =>
         {
-            if (storage is not R2ObjectStorage remote) return Results.NotFound();
+            if (storage is not S3ObjectStorage remote) return Results.NotFound();
             if (await remote.OpenReadAsync(key, ct) is not { } found) return Results.NotFound();
 
             // A key's bytes never change (a new upload gets a new key), so the browser may keep them

@@ -108,7 +108,7 @@ Azbakeya is secure, compliant or audited. Every section separates four things:
   `Storage:MaxUploadBytes` and signs that exact number into the URL, so R2 refuses an object larger
   than the one the API approved; the confirm route checks the real size again. Presign requests are
   also limited per account (`RateLimiting:UploadPermitLimit`, 60 per 10 minutes), so a loop cannot
-  mint URLs without bound. Tested in `R2ObjectStorageTests` and `LocalObjectStorageTests`.
+  mint URLs without bound. Tested in `S3ObjectStorageTests` and `LocalObjectStorageTests`.
 - Photo keys are generated server-side under `listings/{listingId}/{random}`, so a client cannot
   choose its own key or overwrite someone else's object.
 

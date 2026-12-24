@@ -7,7 +7,7 @@ public sealed record StoredObject(long SizeBytes, string? ContentType);
 public sealed record StoredObjectInfo(string Key, long SizeBytes, DateTimeOffset LastModified);
 
 /// <summary>
-/// Cloudflare R2 (S3-compatible) object storage. Uploads go straight from the browser to R2 with a
+/// S3-compatible object storage (AWS S3 in production). Uploads go straight from the browser to the bucket with a
 /// short-lived presigned URL; the API never proxies image bytes.
 ///
 /// The size is part of the signature, not a hint. The API only knows what a client says it is about

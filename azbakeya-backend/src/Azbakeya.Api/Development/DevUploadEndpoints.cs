@@ -4,11 +4,11 @@ using Azbakeya.Infrastructure.Storage;
 namespace Azbakeya.Api.Development;
 
 /// <summary>
-/// The two routes that stand in for Cloudflare R2 in Development: a PUT the browser makes with the
+/// The two routes that stand in for S3 in Development: a PUT the browser makes with the
 /// token from the presign route, and a GET that serves the stored bytes back.
 ///
 /// They are mapped only in Development and only when the API is using <see cref="LocalObjectStorage"/>
-/// (see Program.cs), so a deployment with R2 configured never has a writable upload route. The PUT
+/// (see Program.cs), so a deployment with S3 configured never has a writable upload route. The PUT
 /// carries no session: it is the same shape as a presigned S3 URL, and the one-time token is what
 /// authorises it.
 /// </summary>
@@ -45,7 +45,7 @@ public static class DevUploadEndpoints
                         File.Delete(path);
                         return Results.Problem("That image is too large.", statusCode: StatusCodes.Status413PayloadTooLarge);
                     }
-                    // The URL was minted for one exact size, the way R2 checks the content-length in
+                    // The URL was minted for one exact size, the way S3 checks the content-length in
                     // the signature. A file bigger than the one the presign approved is refused.
                     if (written > declaredBytes)
                     {

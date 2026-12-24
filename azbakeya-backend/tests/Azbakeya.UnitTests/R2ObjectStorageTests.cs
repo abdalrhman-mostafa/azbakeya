@@ -9,7 +9,7 @@ namespace Azbakeya.UnitTests;
 /// itself unconfigured, which is what turns the photo routes into a 503 instead of a lost photo.
 /// Development is the one place that is not true, because Program.cs swaps in LocalObjectStorage.
 /// </summary>
-public sealed class R2ObjectStorageTests
+public sealed class S3ObjectStorageTests
 {
     [Fact]
     public void It_Reports_Unconfigured_With_No_Settings()
@@ -18,7 +18,7 @@ public sealed class R2ObjectStorageTests
             .AddInMemoryCollection(new Dictionary<string, string?>())
             .Build();
 
-        using var storage = new R2ObjectStorage(configuration);
+        using var storage = new S3ObjectStorage(configuration);
 
         Assert.False(storage.IsConfigured);
     }
@@ -36,7 +36,7 @@ public sealed class R2ObjectStorageTests
             })
             .Build();
 
-        using var storage = new R2ObjectStorage(configuration);
+        using var storage = new S3ObjectStorage(configuration);
 
         Assert.False(storage.IsConfigured);
     }
@@ -48,7 +48,7 @@ public sealed class R2ObjectStorageTests
         // is connect-src 'self', so the browser refused the PUT before it left the page: every seller
         // published a listing with no photo and no error but a line of small print. The URL has to be
         // a path on this origin, and it has to carry the one-time token that authorises the write.
-        using var storage = new R2ObjectStorage(Configured());
+        using var storage = new S3ObjectStorage(Configured());
 
         var upload = storage.CreateUploadUrl("listings/abc/def.jpg", "image/jpeg", 1234, TimeSpan.FromMinutes(5));
 
@@ -62,7 +62,7 @@ public sealed class R2ObjectStorageTests
     {
         // What the presigned signature used to enforce: the write is allowed for this key, at the
         // content type the API approved, and for no more bytes than the API approved.
-        using var storage = new R2ObjectStorage(Configured());
+        using var storage = new S3ObjectStorage(Configured());
 
         var upload = storage.CreateUploadUrl("listings/abc/def.jpg", "image/png", 4096, TimeSpan.FromMinutes(5));
         var token = upload.Url[(upload.Url.IndexOf("token=", StringComparison.Ordinal) + 6)..];
@@ -80,7 +80,7 @@ public sealed class R2ObjectStorageTests
     [Fact]
     public void An_Expired_Upload_Url_Is_Refused()
     {
-        using var storage = new R2ObjectStorage(Configured());
+        using var storage = new S3ObjectStorage(Configured());
 
         var upload = storage.CreateUploadUrl("listings/abc/def.jpg", "image/jpeg", 1234, TimeSpan.FromMilliseconds(1));
         var token = upload.Url[(upload.Url.IndexOf("token=", StringComparison.Ordinal) + 6)..];
@@ -94,7 +94,7 @@ public sealed class R2ObjectStorageTests
     {
         // Storage:PublicBaseUrl is optional. With it unset the old code returned the object key on its
         // own, which no browser can resolve, so a stored photo rendered as a broken image.
-        using var storage = new R2ObjectStorage(Configured());
+        using var storage = new S3ObjectStorage(Configured());
 
         Assert.Equal("/api/uploads/listings/abc/def.jpg", storage.PublicUrl("listings/abc/def.jpg"));
     }
@@ -105,7 +105,7 @@ public sealed class R2ObjectStorageTests
         // A bucket host in Storage:PublicBaseUrl used to be handed to the browser, and a private
         // bucket answers 403 to every one of those. Photos are read through this API now, whatever
         // the environment still says.
-        using var storage = new R2ObjectStorage(Configured(publicBaseUrl: "https://azbakeya-photos.s3.eu-north-1.amazonaws.com/"));
+        using var storage = new S3ObjectStorage(Configured(publicBaseUrl: "https://azbakeya-photos.s3.eu-north-1.amazonaws.com/"));
 
         Assert.Equal("/api/uploads/listings/abc/def.jpg", storage.PublicUrl("listings/abc/def.jpg"));
     }
@@ -115,7 +115,7 @@ public sealed class R2ObjectStorageTests
     {
         // Rows written before this change carry the bucket's own URL. Reading one back has to find
         // the object, or an edit would treat a stored photo as somebody else's link.
-        using var storage = new R2ObjectStorage(Configured(publicBaseUrl: "https://azbakeya-photos.s3.eu-north-1.amazonaws.com"));
+        using var storage = new S3ObjectStorage(Configured(publicBaseUrl: "https://azbakeya-photos.s3.eu-north-1.amazonaws.com"));
 
         Assert.Equal("listings/abc/def.jpg", storage.ObjectKeyFromUrl(
             "https://azbakeya-photos.s3.eu-north-1.amazonaws.com/listings/abc/def.jpg"));
@@ -126,7 +126,7 @@ public sealed class R2ObjectStorageTests
     [Fact]
     public void A_Presigned_Upload_With_No_Size_Is_Refused()
     {
-        using var storage = new R2ObjectStorage(Configured());
+        using var storage = new S3ObjectStorage(Configured());
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             storage.CreateUploadUrl("listings/abc/def.jpg", "image/jpeg", 0, TimeSpan.FromMinutes(5)));

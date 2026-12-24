@@ -109,6 +109,25 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: eu-north-1
 
+      - name: What the photo bucket holds
+        # Read-only, and it answers the one question a backup cannot: whether the objects the photo
+        # rows point at are still there, and whether versioning would let a deleted one come back.
+        run: |
+          set -euo pipefail
+          bucket="${PHOTO_BUCKET:-azbakeya-photos}"
+          echo "== bucket $bucket"
+          aws s3api head-bucket --bucket "$bucket" && echo "the bucket exists and this key may read it"
+          echo "== versioning"
+          aws s3api get-bucket-versioning --bucket "$bucket" --output json || echo "no versioning configuration readable"
+          echo "== lifecycle"
+          aws s3api get-bucket-lifecycle-configuration --bucket "$bucket" --output json || echo "no lifecycle configuration"
+          echo "== objects"
+          aws s3api list-objects-v2 --bucket "$bucket" --prefix listings/ --max-keys 1000 \
+            --query 'length(Contents || `[]`)' --output text || true
+          echo "== versions under listings/ (if versioning is on)"
+          aws s3api list-object-versions --bucket "$bucket" --prefix listings/ --max-keys 20 \
+            --query 'length(Versions || `[]`)' --output text || true
+
       - name: Verify EC2 is managed by Systems Manager
         run: |
           set -euo pipefail

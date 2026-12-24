@@ -96,12 +96,12 @@ builder.Services.AddHttpClient<IBookVisionProvider, OpenAiBookVisionProvider>();
 builder.Services.AddScoped<ShelfScanService>();
 builder.Services.AddScoped<IFavoriteRepository, FavoriteRepository>();
 builder.Services.AddScoped<IChatRepository, ChatRepository>();
-// Photo storage. R2 when it is configured; otherwise, in Development, the API's own disk, so a
+// Photo storage. S3 when it is configured; otherwise, in Development, the API's own disk, so a
 // checkout with no Cloudflare account can still list a book with photos. Outside Development an
 // unconfigured server keeps the documented 503 rather than writing images to a container's disk.
 builder.Services.AddSingleton<IObjectStorage>(services =>
 {
-    var r2 = new R2ObjectStorage(config);
+    var r2 = new S3ObjectStorage(config);
 
     // Photos are read through this API, never from the bucket: the bucket is private, so a cover
     // URL pointing at it answers 403 for every card in the catalogue. A deployment that still sets
@@ -112,7 +112,7 @@ builder.Services.AddSingleton<IObjectStorage>(services =>
         services.GetRequiredService<ILoggerFactory>().CreateLogger("Storage").LogWarning(
             "Storage__PublicBaseUrl is set to {Base} and is ignored: photos are served from {Path} " +
             "so the bucket can stay private. Remove it from the environment.",
-            ignoredBase, R2ObjectStorage.UploadPath);
+            ignoredBase, S3ObjectStorage.UploadPath);
 
     if (r2.IsConfigured || !isDevelopment) return r2;
 
@@ -120,7 +120,7 @@ builder.Services.AddSingleton<IObjectStorage>(services =>
     services.GetRequiredService<ILoggerFactory>().CreateLogger("Storage").LogWarning(
         "Storage is not configured, so Development keeps uploaded photos on local disk at {Root} and " +
         "serves them from {Path}. Set Storage__Endpoint, Storage__Bucket, Storage__AccessKey and " +
-        "Storage__SecretKey to use Cloudflare R2 instead.", local.Root, LocalObjectStorage.UploadPath);
+        "Storage__SecretKey to use S3 instead.", local.Root, LocalObjectStorage.UploadPath);
     return local;
 });
 builder.Services.AddSingleton<IOutboxWriter, OutboxWriter>();
@@ -411,13 +411,13 @@ app.MapContactEndpoints();
 app.MapCatalogEndpoints();
 app.MapBulkImportEndpoints();
 
-// The local stand-in for R2 exists only where it is registered, and only in Development.
+// The local stand-in for S3 exists only where it is registered, and only in Development.
 if (app.Services.GetRequiredService<IObjectStorage>() is LocalObjectStorage)
     app.MapDevUploadEndpoints();
 
 // With a bucket configured, the browser uploads and reads photos through this API instead of the
 // bucket: the site's CSP is connect-src 'self', so a presigned cross-origin PUT never leaves the page.
-if (app.Services.GetRequiredService<IObjectStorage>() is R2ObjectStorage)
+if (app.Services.GetRequiredService<IObjectStorage>() is S3ObjectStorage)
     app.MapUploadEndpoints();
 app.MapShelfScanEndpoints();
 app.MapEngagementEndpoints();

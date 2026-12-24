@@ -131,7 +131,7 @@ public sealed class WorkerJobs
         "listing.expired"
     };
 
-    /// <summary>Deletes R2 objects under listings/ that no photo row references and that are old enough to be abandoned.</summary>
+    /// <summary>Deletes bucket objects under listings/ that no photo row references and that are old enough to be abandoned.</summary>
     public async Task<JobResult> CleanupOrphanedUploadsAsync(CancellationToken ct, int olderThanHours = 24)
     {
         if (!_storage.IsConfigured) return new JobResult("cleanup-uploads", 0, "object storage is not configured");
@@ -139,17 +139,27 @@ public sealed class WorkerJobs
         var cutoff = DateTimeOffset.UtcNow.AddHours(-olderThanHours);
         var objects = await _storage.ListAsync("listings/", ct);
 
+        // The rows hold URLs, and a URL is not a key: the shape of a photo's public address has
+        // changed once already (018 rewrote every row from the bucket's host to /api/uploads), and
+        // while it was changing this comparison matched nothing and the job deleted objects that
+        // listings still pointed at. So each row is reduced to its object key, through the same
+        // helper the read path uses, and the keys are what the bucket listing is compared against.
         HashSet<string> known;
         using (var db = await _factory.OpenAsync(ct))
         {
-            known = (await db.QueryAsync<string>("select image_url from catalog.listing_photos")).ToHashSet(StringComparer.Ordinal);
+            var urls = await db.QueryAsync<string>("select image_url from catalog.listing_photos");
+            known = urls
+                .Select(url => _storage.ObjectKeyFromUrl(url) ?? url)
+                .Where(key => !string.IsNullOrEmpty(key))
+                .ToHashSet(StringComparer.Ordinal);
         }
 
         var deleted = 0;
         foreach (var item in objects)
         {
             if (item.LastModified > cutoff) continue;
-            if (known.Contains(_storage.PublicUrl(item.Key))) continue;
+            // A key that cannot be read out of a row is never a reason to delete an object.
+            if (known.Contains(item.Key)) continue;
 
             await _storage.DeleteAsync(item.Key, ct);
             deleted++;

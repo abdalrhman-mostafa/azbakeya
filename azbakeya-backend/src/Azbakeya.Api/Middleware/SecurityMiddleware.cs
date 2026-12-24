@@ -46,7 +46,7 @@ public static class SecurityMiddleware
                 return;
             }
 
-            // The Development stand-in for a presigned R2 upload. It is authorised by the one-time
+            // The Development stand-in for a presigned S3 upload. It is authorised by the one-time
             // token in the URL, the same way the presigned URL it replaces is, and it exists only in
             // Development. The double-submit token cannot be sent by a plain presigned PUT.
             if (isDevelopment && path.StartsWith(LocalObjectStorage.UploadPath, StringComparison.OrdinalIgnoreCase))
@@ -59,7 +59,7 @@ public static class SecurityMiddleware
             // the browser refused to send under this site's connect-src 'self', and it is authorised
             // the same way: by a one-time token, not by the session cookie, so CSRF has nothing to
             // check here and the token is the whole of the authority.
-            if (path.StartsWith(Azbakeya.Infrastructure.Storage.R2ObjectStorage.UploadPath, StringComparison.OrdinalIgnoreCase))
+            if (path.StartsWith(Azbakeya.Infrastructure.Storage.S3ObjectStorage.UploadPath, StringComparison.OrdinalIgnoreCase))
             {
                 await next();
                 return;
