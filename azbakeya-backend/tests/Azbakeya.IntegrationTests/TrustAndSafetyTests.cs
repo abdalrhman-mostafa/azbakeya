@@ -107,8 +107,12 @@ public class TrustAndSafetyTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Bookstore_Listing_Cap_Is_Enforced()
+    public async Task A_Store_Lists_Past_The_Old_Ceiling()
     {
+        // There is no listing ceiling any more, and this is the test that says so out loud. It used
+        // to set the account's own cap to one and assert the second listing was refused; now it
+        // sets the same column - the column is still there, unused - and asserts the second and
+        // third listings are created anyway, because nothing reads it.
         var (store, userId) = await RegisterAsync(_factory, "BOOKSTORE");
         await SendAsync(store, HttpMethod.Put, "/api/bookstores/me", new { storeName = "مكتبة صغيرة" });
 
@@ -124,20 +128,23 @@ public class TrustAndSafetyTests : IClassFixture<ApiFactory>
         await ListingAsync(store, "الكتاب الأول");
 
         var (governorateId, districtId) = await TestLocations.FirstAsync(store);
-        var second = await SendAsync(store, HttpMethod.Post, "/api/listings", new
+        for (var i = 2; i <= 3; i++)
         {
-            title = "الكتاب الثاني",
-            language = "ar",
-            genreId = 1,
-            governorateId,
-            districtId,
-            listingType = "SALE",
-            condition = "GOOD",
-            priceEgp = 100m,
-            quantity = 1,
-            sourceMethod = "PHOTO_MANUAL"
-        });
-        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+            var next = await SendAsync(store, HttpMethod.Post, "/api/listings", new
+            {
+                title = $"الكتاب رقم {i}",
+                language = "ar",
+                genreId = 1,
+                governorateId,
+                districtId,
+                listingType = "SALE",
+                condition = "GOOD",
+                priceEgp = 100m,
+                quantity = 1,
+                sourceMethod = "PHOTO_MANUAL"
+            });
+            Assert.Equal(HttpStatusCode.Created, next.StatusCode);
+        }
     }
 
     [Fact]
