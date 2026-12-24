@@ -76,3 +76,7 @@ pnpm-debug.log*
 
 # Screenshots a journey run drops into verify/ - build output, not source.
 verify/*.png
+
+# Local previews of a page that has no real account behind it yet.
+azbakeya-frontend/src/app/preview-store/
+azbakeya-frontend/src/app/ar/preview-store/

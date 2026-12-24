@@ -3,6 +3,7 @@ import { languageAlternates } from "@/lib/seo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookCard } from "@/components/BookCard";
+import { Storefront } from "@/components/Storefront";
 import { SellerBranches, SellerContact } from "@/components/SellerContact";
 import { SellerTypePill, VerifiedPill } from "@/components/Badges";
 import { MapPinIcon } from "@/components/icons";
@@ -35,6 +36,12 @@ export default async function SellerPage({
 
   const listings = await liveListingsBySeller(seller.id);
 
+  // A bookshop is not a person with a profile: it gets its own storefront, and the split is the
+  // point. Everything below this line is the individual seller's page.
+  if (seller.type === "Bookstore") {
+    return <Storefront seller={seller} listings={listings} locale="en" />;
+  }
+
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6">
       <div className="rounded-none bg-white p-6 border border-rule sm:p-8">
@@ -64,12 +71,6 @@ export default async function SellerPage({
             <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-charcoal/85">
               {seller.bio}
             </p>
-            {seller.type === "Bookstore" && seller.planName && (
-              <p className="mt-2 text-[12.5px] text-taupe">
-                On the {seller.planName} plan
-                {seller.planEndsAt ? ` until ${formatDate(seller.planEndsAt)}` : ""}
-              </p>
-            )}
           </div>
 
           <div className="col-span-2 flex flex-wrap gap-2 sm:col-auto">
@@ -97,9 +98,7 @@ export default async function SellerPage({
 
         {listings.length === 0 ? (
           <p className="mt-4 rounded-none bg-oatmeal px-5 py-8 text-center text-[13.5px] text-taupe">
-            {seller.type === "Bookstore"
-              ? "This shop has nothing listed right now."
-              : "This seller has nothing listed right now."}
+            This seller has nothing listed right now.
           </p>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookCard } from "@/components/BookCard";
+import { Storefront } from "@/components/Storefront";
 import { MapPinIcon } from "@/components/icons";
 import { SellerTypePill, VerifiedPill } from "@/components/Badges";
 import { SellerBranches, SellerContact } from "@/components/SellerContact";
@@ -60,6 +61,11 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
   const placeNames = new Map<string, string>();
   for (const district of places.districts) placeNames.set(district.name, district.nameAr || district.name);
   for (const governorate of places.governorates) placeNames.set(governorate.name, governorate.nameAr || governorate.name);
+  // A bookshop gets the storefront, in Arabic, with the same Arabic place names the profile uses.
+  if (seller.type === "Bookstore") {
+    return <Storefront seller={seller} listings={listings} locale="ar" placeNames={placeNames} />;
+  }
+
   const joined = seller.joinedAt
     ? `${t("ar", "seller.joined")} ${formatDate(seller.joinedAt, "ar")}`
     : "";
@@ -84,14 +90,6 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
             </p>
             {seller.bio && (
               <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-charcoal/85">{seller.bio}</p>
-            )}
-            {seller.type === "Bookstore" && seller.planName && (
-              <p className="mt-2 text-[12.5px] text-taupe">
-                {t("ar", "seller.plan").replace("{plan}", seller.planName)}
-                {seller.planEndsAt
-                  ? ` ${t("ar", "seller.planUntil").replace("{date}", formatDate(seller.planEndsAt, "ar"))}`
-                  : ""}
-              </p>
             )}
           </div>
 
@@ -118,7 +116,7 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
 
         {listings.length === 0 ? (
           <p className="mt-4 rounded-none bg-oatmeal px-5 py-8 text-center text-[13.5px] text-taupe">
-            {seller.type === "Bookstore" ? t("ar", "seller.emptyShop") : t("ar", "seller.emptySeller")}
+            {t("ar", "seller.emptySeller")}
           </p>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
