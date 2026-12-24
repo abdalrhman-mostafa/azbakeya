@@ -63,6 +63,8 @@ export interface Seller {
   /** The plan a shop is on, shown on its page the way a promoted book says it is promoted. */
   planName?: string | null;
   planEndsAt?: string | null;
+  /** The shop's own short address, /s/{slug}. Assigned once and never changed. */
+  slug?: string | null;
 }
 
 /**

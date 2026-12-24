@@ -8,7 +8,7 @@ public sealed class BookstoreRepository : IBookstoreRepository
 {
     private const string ProfileColumns = """
         user_id AS UserId, store_name AS StoreName, bio AS Bio, listing_cap AS ListingCap,
-        verified_at AS VerifiedAt, created_at AS CreatedAt
+        verified_at AS VerifiedAt, created_at AS CreatedAt, slug AS Slug
         """;
 
     private const string BranchColumns = """
@@ -37,15 +37,81 @@ public sealed class BookstoreRepository : IBookstoreRepository
             $"select {ProfileColumns} from auth.bookstore_profiles where user_id = @userId", new { userId });
     }
 
+    public async Task<BookstoreProfile?> GetProfileBySlugAsync(string slug, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.QuerySingleOrDefaultAsync<BookstoreProfile>(
+            $"select {ProfileColumns} from auth.bookstore_profiles where slug = @slug", new { slug });
+    }
+
     public async Task<BookstoreProfile> UpsertProfileAsync(Guid userId, string storeName, string? bio, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
+
+        // The short address is given once, when the store is first saved, and the update below never
+        // touches it: a shop that renames itself keeps the address already printed on its wall.
+        var slug = await db.ExecuteScalarAsync<string?>(
+            "select slug from auth.bookstore_profiles where user_id = @userId", new { userId });
+        slug ??= await FreeSlugAsync(db, storeName, ct);
+
         return await db.QuerySingleAsync<BookstoreProfile>($"""
-            insert into auth.bookstore_profiles (user_id, store_name, bio)
-            values (@userId, @storeName, @bio)
+            insert into auth.bookstore_profiles (user_id, store_name, bio, slug)
+            values (@userId, @storeName, @bio, @slug)
             on conflict (user_id) do update set store_name = excluded.store_name, bio = excluded.bio
             returning {ProfileColumns}
-            """, new { userId, storeName, bio });
+            """, new { userId, storeName, bio, slug });
+    }
+
+    /// <summary>
+    /// The first free short address for a name: the name itself, then -2, -3 and so on. Two shops can
+    /// be called the same thing, and the second one gets a suffix rather than an error, because a
+    /// seller who cannot save their store has no way to fix it themselves.
+    /// </summary>
+    private static async Task<string> FreeSlugAsync(System.Data.IDbConnection db, string storeName, CancellationToken ct)
+    {
+        var baseSlug = Slugify(storeName);
+        var candidate = baseSlug;
+        for (var n = 2; ; n++)
+        {
+            var taken = await db.ExecuteScalarAsync<bool>(
+                "select exists (select 1 from auth.bookstore_profiles where slug = @candidate)",
+                new { candidate });
+            if (!taken) return candidate;
+            candidate = $"{baseSlug}-{n}";
+        }
+    }
+
+    /// <summary>
+    /// A name turned into an address: lowercase Latin, Arabic kept as Arabic, everything that is not
+    /// a letter or a digit turned into a single dash, no dash at either end, and short enough to read
+    /// off a sticker. A name that leaves nothing behind still gets an address rather than an error.
+    /// </summary>
+    public static string Slugify(string name)
+    {
+        var builder = new System.Text.StringBuilder(name.Length);
+        var lastWasDash = false;
+        foreach (var raw in name.Trim().ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormC))
+        {
+            var keep = char.IsLetterOrDigit(raw);
+            if (keep)
+            {
+                builder.Append(raw);
+                lastWasDash = false;
+            }
+            else if (!lastWasDash && builder.Length > 0)
+            {
+                builder.Append('-');
+                lastWasDash = true;
+            }
+        }
+
+        var slug = builder.ToString().Trim('-');
+        if (slug.Length > 48)
+        {
+            slug = slug[..48].TrimEnd('-');
+        }
+
+        return slug.Length > 0 ? slug : "store";
     }
 
     public async Task<IReadOnlyList<BookstoreBranch>> GetBranchesAsync(Guid userId, CancellationToken ct)

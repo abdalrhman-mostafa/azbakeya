@@ -38,8 +38,29 @@ public static class BookstoreEndpoints
 
             return Results.Ok(new PublicBookstore(profile.UserId, profile.StoreName, profile.Bio,
                 profile.VerifiedAt is not null, profile.VerifiedAt, active, publicBranches,
-                plan?.PlanName, plan?.EndsAt));
+                plan?.PlanName, plan?.EndsAt, profile.Slug));
         }).WithName("GetBookstore");
+
+        // The short address a shop prints on its wall: /s/{slug}. It resolves to the same public
+        // profile as the id route, so the storefront is one page with two ways in, and the short one
+        // is the one that gets printed.
+        stores.MapGet("/by-slug/{slug}", async (string slug, IBookstoreRepository repo, CancellationToken ct) =>
+        {
+            var profile = await repo.GetProfileBySlugAsync(slug, ct);
+            if (profile is null) return Results.NotFound();
+
+            var branches = await repo.GetBranchesAsync(profile.UserId, ct);
+            var active = await repo.CountActiveListingsAsync(profile.UserId, ct);
+            var publicBranches = branches
+                .Select(b => new PublicBranch(b.Id, b.StoreUserId, b.Label, b.StreetAddress, b.DistrictId,
+                    b.Lat, b.Lng, b.WorkingHours))
+                .ToList();
+            var plan = await repo.GetActivePlanAsync(profile.UserId, ct);
+
+            return Results.Ok(new PublicBookstore(profile.UserId, profile.StoreName, profile.Bio,
+                profile.VerifiedAt is not null, profile.VerifiedAt, active, publicBranches,
+                plan?.PlanName, plan?.EndsAt, profile.Slug));
+        }).WithName("GetBookstoreBySlug");
 
         stores.MapGet("/me", async (HttpContext http, IBookstoreRepository repo, CancellationToken ct) =>
         {

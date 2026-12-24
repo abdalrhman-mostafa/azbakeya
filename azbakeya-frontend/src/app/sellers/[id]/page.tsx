@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { languageAlternates } from "@/lib/seo";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { BookCard } from "@/components/BookCard";
 import { Storefront } from "@/components/Storefront";
 import { SellerBranches, SellerContact } from "@/components/SellerContact";
@@ -33,6 +33,10 @@ export default async function SellerPage({
   const { id } = await params;
   const seller = await liveSeller(id);
   if (!seller) notFound();
+
+  // A shop has a short address now, and that is the one on its sticker. The id route sends people
+  // there permanently instead of serving the same shop at two addresses.
+  if (seller.type === "Bookstore" && seller.slug) permanentRedirect(`/en/s/${seller.slug}`);
 
   const listings = await liveListingsBySeller(seller.id);
 

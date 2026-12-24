@@ -1,7 +1,10 @@
 namespace Azbakeya.Application.Abstractions;
 
 public sealed record BookstoreProfile(
-    Guid UserId, string StoreName, string? Bio, int? ListingCap, DateTimeOffset? VerifiedAt, DateTimeOffset CreatedAt);
+    Guid UserId, string StoreName, string? Bio, int? ListingCap, DateTimeOffset? VerifiedAt, DateTimeOffset CreatedAt,
+    // The store's own short address, /s/{slug}. Assigned once and never changed, so a printed code
+    // keeps working after a rename.
+    string? Slug = null);
 
 public sealed record BookstoreBranch(
     Guid Id, Guid StoreUserId, string? Label, string StreetAddress, short? DistrictId,
@@ -16,11 +19,14 @@ public sealed record PublicBookstore(
     Guid UserId, string StoreName, string? Bio, bool Verified, DateTimeOffset? VerifiedAt,
     int ActiveListings, IReadOnlyList<PublicBranch> Branches,
     // The plan the shop is on, shown on its page the same way a promoted book says it is promoted.
-    string? PlanName = null, DateTimeOffset? PlanEndsAt = null);
+    string? PlanName = null, DateTimeOffset? PlanEndsAt = null, string? Slug = null);
 
 public interface IBookstoreRepository
 {
     Task<BookstoreProfile?> GetProfileAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>The store that owns a short address, or null when nobody does.</summary>
+    Task<BookstoreProfile?> GetProfileBySlugAsync(string slug, CancellationToken ct);
     Task<BookstoreProfile> UpsertProfileAsync(Guid userId, string storeName, string? bio, CancellationToken ct);
     Task<IReadOnlyList<BookstoreBranch>> GetBranchesAsync(Guid userId, CancellationToken ct);
     Task<BookstoreBranch> AddBranchAsync(Guid userId, string? label, string streetAddress, short? districtId,

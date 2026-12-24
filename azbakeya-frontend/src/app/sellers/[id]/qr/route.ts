@@ -25,7 +25,9 @@ export async function GET(
 
   const locale: Locale = request.nextUrl.searchParams.get("locale") === "en" ? "en" : "ar";
   const size = Math.min(2048, Math.max(256, Number(request.nextUrl.searchParams.get("size")) || 1024));
-  const address = `${SITE_URL}${localePath(locale, `/sellers/${id}`)}`;
+  // The same address the page prints: the shop's short one when it has it, the id when it does not.
+  const path = seller.slug ? `/s/${seller.slug}` : `/sellers/${id}`;
+  const address = `${SITE_URL}${localePath(locale, path)}`;
 
   const png = await sharp(Buffer.from(qrSvg(address, 8, 2))).resize(size, size).png().toBuffer();
   const filename = `${seller.name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "shop"}-qr.png`;

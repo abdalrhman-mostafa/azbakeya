@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { BookCard } from "@/components/BookCard";
 import { Storefront } from "@/components/Storefront";
 import { MapPinIcon } from "@/components/icons";
@@ -44,6 +44,9 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const seller = await liveSeller(id);
   if (!seller) notFound();
+
+  // للمتجر عنوان قصير الآن، وهو العنوان المطبوع على ملصقه: هذه الصفحة تحوّل إليه تحويلًا دائمًا.
+  if (seller.type === "Bookstore" && seller.slug) permanentRedirect(`/s/${seller.slug}`);
 
   const listings = await liveListingsBySeller(seller.id);
   const places = await liveLocations();

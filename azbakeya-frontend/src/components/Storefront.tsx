@@ -50,7 +50,9 @@ export function Storefront({
   const place =
     [seller.district, seller.governorate].filter(Boolean).map(placeName).join(ar ? "، " : ", ") ||
     (ar ? "مصر" : "Egypt");
-  const shopPath = `/sellers/${seller.id}`;
+  // The short address is what a shop prints and what a person types off a sticker; the id route
+  // still answers and redirects here, so a code printed before the change keeps working.
+  const shopPath = seller.slug ? `/s/${seller.slug}` : `/sellers/${seller.id}`;
   const shopUrl = `${SITE_URL}${localePath(locale, shopPath)}`;
   const qr = qrSvg(shopUrl, 8, 2);
 
@@ -127,7 +129,7 @@ export function Storefront({
               // The code is generated here from the shop's own address; nothing is fetched to draw it.
               dangerouslySetInnerHTML={{ __html: qr }}
             />
-            <p dir="ltr" className="t-meta mt-3 truncate text-center text-muted">
+            <p dir="ltr" className="t-meta mt-3 break-all text-center text-muted">
               {shopUrl.replace(/^https?:\/\//, "")}
             </p>
             <a

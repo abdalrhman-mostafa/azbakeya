@@ -245,6 +245,18 @@ async function branchPlaces(): Promise<{
   };
 }
 
+/**
+ * The store behind a short address, /s/{slug}. The slug resolves to the account, and everything the
+ * page shows comes from the same reader the id route uses, so the two addresses cannot drift.
+ */
+export async function liveSellerBySlug(slug: string): Promise<Seller | null> {
+  const store = await apiGet<{ userId: string; slug?: string | null }>(
+    `/api/bookstores/by-slug/${encodeURIComponent(slug)}`,
+  );
+  if (!store?.userId) return null;
+  return liveSeller(store.userId);
+}
+
 export async function liveSeller(id: string): Promise<Seller | null> {
   // One call answers the whole seller card: the display name (store name or person), the store bio
   // and its branches. Contact details are deliberately absent: they come from
@@ -269,6 +281,7 @@ export async function liveSeller(id: string): Promise<Seller | null> {
       activeListings: number;
       planName?: string | null;
       planEndsAt?: string | null;
+      slug?: string | null;
       branches: {
         id: string;
         label: string | null;
@@ -309,6 +322,7 @@ export async function liveSeller(id: string): Promise<Seller | null> {
     // Only a shop has a plan; a person's page never shows one.
     planName: store?.planName ?? null,
     planEndsAt: store?.planEndsAt ?? null,
+    slug: store?.slug ?? null,
     branches: branches.map((branch) => {
       const district = branch.districtId === null ? undefined : places?.districts.get(branch.districtId);
       return {
