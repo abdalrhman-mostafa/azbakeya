@@ -13,15 +13,15 @@ export const metadata: Metadata = {
   title: { absolute: "الرسائل — أزبكية" },
   description: "رسائل المشترين وأصحاب الكتب عن عروضك.",
   alternates: {
-    canonical: "/ar/messages",
-    languages: { ar: "/ar/messages", en: "/messages", "x-default": "/ar/messages" },
+    canonical: "/messages",
+    languages: { ar: "/messages", en: "/en/messages", "x-default": "/messages" },
   },
 };
 
 export default async function ArabicMessagesPage({ searchParams }: PageProps<"/messages">) {
   const sp = await searchParams;
   const me = await liveMe();
-  if (!me) redirect("/ar/login?next=/ar/messages");
+  if (!me) redirect("/login?next=/messages");
   const threads = await liveConversationsFor((await cookies()).toString(), me.id);
   const books = await liveListingsByIds(threads.map((thread) => thread.listingId));
   const conversationId = readParam(sp.c);

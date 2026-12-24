@@ -412,3 +412,45 @@ Branch: `fix/critical-defect-pass`.
 | `dotnet/sdk:10.0`: `Azbakeya.UnitTests` | **Passed: 304, Failed: 0, Skipped: 0** |
 | `dotnet/sdk:10.0`: `AuthApiTests` | **Passed: 12, Failed: 0, Skipped: 0** |
 | Ephemeral `azb-b5-pg` container & `azb-b5-net` network cleanup | Completed |
+
+
+---
+
+# Batch 5b — Root Locale Cutover (Arabic at `/`, English at `/en`) & Defect #4 Check
+
+## 1. Changes (Section 1)
+
+- **Root locale cutover (`/` Arabic default, `/en` English):**
+  - [locales.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/lib/i18n/locales.ts): Flipped `LOCALE_PREFIX` to `{ ar: "", en: "/en" }`, normalized `TRANSLATED_ROUTES` / `TRANSLATED_PREFIXES` to bare paths, and updated `hrefFor`, `hasTranslation`, `otherLocalePath`, `pathWithoutLocale`, and `browseBase`.
+  - [use-locale.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/lib/i18n/use-locale.ts): Updated `useLocale()` to return `"en"` only for `/en` and `/en/*`, defaulting to `"ar"` at `/` and bare routes.
+  - [middleware.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/middleware.ts):
+    - Added **301 permanent redirects** from `/ar` → `/` and `/ar/:path*` → `/:path*` (preserving query strings) so indexed Arabic URLs retain SEO equity.
+    - Added **301 permanent redirect** from `/en/admin*` → `/admin`.
+    - Rewrites `/en` and `/en/*` internally to the English bare route tree (`x-locale: "en"`).
+    - Rewrites translated bare paths (`/`, `/browse`, `/books/[id]`, `/sellers/[id]`, etc.) internally to `/ar*` (`x-locale: "ar"`).
+    - Excluded `/api/*`, `/isbn/*`, `/healthz`, `/llms.txt`, and `/books/*/og` from middleware rewriting.
+  - Removed obsolete [src/app/en/[[...path]]/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/en/%5B%5B...path%5D%5D/page.tsx) redirect.
+  - [layout.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/layout.tsx): Reads `x-locale` / `/en` path so `<html>` sets `lang="ar" dir="rtl"` at `/` and `lang="en" dir="ltr"` at `/en/*`.
+  - Updated [SiteNav.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/SiteNav.tsx) (mobile single-char toggle + desktop switch), [ArabicHome.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/ArabicHome.tsx), [BookRow.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/BookRow.tsx), [Catalogue.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/Catalogue.tsx), [FavoritesClient.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/FavoritesClient.tsx), [NotificationsClient.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/NotificationsClient.tsx), and internal links/metadata across `src/app/ar/**/*.tsx` to use bare Arabic paths.
+- **SEO, Sitemap, Robots, `llms.txt`, JSON-LD updates:**
+  - Updated [seo.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/lib/seo.ts), [sitemap.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/sitemap.ts), [robots.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/robots.ts), [llms.txt/route.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/llms.txt/route.ts), [page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/page.tsx), [ar/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/ar/page.tsx), [browse/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/browse/page.tsx), [ar/browse/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/ar/browse/page.tsx), [books/[id]/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/books/%5Bid%5D/page.tsx), [ar/books/[id]/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/ar/books/%5Bid%5D/page.tsx), [sellers/[id]/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/sellers/%5Bid%5D/page.tsx), and [ar/sellers/[id]/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/ar/sellers/%5Bid%5D/page.tsx) so `canonical`, `hreflang` (`ar` → `/...`, `en` → `/en/...`, `x-default` → `/...`), and JSON-LD match the new root-Arabic structure (also fixed [ar/books/[id]/page.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/app/ar/books/%5Bid%5D/page.tsx) to use `buildBookMetaDescription(book, "ar")` and emit `Book` + `BreadcrumbList` JSON-LD).
+- **Defect #4 (Unified cover display rule):**
+  - Verified across [BookCard.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/BookCard.tsx), [BookRow.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/BookRow.tsx), [Catalogue.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/Catalogue.tsx), [CoverView.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/CoverView.tsx), [BookCover.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/BookCover.tsx), [BookGallery.tsx](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/components/BookGallery.tsx), and [dictionary.ts](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/src/lib/i18n/dictionary.ts) (`sell.photosNote`): every card/row/gallery passes `coverUrl` (or `photos[0]`) first and falls back to `/covers/{isbn}` then `/covers/search` then condition plate; sell form wording matches reality.
+
+## 2. Section 7 — Decisions Closed & Open Items
+
+- **Closed — Root `/` locale cutover:** Completed in Batch 5b (Arabic served at `/`, English at `/en`, `301` redirects from `/ar` and `/ar/:path*` to `/` and `/:path*`).
+- **Closed — Defect #12 (QA accounts & removed listings):** Eyad's decision recorded: **archive only (soft-delete/ban via moderation), no manual DB hard delete**.
+- **Still Open (Deliberately Unimplemented Handlers):**
+  - **Push (popup) and Email (Gmail) outbox delivery handlers** in `Azbakeya.Worker` (`process-outbox`): deliberately unimplemented until a push provider / async email queue is wired. Unhandled push/email events are marked `status = 'SKIPPED'` (`processed_at` left `NULL`) with a warning log and `Skipped` counter.
+
+## 3. Verification Results (Docker — `node:22-alpine`)
+
+| Check | Result |
+| --- | --- |
+| `npx next typegen` | **Passed** |
+| `npx tsc --noEmit` | **Passed (0 errors)** |
+| `npm run lint` | **Passed (0 errors, 14 pre-existing warnings)** |
+| `npm run test` | **Passed** |
+| `npm run build` | **Succeeded** |
+| Locale cutover + SEO assertions script | **PASSED** |

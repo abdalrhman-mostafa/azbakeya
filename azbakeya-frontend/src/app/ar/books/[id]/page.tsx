@@ -16,6 +16,15 @@ import { liveListing, liveSeller } from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
 import { liveGenres } from "@/lib/live";
 import { formatCount, formatDate, relativeDays, todayInCairo, joinList } from "@/lib/format";
+import { JsonLd } from "@/components/JsonLd";
+import {
+  buildAlternates,
+  buildBookJsonLd,
+  buildBookMetaDescription,
+  buildBreadcrumbJsonLd,
+  buildOgLocale,
+  SITE_URL,
+} from "@/lib/seo";
 import { cx } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 
@@ -47,15 +56,27 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const book = await liveListing(id);
-  if (!book) return { title: "لم نجد هذا العرض" };
+  if (!book) return { title: "لم نجد هذا العرض", robots: { index: false, follow: false } };
+  const title = `${book.title} — ${book.author} · أزبكية`;
+  const description = buildBookMetaDescription(book, "ar");
+  const ogImage = `${SITE_URL}/books/${book.id}/og`;
   return {
-    title: { absolute: `${book.title} — ${book.author} · أزبكية` },
-    description:
-      book.description.slice(0, 150) ||
-      `نسخة مستعملة من ${book.title} للكاتب ${book.author}.`,
-    alternates: {
-      canonical: `/ar/books/${id}`,
-      languages: { ar: `/ar/books/${id}`, en: `/books/${id}`, "x-default": `/ar/books/${id}` },
+    title: { absolute: title },
+    description,
+    alternates: buildAlternates(`/books/${id}`, `/en/books/${id}`, `/books/${id}`),
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      url: `/books/${id}`,
+      ...buildOgLocale("ar"),
+      images: [{ url: ogImage, width: 1200, height: 630, type: "image/jpeg", alt: title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImage],
     },
   };
 }
@@ -97,11 +118,21 @@ export default async function ArabicBookPage({
   const unavailable = book.status !== "Active";
   const folio =
     typeof book.catalogNo === "number" ? `No. ${String(book.catalogNo).padStart(4, "0")}` : null;
+  const ogImage = `${SITE_URL}/books/${book.id}/og`;
+  const bookJsonLd = buildBookJsonLd(book, seller.name, ogImage);
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "أزبكية", url: "/" },
+    { name: "تصفّح الكتب", url: "/browse" },
+    ...(genreName ? [{ name: genreName, url: `/browse?genre=${encodeURIComponent(book.genre)}` }] : []),
+    { name: book.title, url: `/books/${book.id}` },
+  ]);
 
   return (
     <div className="shell section pb-24">
+      <JsonLd data={bookJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
       <Link
-        href="/ar/browse"
+        href="/browse"
         className="t-label inline-flex items-center gap-1.5 py-1 text-muted transition-colors duration-[140ms] hover:text-brown"
       >
         <ChevronRightIcon size={15} />
@@ -177,7 +208,7 @@ export default async function ArabicBookPage({
           <div className="mt-5">
             {unavailable ? (
               <Link
-                href="/ar/browse"
+                href="/browse"
                 className="inline-flex h-12 items-center justify-center border border-brown px-6 text-[10px] font-medium tracking-[0.2em] uppercase text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2"
               >
                 {tr("book.findSimilar")}

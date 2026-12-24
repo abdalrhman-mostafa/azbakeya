@@ -66,7 +66,7 @@ export function SiteNav() {
   const tr = (id: Parameters<typeof t>[1]) => t(locale, id);
   // The switch only appears on pages that exist in both languages, and it always goes to the same
   // page in the other one, never to a home page.
-  const switchLocale = hasTranslation(pathname) ? otherLocale(pathname.startsWith("/ar") ? "ar" : "en") : null;
+  const switchLocale = hasTranslation(pathname) ? otherLocale(locale) : null;
   const { user, hydrated, hasServerSession, signOut } = useSession();
   // The count comes from the same poll that feeds the bell, so the two never disagree.
   const { messageUnread } = useNotifications();

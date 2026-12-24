@@ -9,8 +9,8 @@ export const metadata: Metadata = {
   title: { absolute: "تسجيل الدخول — أزبكية" },
   description: "سجّل الدخول لترى عروضك وكتبك المحفوظة ورسائلك.",
   alternates: {
-    canonical: "/ar/login",
-    languages: { ar: "/ar/login", en: "/login", "x-default": "/ar/login" },
+    canonical: "/login",
+    languages: { ar: "/login", en: "/en/login", "x-default": "/login" },
   },
   robots: { index: false, follow: false },
 };
@@ -56,7 +56,7 @@ export default async function ArabicLoginPage({ searchParams }: PageProps<"/logi
 
       <p className="mt-5 text-center text-[12.5px] text-taupe">
         العرض مجاني، ولا نأخذ عمولة.{" "}
-        <Link href="/ar/about" className="font-semibold text-charcoal hover:underline">
+        <Link href="/about" className="font-semibold text-charcoal hover:underline">
           كيف يعمل
         </Link>
       </p>

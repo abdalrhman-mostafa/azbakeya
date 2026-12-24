@@ -37,13 +37,13 @@ export async function generateMetadata({
   return {
     title,
     description,
-    alternates: buildAlternates(`/books/${book.id}`),
+    alternates: buildAlternates(`/en/books/${book.id}`, `/en/books/${book.id}`, `/books/${book.id}`),
     openGraph: {
       title,
       description,
       type: "website",
-      url: `/books/${book.id}`,
-      ...buildOgLocale("en", false),
+      url: `/en/books/${book.id}`,
+      ...buildOgLocale("en"),
       images: [{ url: ogImage, width: 1200, height: 630, type: "image/jpeg", alt: title }],
     },
     twitter: {
@@ -81,10 +81,10 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
   const ogImage = `${SITE_URL}/books/${book.id}/og`;
   const bookJsonLd = buildBookJsonLd(book, seller.name, ogImage);
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
-    { name: "Azbakeya", url: "/" },
-    { name: "Browse", url: "/browse" },
-    ...(book.genre ? [{ name: book.genre, url: `/browse?genre=${encodeURIComponent(book.genre)}` }] : []),
-    { name: book.title, url: `/books/${book.id}` },
+    { name: "Azbakeya", url: "/en" },
+    { name: "Browse", url: "/en/browse" },
+    ...(book.genre ? [{ name: book.genre, url: `/en/browse?genre=${encodeURIComponent(book.genre)}` }] : []),
+    { name: book.title, url: `/en/books/${book.id}` },
   ]);
 
   return (

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useNotifications } from "@/components/notifications-store";
 import { t } from "@/lib/i18n/dictionary";
+import { hrefFor } from "@/lib/i18n/locales";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { count } from "@/lib/i18n/plural";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
@@ -29,7 +30,7 @@ export function NotificationsClient() {
     return (
       <p className="text-[13px] leading-relaxed text-taupe">
         <Link
-          href={locale === "ar" ? "/ar/login?next=%2Far%2Fnotifications" : "/login?next=%2Fnotifications"}
+          href={hrefFor(locale, `/login?next=${encodeURIComponent(hrefFor(locale, "/notifications"))}`)}
           className="font-semibold text-brown underline"
         >
           {t(locale, "notifPage.signIn")}

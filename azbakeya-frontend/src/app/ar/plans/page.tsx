@@ -10,8 +10,8 @@ export const metadata: Metadata = {
   description:
     "المكتبة تحصل على صفحة خاصة وكل كتبها في مكان واحد. وعرض الكتاب يبقى مجانيًا للقرّاء.",
   alternates: {
-    canonical: "/ar/plans",
-    languages: { ar: "/ar/plans", en: "/plans", "x-default": "/ar/plans" },
+    canonical: "/plans",
+    languages: { ar: "/plans", en: "/en/plans", "x-default": "/plans" },
   },
 };
 

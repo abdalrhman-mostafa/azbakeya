@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BookCover } from "@/components/BookCover";
 import type { BookListing } from "@/data/types";
 import { has, t, type StringId } from "@/lib/i18n/dictionary";
+import { hrefFor } from "@/lib/i18n/locales";
 import { useLocale } from "@/lib/i18n/use-locale";
 
 /**
@@ -58,7 +59,7 @@ export function BookRow({
     );
 
   return (
-    <Link href={`${locale === "ar" ? "/ar" : ""}/books/${book.id}`} className="book-row group">
+    <Link href={hrefFor(locale, `/books/${book.id}`)} className="book-row group">
       <span className="t-index self-start pt-1">{number}</span>
 
       <div style={viewId ? { viewTransitionName: viewId } : undefined}>

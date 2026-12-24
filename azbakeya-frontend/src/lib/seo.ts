@@ -34,7 +34,7 @@ export function buildOgLocale(locale: SeoLocale, hasBoth = true) {
 }
 
 /**
- * Faceted browse crawl policy (consistent across /browse and /ar/browse):
+ * Faceted browse crawl policy (consistent across /browse and /en/browse):
  * - Unfiltered browse, single `genre`, or single `governorate` (no other facets/sort/page):
  *   index, follow, canonical to that clean URL.
  * - Non-content modifiers (`sort`, `page`, `listingType`, `sellerType`, `language`) without
@@ -43,7 +43,7 @@ export function buildOgLocale(locale: SeoLocale, hasBoth = true) {
  *   combinations: noindex, follow, canonical to the unfiltered browse URL.
  */
 export function browseMetadataPolicy(
-  basePath: "/browse" | "/ar/browse",
+  basePath: "/browse" | "/en/browse",
   params: BrowseParams,
 ): { canonical: string; robots: { index: boolean; follow: boolean } } {
   const has = (v?: string) => Boolean(v && v.trim().length > 0);
@@ -119,13 +119,13 @@ export function buildWebSiteJsonLd(locale: SeoLocale) {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: isAr ? "أزبكية" : "Azbakeya",
-    url: isAr ? `${SITE_URL}/ar` : SITE_URL,
+    url: isAr ? SITE_URL : `${SITE_URL}/en`,
     inLanguage: isAr ? "ar" : "en",
     potentialAction: {
       "@type": "SearchAction",
       target: {
         "@type": "EntryPoint",
-        urlTemplate: `${SITE_URL}${isAr ? "/ar/browse" : "/browse"}?q={search_term_string}`,
+        urlTemplate: `${SITE_URL}${isAr ? "/browse" : "/en/browse"}?q={search_term_string}`,
       },
       "query-input": "required name=search_term_string",
     },

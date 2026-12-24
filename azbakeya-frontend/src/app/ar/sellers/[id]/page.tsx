@@ -8,14 +8,29 @@ import { SellerBranches, SellerContact } from "@/components/SellerContact";
 import { liveListingsBySeller, liveSeller } from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
 import { formatDate } from "@/lib/format";
+import { JsonLd } from "@/components/JsonLd";
+import { buildAlternates, buildBreadcrumbJsonLd, buildOgLocale } from "@/lib/seo";
 import { t } from "@/lib/i18n/dictionary";
 import { cx, pageTitle, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const seller = await liveSeller(id);
-  if (!seller) return { title: t("ar", "seller.notFound") };
-  return { title: seller.name, description: seller.bio };
+  if (!seller) return { title: t("ar", "seller.notFound"), robots: { index: false, follow: false } };
+  const description = seller.bio || `${seller.name} على أزبكية — تصفّح الكتب المعروضة.`;
+  return {
+    title: seller.name,
+    description,
+    alternates: buildAlternates(`/sellers/${seller.id}`, `/en/sellers/${seller.id}`, `/sellers/${seller.id}`),
+    openGraph: {
+      title: seller.name,
+      description,
+      type: "profile",
+      url: `/sellers/${seller.id}`,
+      ...buildOgLocale("ar"),
+    },
+    twitter: { card: "summary", title: seller.name, description },
+  };
 }
 
 /** How many listings, in the bands Arabic counts in. */
@@ -55,6 +70,13 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6">
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: "أزبكية", url: "/" },
+          { name: "تصفّح الكتب", url: "/browse" },
+          { name: seller.name, url: `/sellers/${seller.id}` },
+        ])}
+      />
       <div className="rounded-none bg-white p-6 border border-rule sm:p-8">
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-5 sm:flex sm:flex-wrap sm:items-start sm:gap-5">
           <span className="flex size-16 items-center justify-center border border-rule-2 bg-cream-2 font-display text-[20px] text-brown">
@@ -85,7 +107,7 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
           </div>
 
           <div className="col-span-2 flex flex-wrap gap-2 sm:col-auto">
-            <SellerContact sellerId={seller.id} sellerName={seller.name} path={`/ar/sellers/${seller.id}`} />
+            <SellerContact sellerId={seller.id} sellerName={seller.name} path={`/sellers/${seller.id}`} />
           </div>
         </div>
 
@@ -100,7 +122,7 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
       <section className="mt-10">
         <div className="flex items-end justify-between gap-4">
           <h2 className={sectionTitle}>{listingCount(listings.length)}</h2>
-          <Link href="/ar/browse" className={cx(pillBase, pillSize.sm, pill.oatmeal)}>
+          <Link href="/browse" className={cx(pillBase, pillSize.sm, pill.oatmeal)}>
             {t("ar", "seller.browseAll")}
           </Link>
         </div>

@@ -8,13 +8,13 @@ export const metadata: Metadata = {
   title: { absolute: "أزبكية — سوق الكتب المستعملة في القاهرة" },
   description:
     "أزبكية سوق الكتب المستعملة في مصر. اكتشف كتبًا مستعملة، وتواصل مع البائع مباشرة، واعرض كتبك مجانًا.",
-  alternates: buildAlternates("/ar", "/", "/ar"),
+  alternates: buildAlternates("/", "/en", "/"),
   openGraph: {
     title: "أزبكية — سوق الكتب المستعملة في القاهرة",
     description:
       "أزبكية سوق الكتب المستعملة في مصر. اكتشف كتبًا مستعملة، وتواصل مع البائع مباشرة، واعرض كتبك مجانًا.",
     type: "website",
-    url: "/ar",
+    url: "/",
     ...buildOgLocale("ar"),
   },
   twitter: {

@@ -17,7 +17,7 @@ export default function robots(): MetadataRoute.Robots {
       },
       {
         userAgent: ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"],
-        allow: ["/", "/ar", "/browse", "/ar/browse", "/books/", "/sellers/", "/about", "/ar/about", "/llms.txt"],
+        allow: ["/", "/en", "/browse", "/en/browse", "/books/", "/en/books/", "/sellers/", "/en/sellers/", "/about", "/en/about", "/llms.txt"],
       },
     ],
     sitemap: `${BASE}/sitemap.xml`,

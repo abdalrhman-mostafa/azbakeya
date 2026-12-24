@@ -16,13 +16,13 @@ const BAND_ITEMS = [
 ];
 
 export const metadata: Metadata = {
-  alternates: buildAlternates("/", "/", "/ar"),
+  alternates: buildAlternates("/en", "/en", "/"),
   openGraph: {
     title: "Azbakeya — Give Books a Second Life",
     description:
       "Azbakeya is Egypt's second-hand book marketplace. Discover pre-loved books, contact sellers directly, and list your own books for free.",
     type: "website",
-    url: "/",
+    url: "/en",
     ...buildOgLocale("en"),
   },
   twitter: {

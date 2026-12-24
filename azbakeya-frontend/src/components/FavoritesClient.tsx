@@ -10,7 +10,7 @@ import type { BookListing } from "@/data/types";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
-import { browseBase, hrefFor } from "@/lib/i18n/locales";
+import { hrefFor } from "@/lib/i18n/locales";
 
 export function FavoritesClient({
   books,
@@ -40,7 +40,7 @@ export function FavoritesClient({
           {tr("empty.favoritesBody")}
         </p>
         <Link
-          href={browseBase(locale === "ar" ? "/ar/browse" : "/browse")}
+          href={hrefFor(locale, "/browse")}
           className={cx(pillBase, pillSize.md, pill.coral, "mt-6")}
         >
           {tr("nav.browse")}
@@ -74,7 +74,7 @@ export function FavoritesClient({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
-                    href={`${locale === "ar" ? "/ar" : ""}/books/${book.id}`}
+                    href={hrefFor(locale, `/books/${book.id}`)}
                     className="truncate text-[14.5px] font-semibold text-charcoal hover:underline"
                   >
                     {book.title}
@@ -109,14 +109,14 @@ export function FavoritesClient({
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-sand/60 pt-3">
               {available ? (
                 <Link
-                  href={`${locale === "ar" ? "/ar" : ""}/books/${book.id}`}
+                  href={hrefFor(locale, `/books/${book.id}`)}
                   className={cx(pillBase, pillSize.sm, pill.gradient)}
                 >
                   {tr("listing.contactSeller")}
                 </Link>
               ) : (
                 <Link
-                  href={browseBase(locale === "ar" ? "/ar/browse" : "/browse")}
+                  href={hrefFor(locale, "/browse")}
                   className={cx(pillBase, pillSize.sm, pill.oatmeal)}
                 >
                   {tr("book.findSimilar")}

@@ -39,14 +39,14 @@ export async function generateMetadata({
     sort: readParam(sp.sort),
     page: readParam(sp.page),
   };
-  const policy = browseMetadataPolicy("/browse", params);
+  const policy = browseMetadataPolicy("/en/browse", params);
   const title = params.genre ? `${params.genre} Books` : params.governorate ? `Books in ${params.governorate}` : "Browse Books";
   const description = "Search second-hand books by title, author or ISBN across every Egyptian governorate.";
   return {
     title,
     description,
     robots: policy.robots,
-    alternates: buildAlternates(policy.canonical, policy.canonical, policy.canonical.replace(/^\/browse/, "/ar/browse")),
+    alternates: buildAlternates(policy.canonical, policy.canonical, policy.canonical.replace(/^\/en\/browse/, "/browse")),
     openGraph: { title, description, type: "website", url: policy.canonical, ...buildOgLocale("en") },
     twitter: { card: "summary", title, description },
   };

@@ -8,8 +8,8 @@ export const metadata: Metadata = {
   title: { absolute: "كلمة مرور جديدة — أزبكية" },
   description: "اختر كلمة مرور جديدة لحسابك.",
   alternates: {
-    canonical: "/ar/reset-password",
-    languages: { ar: "/ar/reset-password", en: "/reset-password", "x-default": "/ar/reset-password" },
+    canonical: "/reset-password",
+    languages: { ar: "/reset-password", en: "/en/reset-password", "x-default": "/reset-password" },
   },
   robots: { index: false, follow: false },
 };

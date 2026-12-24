@@ -38,8 +38,10 @@ export const dynamic = "force-dynamic";
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // The path decides the document's language, not a client effect: a document that says "en" on an
   // Arabic page lays out its header, nav and footer left to right whatever the page body says.
-  const pathname = (await headers()).get("x-pathname") ?? "/";
-  const locale = pathname.startsWith("/ar") ? "ar" : "en";
+  const h = await headers();
+  const pathname = h.get("x-pathname") ?? "/";
+  const localeHeader = h.get("x-locale");
+  const locale = localeHeader === "en" || pathname === "/en" || pathname.startsWith("/en/") ? "en" : "ar";
   const initialHasSession = (await cookies()).has("azb_session");
 
   return (

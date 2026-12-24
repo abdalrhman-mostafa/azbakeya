@@ -9,14 +9,14 @@ export const metadata: Metadata = {
   title: { absolute: "ملفي الشخصي — أزبكية" },
   description: "بيانات حسابك، وكيف يصل إليك المشترون.",
   alternates: {
-    canonical: "/ar/profile",
-    languages: { ar: "/ar/profile", en: "/profile", "x-default": "/ar/profile" },
+    canonical: "/profile",
+    languages: { ar: "/profile", en: "/en/profile", "x-default": "/profile" },
   },
 };
 
 export default async function ArabicProfilePage() {
   const me = await apiGetServer<{ user: ProfileUser }>("/api/auth/me");
-  if (!me) redirect("/ar/login?next=/ar/profile");
+  if (!me) redirect("/login?next=/profile");
 
   const locations = await liveLocations();
 

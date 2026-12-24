@@ -21,13 +21,13 @@ export async function generateMetadata({
   return {
     title: seller.name,
     description,
-    alternates: buildAlternates(`/sellers/${seller.id}`),
+    alternates: buildAlternates(`/en/sellers/${seller.id}`, `/en/sellers/${seller.id}`, `/sellers/${seller.id}`),
     openGraph: {
       title: seller.name,
       description,
       type: "profile",
-      url: `/sellers/${seller.id}`,
-      ...buildOgLocale("en", false),
+      url: `/en/sellers/${seller.id}`,
+      ...buildOgLocale("en"),
     },
     twitter: { card: "summary", title: seller.name, description },
   };
@@ -46,9 +46,9 @@ export default async function SellerPage({
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6">
       <JsonLd
         data={buildBreadcrumbJsonLd([
-          { name: "Azbakeya", url: "/" },
-          { name: "Browse", url: "/browse" },
-          { name: seller.name, url: `/sellers/${seller.id}` },
+          { name: "Azbakeya", url: "/en" },
+          { name: "Browse", url: "/en/browse" },
+          { name: seller.name, url: `/en/sellers/${seller.id}` },
         ])}
       />
       <div className="rounded-none bg-white p-6 border border-rule sm:p-8">
@@ -87,7 +87,7 @@ export default async function SellerPage({
           </div>
 
           <div className="col-span-2 flex flex-wrap gap-2 sm:col-auto">
-            <SellerContact sellerId={seller.id} sellerName={seller.name} path={`/sellers/${seller.id}`} />
+            <SellerContact sellerId={seller.id} sellerName={seller.name} path={`/en/sellers/${seller.id}`} />
           </div>
         </div>
 

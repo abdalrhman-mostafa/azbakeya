@@ -7,8 +7,8 @@ export const metadata: Metadata = {
   title: { absolute: "الإشعارات — أزبكية" },
   description: "رسائل جديدة، وعروض تبادل، وأي تغيير على عروضك.",
   alternates: {
-    canonical: "/ar/notifications",
-    languages: { ar: "/ar/notifications", en: "/notifications", "x-default": "/ar/notifications" },
+    canonical: "/notifications",
+    languages: { ar: "/notifications", en: "/en/notifications", "x-default": "/notifications" },
   },
 };
 

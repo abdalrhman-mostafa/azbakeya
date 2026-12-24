@@ -11,26 +11,26 @@ export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
-  const both = { ar: `${BASE}/ar`, en: `${BASE}/`, "x-default": `${BASE}/ar` };
-  const browse = { ar: `${BASE}/ar/browse`, en: `${BASE}/browse`, "x-default": `${BASE}/ar/browse` };
-  const sell = { ar: `${BASE}/ar/sell`, en: `${BASE}/sell`, "x-default": `${BASE}/ar/sell` };
-  const favorites = { ar: `${BASE}/ar/favorites`, en: `${BASE}/favorites`, "x-default": `${BASE}/ar/favorites` };
-  const about = { ar: `${BASE}/ar/about`, en: `${BASE}/about`, "x-default": `${BASE}/ar/about` };
-  const plans = { ar: `${BASE}/ar/plans`, en: `${BASE}/plans`, "x-default": `${BASE}/ar/plans` };
+  const both = { ar: `${BASE}/`, en: `${BASE}/en`, "x-default": `${BASE}/` };
+  const browse = { ar: `${BASE}/browse`, en: `${BASE}/en/browse`, "x-default": `${BASE}/browse` };
+  const sell = { ar: `${BASE}/sell`, en: `${BASE}/en/sell`, "x-default": `${BASE}/sell` };
+  const favorites = { ar: `${BASE}/favorites`, en: `${BASE}/en/favorites`, "x-default": `${BASE}/favorites` };
+  const about = { ar: `${BASE}/about`, en: `${BASE}/en/about`, "x-default": `${BASE}/about` };
+  const plans = { ar: `${BASE}/plans`, en: `${BASE}/en/plans`, "x-default": `${BASE}/plans` };
 
   const entries: MetadataRoute.Sitemap = [
     { url: `${BASE}/`, lastModified: now, changeFrequency: "daily", priority: 1, alternates: { languages: both } },
-    { url: `${BASE}/ar`, lastModified: now, changeFrequency: "daily", priority: 1, alternates: { languages: both } },
+    { url: `${BASE}/en`, lastModified: now, changeFrequency: "daily", priority: 1, alternates: { languages: both } },
     { url: `${BASE}/browse`, lastModified: now, changeFrequency: "daily", priority: 0.9, alternates: { languages: browse } },
-    { url: `${BASE}/ar/browse`, lastModified: now, changeFrequency: "daily", priority: 0.9, alternates: { languages: browse } },
+    { url: `${BASE}/en/browse`, lastModified: now, changeFrequency: "daily", priority: 0.9, alternates: { languages: browse } },
     { url: `${BASE}/sell`, changeFrequency: "monthly", priority: 0.7, alternates: { languages: sell } },
-    { url: `${BASE}/ar/sell`, changeFrequency: "monthly", priority: 0.7, alternates: { languages: sell } },
+    { url: `${BASE}/en/sell`, changeFrequency: "monthly", priority: 0.7, alternates: { languages: sell } },
     { url: `${BASE}/favorites`, changeFrequency: "weekly", priority: 0.4, alternates: { languages: favorites } },
-    { url: `${BASE}/ar/favorites`, changeFrequency: "weekly", priority: 0.4, alternates: { languages: favorites } },
+    { url: `${BASE}/en/favorites`, changeFrequency: "weekly", priority: 0.4, alternates: { languages: favorites } },
     { url: `${BASE}/about`, changeFrequency: "monthly", priority: 0.5, alternates: { languages: about } },
-    { url: `${BASE}/ar/about`, changeFrequency: "monthly", priority: 0.5, alternates: { languages: about } },
+    { url: `${BASE}/en/about`, changeFrequency: "monthly", priority: 0.5, alternates: { languages: about } },
     { url: `${BASE}/plans`, changeFrequency: "monthly", priority: 0.4, alternates: { languages: plans } },
-    { url: `${BASE}/ar/plans`, changeFrequency: "monthly", priority: 0.4, alternates: { languages: plans } },
+    { url: `${BASE}/en/plans`, changeFrequency: "monthly", priority: 0.4, alternates: { languages: plans } },
   ];
 
   // Genre browse pages (both locales)
@@ -38,28 +38,32 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const genre of genres) {
     const q = encodeURIComponent(genre.nameEn);
     const alts = {
-      ar: `${BASE}/ar/browse?genre=${q}`,
-      en: `${BASE}/browse?genre=${q}`,
-      "x-default": `${BASE}/ar/browse?genre=${q}`,
+      ar: `${BASE}/browse?genre=${q}`,
+      en: `${BASE}/en/browse?genre=${q}`,
+      "x-default": `${BASE}/browse?genre=${q}`,
     };
     entries.push(
       { url: `${BASE}/browse?genre=${q}`, lastModified: now, changeFrequency: "daily", priority: 0.7, alternates: { languages: alts } },
-      { url: `${BASE}/ar/browse?genre=${q}`, lastModified: now, changeFrequency: "daily", priority: 0.7, alternates: { languages: alts } },
+      { url: `${BASE}/en/browse?genre=${q}`, lastModified: now, changeFrequency: "daily", priority: 0.7, alternates: { languages: alts } },
     );
   }
 
-  // Published (ACTIVE) listings — paginated up to 500 to keep generation bounded.
+  // Published (ACTIVE) listings — both locales
   const pageSize = 60;
   for (let page = 1; page <= 10; page++) {
     const res = await liveListings(`page=${page}&pageSize=${pageSize}&sort=newest`);
     if (!res.reachable || res.listings.length === 0) break;
     for (const book of res.listings) {
-      entries.push({
-        url: `${BASE}/books/${book.id}`,
-        lastModified: book.listedAt ? new Date(book.listedAt) : now,
-        changeFrequency: "weekly",
-        priority: 0.8,
-      });
+      const alts = {
+        ar: `${BASE}/books/${book.id}`,
+        en: `${BASE}/en/books/${book.id}`,
+        "x-default": `${BASE}/books/${book.id}`,
+      };
+      const lastModified = book.listedAt ? new Date(book.listedAt) : now;
+      entries.push(
+        { url: `${BASE}/books/${book.id}`, lastModified, changeFrequency: "weekly", priority: 0.8, alternates: { languages: alts } },
+        { url: `${BASE}/en/books/${book.id}`, lastModified, changeFrequency: "weekly", priority: 0.8, alternates: { languages: alts } },
+      );
     }
     if (res.listings.length < pageSize || page * pageSize >= res.total) break;
   }
