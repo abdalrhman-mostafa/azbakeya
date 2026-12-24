@@ -1,12 +1,19 @@
-# The browser journeys against the live site, once a week.
+# The browser journeys against the live site, at noon and at midnight Cairo time.
 #
-# He asked for the journeys to be there so they do a test, but only at midnight: "لي متخليها عادي
-# موجوده علشان يعمل تيست بس تبقي 12 بليل بس". journeys.yml already runs the full set on its own
+# He asked for the journeys to be there so they do a test, and then for them twice a day: "عايزه
+# مرتين في اليوم الساعة 12" - noon and midnight. journeys.yml already runs the full set on its own
 # stack, off the push gate. This is the other half - the site that is actually serving people, walked
-# like a reader walks it, so a break that only exists in production is caught by morning.
+# like a reader walks it, so a break that only exists in production is caught within twelve hours.
 #
 # It is deliberately cheap: no database, no .NET build, no site build. One npm install for the
 # browser client and two runs of the harness, about three minutes instead of fifteen.
+#
+# The cost, written down rather than discovered later: two runs a day at about fifteen minutes is
+# roughly thirty minutes a day, about two hundred and forty over the eight days left in the month.
+# That is affordable here for one reason only - the repository is public, and standard runners are
+# free on a public repository, so none of it is charged to the account's monthly allowance. On a
+# private repository the same schedule would not fit beside the pushes: it would have to drop to
+# once a day, or the push jobs would have to get cheaper first.
 #
 # Which journeys: the ones that only read. The rest sign in as seeded sellers, post listings, send
 # messages and file reports - they need the fixtures a seeded database has and they write, which is
@@ -16,13 +23,13 @@ name: Browser journeys on the live site
 
 on:
   schedule:
-    # Sunday 01:00 UTC, which is 03:00 in Cairo: after the backup, while nobody is reading.
+    # Noon and midnight in Cairo. Cairo is UTC+2 (UTC+3 under summer time), so noon is 10:00 UTC
+    # and midnight is 22:00 UTC. The two fires are twelve hours apart on the clock rather than at a
+    # fixed UTC hour that would drift by an hour twice a year.
     #
-    # Weekly, not nightly. Fifteen minutes a night is four hundred and fifty a month, and the
-    # account's monthly Actions allowance cannot carry it beside the pushes. The trade is written
-    # down rather than discovered later: a break that only exists in production is now found on
-    # Sunday morning instead of the next morning. workflow_dispatch runs it any night it is wanted.
-    - cron: '0 1 * * 0'
+    # Twice a day, not weekly: a break that only exists in production is found within twelve hours
+    # instead of by the next Sunday. workflow_dispatch runs it whenever it is wanted in between.
+    - cron: '0 10,22 * * *'
   workflow_dispatch:
 
 permissions:

@@ -197,21 +197,25 @@ await flow('home', async (page, rec, bag) => {
 
 await flow('browse-filters-and-search', async (page, rec, bag) => {
   bag.anon = true;
-  await page.goto(BASE + '/browse', { waitUntil: 'domcontentloaded' });
+  // The genre chips this journey reads are the uppercase English ones, and Arabic is the site at
+  // its bare address now, so the English catalogue is where they live.
+  await page.goto(BASE + '/en/browse', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
   const chips = () => page.locator('button').evaluateAll(bs => bs
     .map(b => b.innerText.replace(/\s+/g, ' ').trim())
     .filter(t => /^[A-Z][A-Z &]+ \d+$/.test(t)));
-  const before = await page.locator('a[href^="/books/"]').count();
+  // The English catalogue links its books under /en, so the cards are found by the part of the
+  // address that does not move rather than by the prefix that does.
+  const before = await page.locator('a[href*="/books/"]').count();
   const genres = await chips();
-  if (!genres.length) fail('no genre chips on /browse');
+  if (!genres.length) fail('no genre chips on /en/browse');
   // The chips are the genre filter's entry point; the filter itself is the genre query the chip
   // writes, so this drives the same path without depending on which copy of the chip is on screen.
   const genre = genres[0].replace(/ \d+$/, '');
   const expected = Number(genres[0].match(/(\d+)$/)[1]);
-  await page.goto(BASE + '/browse?genre=' + encodeURIComponent(titleCase(genre)), { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + '/en/browse?genre=' + encodeURIComponent(titleCase(genre)), { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
-  const after = await page.locator('a[href^="/books/"]').count();
+  const after = await page.locator('a[href*="/books/"]').count();
   // A page holds eight cards, so the count that proves the filter is the catalogue's total for the
   // genre, which is what the chip itself counted.
   const filtered = await (await page.request.get(BASE + '/api/listings?genreId=' + (await genreId(page, genre)) + '&pageSize=1')).json();
@@ -230,7 +234,9 @@ await flow('browse-filters-and-search', async (page, rec, bag) => {
 await flow('listing-detail-and-contact', async (page, rec, bag) => {
   bag.anon = true;
   const listing = await firstListing(page);
-  await page.goto(BASE + '/books/' + listing.id, { waitUntil: 'domcontentloaded' });
+  // The button this journey clicks says "Contact Seller", which is the English label on the
+  // English page; the Arabic page at the bare address says something else.
+  await page.goto(BASE + '/en/books/' + listing.id, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
   const body = await text(page);
   if (!body.includes(listing.title.slice(0, 12))) fail('the listing page does not show its title');
@@ -670,7 +676,8 @@ await flow('home-shelf-moves-and-comes-back', async (page, rec, bag) => {
   // with a pointer, checks the caption and the arrows followed it, then brings it back with the
   // Previous button and checks the rail is where it started.
   bag.anon = true;
-  await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+  // The arrows are found by their English names, so this walks the English home.
+  await page.goto(BASE + '/en', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
   const track = page.locator('.shelf-track').first();
   if (!(await track.count())) fail('the home page has no shelf to drag');
@@ -968,9 +975,9 @@ await flow('admin-console-for-an-admin', async (page, rec, bag) => {
 
 await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
   // A reader who is reading Arabic should still be reading Arabic after every click: opening a
-  // book, signing in, opening the account menu, and switching language. The text on a page can be
-  // right-to-left and the reader still lose their language one link later, which is what happened
-  // twice, so this journey checks the address at each step rather than the words.
+  // book, signing in, opening the account menu, and switching language. Arabic lives at the bare
+  // address and English under /en, so every address here is checked for the /en prefix it must not
+  // have, not for an /ar prefix it used to have.
   const at = () => page.url().replace(BASE, '');
   const expectUrl = (want, where) => {
     const got = at();
@@ -979,29 +986,29 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
   const isArabic = async () => (await page.evaluate(() => document.documentElement.lang || '')).startsWith('ar');
 
   // 1. The Arabic home.
-  await page.goto(BASE + '/ar', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(900);
-  expectUrl('/ar', 'the Arabic home');
+  expectUrl('/', 'the Arabic home');
   if (!(await isArabic())) rec.issues.push('the Arabic home does not say it is Arabic');
 
   // 2. A book opened from the Arabic catalogue stays Arabic.
-  await page.goto(BASE + '/ar/browse', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + '/browse', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
-  expectUrl('/ar/browse', 'the Arabic catalogue');
-  const firstBook = page.locator('a[href^="/ar/books/"]').first();
+  expectUrl('/browse', 'the Arabic catalogue');
+  const firstBook = page.locator('a[href^="/books/"]').first();
   if (!(await firstBook.count())) {
     rec.issues.push('the Arabic catalogue offers no book link that stays in Arabic');
   } else {
     const href = await firstBook.getAttribute('href');
     await firstBook.click();
     await page.waitForTimeout(1400);
-    if (!/^\/ar\/books\/[^/]+$/.test(at())) rec.issues.push('a book opened from Arabic left Arabic: ' + at());
+    if (!/^\/books\/[^/]+$/.test(at())) rec.issues.push('a book opened from Arabic left Arabic: ' + at());
     if (href && at() !== href) rec.issues.push('the book link said ' + href + ' and went to ' + at());
     if (!(await isArabic())) rec.issues.push('the Arabic book page does not say it is Arabic');
   }
 
   // 3. Signing in from an Arabic page comes back to it.
-  await page.goto(BASE + '/ar', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(700);
   // At phone width the sign-in link lives in the drawer, so open it first when the link is hidden.
   async function openDrawerIfNeeded(selector) {
@@ -1033,21 +1040,21 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
       await page.keyboard.press('Enter');
     }
   }
-  // The Arabic header sends the reader to the Arabic sign-in, not the English one: the link carries
-  // the locale as well as the destination.
-  const signIn = await openDrawerIfNeeded('a[href^="/ar/login"], a[href^="/login"]');
+  // Arabic is the site at its bare address now, so the Arabic header's sign-in is /login and the
+  // English one is /en/login. A link that carries the reader into /en is the bug this checks for.
+  const signIn = await openDrawerIfNeeded('a[href^="/login"]');
   if (!(await signIn.count())) {
     rec.issues.push('the Arabic header offers no sign-in link');
   } else {
     const signInHref = await signIn.getAttribute('href');
-    if (!/^\/ar\/login/.test(signInHref || '')) {
+    if (!/^\/login/.test(signInHref || '') || /^\/en\/login/.test(signInHref || '')) {
       rec.issues.push('the Arabic header sends the reader to the English sign-in: ' + signInHref);
     }
     await pressOrClick(signIn);
     await page.waitForTimeout(900);
     const loginUrl = at();
-    if (!/^\/ar\/login/.test(loginUrl)) rec.issues.push('the Arabic sign-in link went to ' + loginUrl);
-    if (!/next=%2Far|next=\/ar/.test(loginUrl)) {
+    if (!/^\/login/.test(loginUrl) || /^\/en\/login/.test(loginUrl)) rec.issues.push('the Arabic sign-in link went to ' + loginUrl);
+    if (!/next=%2F(?!en)|next=\/(?!en)/.test(loginUrl)) {
       rec.issues.push('the sign-in link from Arabic carries no return path: ' + loginUrl);
     }
     await page.fill('input[name=email]', 'nour.hassan@azbakeya.test');
@@ -1058,11 +1065,11 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
     ]);
     await page.waitForTimeout(1600);
     // The return path the Arabic sign-in carried is what brings the reader back to /ar.
-    expectUrl('/ar', 'signing in from the Arabic home');
+    expectUrl('/', 'signing in from the Arabic home');
   }
 
   // 4. The account menu keeps a signed-in Arabic reader in Arabic where the page exists.
-  await page.goto(BASE + '/ar', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   // The account menu is the desktop menu; at phone width the same links live in the drawer, so the
   // journey follows whichever one this width shows.
@@ -1072,12 +1079,12 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
     const burger = page.locator('button[aria-label="Open menu"]').first();
     if (await burger.count()) { await burger.click(); await page.waitForTimeout(500); }
     const drawerLinks = await page.locator('nav[aria-label="Mobile"] a').evaluateAll(nodes => nodes.map(n => n.getAttribute('href')));
-    for (const want of ['/ar/dashboard', '/ar/messages', '/ar/favorites']) {
+    for (const want of ['/dashboard', '/messages', '/favorites']) {
       if (!drawerLinks.includes(want)) rec.issues.push(`the Arabic drawer does not offer ${want} (saw ${drawerLinks.join(', ')})`);
     }
-    if (!drawerLinks.includes('/ar/profile')) rec.issues.push('the Arabic drawer does not offer /ar/profile (saw ' + drawerLinks.join(', ') + ')');
-    for (const want of ['/ar/dashboard', '/ar/messages', '/ar/favorites']) {
-      await page.goto(BASE + '/ar', { waitUntil: 'domcontentloaded' });
+    if (!drawerLinks.includes('/profile')) rec.issues.push('the Arabic drawer does not offer /profile (saw ' + drawerLinks.join(', ') + ')');
+    for (const want of ['/dashboard', '/messages', '/favorites']) {
+      await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(900);
       const open = page.locator('button[aria-label="Open menu"]').first();
       if (await open.count()) { await open.click(); await page.waitForTimeout(400); }
@@ -1096,15 +1103,15 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
       rec.issues.push('the account menu did not open');
     } else {
       const links = await panel.locator('a').evaluateAll(nodes => nodes.map(n => n.getAttribute('href')));
-      const arabicPages = ['/ar/dashboard', '/ar/messages', '/ar/favorites'];
+      const arabicPages = ['/dashboard', '/messages', '/favorites'];
       for (const want of arabicPages) {
         if (!links.includes(want)) rec.issues.push(`the Arabic account menu does not offer ${want} (saw ${links.join(', ')})`);
       }
       // The profile page has an Arabic twin now, so the Arabic menu must use it.
-      const profile = links.find(h => h === '/profile' || h === '/ar/profile');
-      if (profile !== '/ar/profile') rec.issues.push('the Arabic account menu does not point at /ar/profile (saw ' + String(profile) + ')');
-      for (const want of ['/ar/dashboard', '/ar/messages', '/ar/favorites']) {
-        await page.goto(BASE + '/ar', { waitUntil: 'domcontentloaded' });
+      const profile = links.find(h => h === '/profile' || h === '/en/profile');
+      if (profile !== '/profile') rec.issues.push('the Arabic account menu does not point at /profile (saw ' + String(profile) + ')');
+      for (const want of ['/dashboard', '/messages', '/favorites']) {
+        await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
         await page.waitForTimeout(900);
         await page.locator('button[aria-controls="account-panel"]').first().click();
         await page.waitForTimeout(400);
@@ -1117,7 +1124,7 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
   }
 
   // 5. The language switch lands on the same page in the other language, not on a home page.
-  await page.goto(BASE + '/ar/browse', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + '/browse', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   // At phone width the switch lives in the drawer, so it needs the same open-first treatment.
   const switcher = await openDrawerIfNeeded('a[hrefLang="en"]');
@@ -1126,12 +1133,12 @@ await flow('arabic-navigation-stays-arabic', async (page, rec, bag) => {
   } else {
     await pressOrClick(switcher);
     await page.waitForTimeout(1400);
-    expectUrl('/browse', 'the switch from the Arabic catalogue');
+    expectUrl('/en/browse', 'the switch from the Arabic catalogue');
     const back = await openDrawerIfNeeded('a[hrefLang="ar"]');
     if (await back.count()) {
       await pressOrClick(back);
       await page.waitForTimeout(1400);
-      expectUrl('/ar/browse', 'the switch back from the English catalogue');
+      expectUrl('/browse', 'the switch back from the English catalogue');
     } else {
       rec.issues.push('the English catalogue offers no switch back to Arabic');
     }
