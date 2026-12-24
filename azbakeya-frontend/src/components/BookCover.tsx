@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 import type { PlateTone } from "@/data/types";
 import { cx } from "@/lib/ui";
 
@@ -121,9 +123,12 @@ export function BookCover({
   isbn?: string;
   size?: keyof typeof TITLE;
   className?: string;
-  /** "View listing", shown on hover over the cover instead of always sitting there. */
+  /** The overlay shown on hover over the cover, in the reader's language. */
   action?: boolean;
 }) {
+  // The overlay is a word, so it comes from the dictionary: it was a hardcoded "View listing" and
+  // showed in English on every Arabic page.
+  const locale = useLocale();
   const sources = coverSources({ coverUrl, isbn, title, author, size });
   const scaleKey: SizeKey = size === "sm" ? "S" : size === "lg" ? "L" : "M";
   const [attempt, setAttempt] = useState(0);
@@ -153,7 +158,7 @@ export function BookCover({
             <img
               ref={imgRef}
               src={src}
-              alt={`Cover of ${title}`}
+              alt=""
               width={PIXELS[scaleKey].width}
               height={PIXELS[scaleKey].height}
               loading="lazy"
@@ -211,7 +216,7 @@ export function BookCover({
 
         {action && (
           <span aria-hidden="true" className="cover-action">
-            View listing
+            {t(locale, "sell.viewListing")}
           </span>
         )}
       </div>

@@ -62,6 +62,12 @@ export function Shelf({
   useEffect(() => {
     const track = trackRef.current;
     if (!track || books.length < 2) return;
+    // The drag engine is written for a left-to-right track: it scrolls the element and translates
+    // every slide by the same amount, and in a right-to-left track those two cancel out - the
+    // caption advanced while the shelf stood still. In Arabic the native scroller already speaks
+    // RTL: it starts at the right edge, a leftward swipe moves toward the next book, and the arrows
+    // below are mirrored to match. So the engine stays for English only.
+    if (rtl) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     // The engine counts in slides, not pixels, so one pixel of drag has to equal one slide width.
@@ -144,7 +150,7 @@ export function Shelf({
       sliderRef.current = null;
       delete track.dataset.drag;
     };
-  }, [books.length]);
+  }, [books.length, rtl]);
 
   // Without the drag engine the track is a native scroller: the caption follows scrollLeft.
   const onScroll = useCallback(() => {
@@ -152,9 +158,29 @@ export function Shelf({
     if (!track || sliderRef.current) return;
     const slide = track.firstElementChild as HTMLElement | null;
     if (!slide) return;
-    const index = Math.round(track.scrollLeft / Math.max(slide.offsetWidth, 1));
+    // A right-to-left scroller starts at 0 on the right edge and counts backwards, so the distance
+    // travelled is the absolute value either way.
+    const travelled = rtl ? Math.abs(track.scrollLeft) : track.scrollLeft;
+    const index = Math.round(travelled / Math.max(slide.offsetWidth, 1));
     setSettled(Math.max(0, Math.min(index, books.length - 1)));
-  }, [books.length]);
+    // The two arrows are told where the rail is here as well as in the drag engine's loop: without
+    // this, the native path left Previous disabled for good and More enabled at the end.
+    const max = track.scrollWidth - track.clientWidth;
+    setAtStart(travelled <= 1);
+    setAtEnd(travelled >= max - 1);
+  }, [books.length, rtl]);
+
+  // The native path has no engine loop to tell the arrows where they are, so the position is read
+  // once on mount as well as on every scroll.
+  useEffect(() => {
+    if (books.length < 2) return;
+    const track = trackRef.current;
+    if (!track) return;
+    const travelled = rtl ? Math.abs(track.scrollLeft) : track.scrollLeft;
+    const max = track.scrollWidth - track.clientWidth;
+    setAtStart(travelled <= 1);
+    setAtEnd(travelled >= max - 1);
+  }, [books.length, rtl]);
 
   const step = useCallback((direction: -1 | 1) => {
     const slider = sliderRef.current;
@@ -166,25 +192,33 @@ export function Shelf({
     const track = trackRef.current;
     const slide = track?.firstElementChild as HTMLElement | null;
     if (!track || !slide) return;
-    track.scrollBy({ left: direction * (slide.offsetWidth + 20), behavior: "smooth" });
-  }, []);
+    // "Next" is towards the next book, and in Arabic the next book is to the left, which in an RTL
+    // scroller means a negative offset rather than a positive one.
+    const distance = slide.offsetWidth + 20;
+    track.scrollBy({ left: rtl ? -direction * distance : direction * distance, behavior: "smooth" });
+  }, [rtl]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "ArrowRight") {
+    // Right and Left are the arrows the reader sees, not the letters on the keyboard: in Arabic
+    // the arrow that advances points left, so Left is what moves the shelf forward.
+    const forward = rtl ? "ArrowLeft" : "ArrowRight";
+    const back = rtl ? "ArrowRight" : "ArrowLeft";
+    if (event.key === forward) {
       event.preventDefault();
       step(1);
-    } else if (event.key === "ArrowLeft") {
+    } else if (event.key === back) {
       event.preventDefault();
       step(-1);
     } else if (event.key === "Home") {
       event.preventDefault();
       sliderRef.current?.goToIndex(0);
+      // Home is the first book: the right edge in Arabic, which is scrollLeft 0 there too.
       trackRef.current?.scrollTo({ left: 0, behavior: "smooth" });
     } else if (event.key === "End") {
       event.preventDefault();
       sliderRef.current?.goToIndex(books.length - 1);
       const track = trackRef.current;
-      if (track) track.scrollTo({ left: track.scrollWidth, behavior: "smooth" });
+      if (track) track.scrollTo({ left: rtl ? -track.scrollWidth : track.scrollWidth, behavior: "smooth" });
     }
   };
 

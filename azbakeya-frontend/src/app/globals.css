@@ -465,6 +465,30 @@
   }
 }
 
+/* The gap and the spines are physical, so Arabic needs the mirror of them: the space after a
+   cover is on its left, and the spines stand to the left of the cover rather than the right. */
+[dir="rtl"] .shelf-slide {
+  padding-right: 0;
+  padding-left: 20px;
+}
+
+[dir="rtl"] .shelf-slide[data-spine="true"] {
+  padding-right: 0;
+  padding-left: 100px;
+}
+
+[dir="rtl"] .shelf-spine {
+  left: auto;
+  right: 100%;
+  margin-left: 0;
+  margin-right: 12px;
+}
+
+[dir="rtl"] .shelf-spine + .shelf-spine {
+  margin-left: 0;
+  margin-right: 50px;
+}
+
 .shelf-track[data-drag="on"] {
   overflow: hidden;
   /* The drag engine owns horizontal movement; the page keeps vertical. Without this the browser
