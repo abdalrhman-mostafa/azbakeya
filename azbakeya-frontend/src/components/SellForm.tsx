@@ -272,7 +272,9 @@ export function SellForm({
    * land its second click on Publish. It is disarmed for a moment after every step change, which
    * is shorter than a person takes to read the new screen and longer than a double click.
    */
-  const [armed, setArmed] = useState(true);
+  const [armedStep, setArmedStep] = useState<Step | null>(null);
+  // Armed for the step it was armed on, so a step change disarms during render, not in an effect.
+  const armed = armedStep === step;
   // Which cover tool is open above that arrow. Both exist for one purpose: bringing in the cover.
   const [coverPanel, setCoverPanel] = useState<"none" | "search" | "isbn">("none");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -345,8 +347,7 @@ export function SellForm({
   }, [draftKey, form, published]);
 
   useEffect(() => {
-    setArmed(false);
-    const timer = window.setTimeout(() => setArmed(true), 400);
+    const timer = window.setTimeout(() => setArmedStep(step), 400);
     return () => window.clearTimeout(timer);
   }, [step]);
 

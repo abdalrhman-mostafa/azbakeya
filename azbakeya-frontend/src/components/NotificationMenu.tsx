@@ -34,16 +34,22 @@ export function NotificationMenu() {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    if (window.matchMedia("(min-width: 640px)").matches) {
-      setPanelTop(null);
-      return;
+  /**
+   * Measured on the click that opens the panel, not in an effect: the header is already laid out
+   * and the click is the only way the panel opens, so nothing has moved by the time it appears.
+   */
+  function toggle() {
+    if (!open) {
+      if (window.matchMedia("(min-width: 640px)").matches) {
+        setPanelTop(null);
+      } else {
+        const header = document.querySelector("header");
+        const bottom = header?.getBoundingClientRect().bottom ?? 0;
+        setPanelTop(Math.round(bottom + 8));
+      }
     }
-    const header = document.querySelector("header");
-    const bottom = header?.getBoundingClientRect().bottom ?? 0;
-    setPanelTop(Math.round(bottom + 8));
-  }, [open]);
+    setOpen((value) => !value);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -65,7 +71,7 @@ export function NotificationMenu() {
     <div ref={wrapRef} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggle}
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={t(locale, "notif.aria")}

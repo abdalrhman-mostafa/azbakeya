@@ -39,48 +39,48 @@ export function PushOptIn({ vapidPublicKey }: { vapidPublicKey: string | null })
   const { user, hydrated } = useSession();
   const [view, setView] = useState<View>("checking");
 
-  const decide = useCallback(async () => {
+  // Answers what the row should be, without writing it: the state is set by the caller once the
+  // read has come back, so nothing is set while React is still running the effect.
+  const resolveView = useCallback(async (): Promise<View> => {
     if (!vapidPublicKey || !pushSupported()) {
-      setView("hidden");
-      return;
+      return "hidden";
     }
 
     const answer = permission();
     if (answer === "unsupported") {
-      setView("hidden");
-      return;
+      return "hidden";
     }
     if (answer === "denied") {
-      setView("blocked");
-      return;
+      return "blocked";
     }
 
     // The account's switch decides whether this row exists at all. Push is its own preference: it
     // is not the in-app list, and turning the list off is not turning this off.
     const preferences = await apiGet<Preferences>("/api/notifications/preferences");
     if (!preferences?.preferences.pushEnabled) {
-      setView("hidden");
-      return;
+      return "hidden";
     }
 
     if (answer === "granted") {
       // Permission can outlive the subscription: the reader may have cleared site data, or the
       // browser may have dropped it. Ask the browser rather than trusting the permission alone.
       const subscription = await currentSubscription().catch(() => null);
-      setView(subscription ? "on" : "offer");
-      return;
+      return subscription ? "on" : "offer";
     }
 
-    setView("offer");
+    return "offer";
   }, [vapidPublicKey]);
 
   useEffect(() => {
-    if (!hydrated || !user) {
-      setView("hidden");
-      return;
-    }
-    void decide();
-  }, [hydrated, user, decide]);
+    if (!hydrated || !user) return;
+    let live = true;
+    void resolveView().then((next) => {
+      if (live) setView(next);
+    });
+    return () => {
+      live = false;
+    };
+  }, [hydrated, user, resolveView]);
 
   const turnOn = useCallback(async () => {
     if (!vapidPublicKey) return;
@@ -120,6 +120,8 @@ export function PushOptIn({ vapidPublicKey }: { vapidPublicKey: string | null })
     }
   }, []);
 
+  // Signed out is a render-time fact, not a state to be written: the row simply is not there.
+  if (!hydrated || !user) return null;
   if (view === "hidden" || view === "checking") return null;
 
   return (
