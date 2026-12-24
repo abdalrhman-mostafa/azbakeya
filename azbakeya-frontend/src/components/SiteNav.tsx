@@ -37,16 +37,26 @@ function LocaleSwitch({ locale, current }: { locale: "ar" | "en"; current: "ar" 
   // home page: a reader who is browsing the catalogue switches the catalogue.
   const pathname = usePathname();
   const href = otherLocalePath(pathname);
+
+  // Two square cells: the language you are reading, filled and not clickable, and the other one a
+  // door. No rounding, a hairline border and the small uppercase the rest of the strip uses, so it
+  // belongs to the page rather than sitting on top of it. The accessible name of the clickable half
+  // says what pressing it does, not what it says.
   return (
-    <Link
-      href={href}
-      hrefLang={locale}
-      lang={locale}
-      aria-label={t(current, locale === "ar" ? "switch.to.ar" : "switch.to.en")}
-      className="flex shrink-0 items-center border-b border-rule-2 ps-3 pb-0.5 text-[10px] tracking-[0.14em] text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown focus-visible:border-brown focus-visible:text-brown"
-    >
-      {LOCALE_LABEL[locale]}
-    </Link>
+    <span className="flex border border-rule-2 text-[9.5px] tracking-[0.16em] uppercase">
+      <span aria-current="true" className="flex h-[22px] items-center bg-brown px-2 text-cream-2">
+        {LOCALE_LABEL[current]}
+      </span>
+      <Link
+        href={href}
+        hrefLang={locale}
+        lang={locale}
+        aria-label={t(current, locale === "ar" ? "switch.to.ar" : "switch.to.en")}
+        className="flex h-[22px] items-center px-2 text-brown-2 transition-colors duration-[140ms] hover:bg-oatmeal hover:text-brown focus-visible:bg-oatmeal"
+      >
+        {LOCALE_LABEL[locale]}
+      </Link>
+    </span>
   );
 }
 
@@ -114,22 +124,27 @@ export function SiteNav() {
 
   return (
     <>
-      <div className="border-b border-rule">
-        <div className="mx-auto flex h-[38px] max-w-[var(--shell)] items-center justify-between px-4 text-[9px] tracking-[0.24em] uppercase text-muted sm:px-6">
+      <div className="relative border-b border-rule">
+        {/* The strip leaves room on its physical left for the switch, in both languages, so the
+            control does not jump across the screen at the moment you use it. The site name still
+            starts at the reading edge; the room is taken from the far side. */}
+        <div className="mx-auto flex h-[38px] max-w-[var(--shell)] items-center justify-between ps-4 pe-4 text-[9px] tracking-[0.24em] uppercase text-muted sm:ps-6 sm:pe-6 [padding-left:5.5rem] sm:[padding-left:7rem]">
           <p className="truncate">
             {locale === "ar" ? "أزبكية — " : "Azbakeya — "}
             <span className="text-brown-2">
               {locale === "ar" ? "سوق الكتب المستعملة" : "Second-hand book archive"}
             </span>
           </p>
-          <div className="flex shrink-0 items-center gap-4">
-            <p className="hidden sm:block">
-              {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
-              <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
-            </p>
-            {switchLocale && <LocaleSwitch locale={switchLocale} current={locale} />}
-          </div>
+          <p className="hidden shrink-0 ps-4 sm:block">
+            {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
+            <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
+          </p>
         </div>
+        {switchLocale && (
+          <span className="absolute left-4 top-1/2 -translate-y-1/2 sm:left-6">
+            <LocaleSwitch locale={switchLocale} current={locale} />
+          </span>
+        )}
       </div>
 
       <header className="sticky top-0 z-50 border-b border-rule-2 bg-cream">
