@@ -49,10 +49,10 @@ async function catalogue(): Promise<ListingRow[]> {
 
 /** The pages that exist in both languages, with the address each one answers at. */
 const PAIRS: { ar: string; en: string; priority: number; changeFrequency: "daily" | "weekly" | "monthly" }[] = [
-  { ar: "/ar", en: "/", priority: 1, changeFrequency: "daily" },
-  { ar: "/ar/browse", en: "/browse", priority: 0.9, changeFrequency: "daily" },
-  { ar: "/ar/azbakeya-book-market", en: "/azbakeya-book-market", priority: 0.8, changeFrequency: "monthly" },
-  { ar: "/ar/about", en: "/about", priority: 0.5, changeFrequency: "monthly" },
+  { ar: "/", en: "/en", priority: 1, changeFrequency: "daily" },
+  { ar: "/browse", en: "/en/browse", priority: 0.9, changeFrequency: "daily" },
+  { ar: "/azbakeya-book-market", en: "/en/azbakeya-book-market", priority: 0.8, changeFrequency: "monthly" },
+  { ar: "/about", en: "/en/about", priority: 0.5, changeFrequency: "monthly" },
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -73,8 +73,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   });
 
   const listings: MetadataRoute.Sitemap = books.flatMap((book) => {
-    const ar = `${SITE_URL}/ar/books/${book.id}`;
-    const en = `${SITE_URL}/books/${book.id}`;
+    const ar = `${SITE_URL}/books/${book.id}`;
+    const en = `${SITE_URL}/en/books/${book.id}`;
     const languages = { ar, en, "x-default": ar };
     const lastModified = book.createdAt ? new Date(book.createdAt) : undefined;
     return [

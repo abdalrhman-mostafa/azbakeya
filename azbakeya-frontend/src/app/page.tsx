@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   title: { absolute: "Azbakeya — Second-hand books in Egypt" },
   description:
     "Second-hand books in Egypt, listed by their owners and by bookshops in Cairo and beyond. The seller sets the price and the buyer contacts them directly.",
-  alternates: { canonical: "/", languages: languageAlternates("/ar", "/") },
+  alternates: { canonical: "/en", languages: languageAlternates("/") },
 };
 
 export default async function HomePage() {

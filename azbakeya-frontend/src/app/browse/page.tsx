@@ -25,8 +25,8 @@ export const metadata: Metadata = {
   description:
     "Search second-hand books by title, author or ISBN across every Egyptian governorate, filtered by genre, condition and price.",
   alternates: {
-    canonical: "/browse",
-    languages: languageAlternates("/ar/browse", "/browse"),
+    canonical: "/en/browse",
+    languages: languageAlternates("/browse"),
   },
 };
 

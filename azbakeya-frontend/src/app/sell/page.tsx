@@ -15,8 +15,8 @@ export const metadata: Metadata = {
   description:
     "List a second-hand book for free. You set the price, the listing stays yours, and buyers contact you directly.",
   alternates: {
-    canonical: "/sell",
-    languages: languageAlternates("/ar/sell", "/sell"),
+    canonical: "/en/sell",
+    languages: languageAlternates("/sell"),
   },
 };
 

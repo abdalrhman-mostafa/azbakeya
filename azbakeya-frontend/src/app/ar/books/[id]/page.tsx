@@ -55,20 +55,20 @@ export async function generateMetadata({
     title: { absolute: `${book.titleAr || book.title} — ${book.authorAr || book.author} · أزبكية` },
     description: listingDescription(book, "ar"),
     alternates: {
-      canonical: `/ar/books/${id}`,
-      languages: { ar: `/ar/books/${id}`, en: `/books/${id}`, "x-default": `/ar/books/${id}` },
+      canonical: `/books/${id}`,
+      languages: { ar: `/books/${id}`, en: `/en/books/${id}`, "x-default": `/books/${id}` },
     },
     openGraph: {
       type: "book",
       title: `${book.titleAr || book.title} — ${book.authorAr || book.author}`,
       description: listingDescription(book, "ar"),
-      url: `/ar/books/${id}`,
+      url: `/books/${id}`,
       siteName: "أزبكية",
       locale: "ar_EG",
       // The Arabic card, not the English one: the picture is read before the words are.
       images: [
         {
-          url: `/ar/books/${id}/opengraph-image`,
+          url: `/books/${id}/opengraph-image`,
           width: 1200,
           height: 630,
           alt: `${book.titleAr || book.title} — ${book.authorAr || book.author}`,
@@ -125,14 +125,14 @@ export default async function ArabicBookPage({
         data={[
           bookJsonLd(book, seller.name, "ar"),
           breadcrumbJsonLd([
-            { name: "أزبكية", path: "/ar" },
-            { name: "تصفّح الكتب", path: "/ar/browse" },
-            { name: book.titleAr || book.title, path: `/ar/books/${book.id}` },
+            { name: "أزبكية", path: "/" },
+            { name: "تصفّح الكتب", path: "/browse" },
+            { name: book.titleAr || book.title, path: `/books/${book.id}` },
           ]),
         ]}
       />
       <Link
-        href="/ar/browse"
+        href="/browse"
         className="t-label inline-flex items-center gap-1.5 py-1 text-muted transition-colors duration-[140ms] hover:text-brown"
       >
         <ChevronRightIcon size={15} />
@@ -208,7 +208,7 @@ export default async function ArabicBookPage({
           <div className="mt-5">
             {unavailable ? (
               <Link
-                href="/ar/browse"
+                href="/browse"
                 className="inline-flex h-12 items-center justify-center border border-brown px-6 text-[10px] font-medium tracking-[0.2em] uppercase text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2"
               >
                 {tr("book.findSimilar")}
@@ -280,7 +280,7 @@ export default async function ArabicBookPage({
 
             <div className="mt-4 flex items-center justify-between gap-3">
               <Link
-                href={`/ar/sellers/${seller.id}`}
+                href={`/sellers/${seller.id}`}
                 className="t-label inline-flex h-10 items-center border border-rule-2 px-4 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown"
               >
                 ملف البائع

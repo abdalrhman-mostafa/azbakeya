@@ -6,6 +6,7 @@
  * the address and the alternate set here means a new page cannot be added with one of them missing.
  */
 import type { BookListing } from "@/data/types";
+import type { BrowseParams } from "@/lib/browse";
 import { t } from "@/lib/i18n/dictionary";
 import type { Locale } from "@/lib/i18n/locales";
 
@@ -18,8 +19,9 @@ export const SITE_NAME_AR = "أزبكية";
  * The hreflang set for a page that exists in both languages. Arabic is the default the site points
  * a reader with no language preference at, so it is also the x-default.
  */
-export function languageAlternates(arPath: string, enPath: string) {
-  return { ar: arPath, en: enPath, "x-default": arPath };
+export function languageAlternates(path: string) {
+  const en = path === "/" ? "/en" : `/en${path}`;
+  return { ar: path, en, "x-default": path };
 }
 
 /** The absolute address of a path, for the places that need one: sitemaps and structured data. */
@@ -84,7 +86,7 @@ export function websiteJsonLd() {
       "@type": "SearchAction",
       target: {
         "@type": "EntryPoint",
-        urlTemplate: `${SITE_URL}/ar/browse?q={search_term_string}`,
+        urlTemplate: `${SITE_URL}/browse?q={search_term_string}`,
       },
       "query-input": "required name=search_term_string",
     },
@@ -112,7 +114,7 @@ export function organizationJsonLd() {
  * exchange has no price, and an offer with no price is worse than no offer at all.
  */
 export function bookJsonLd(book: BookListing, sellerName: string, locale: Locale) {
-  const path = locale === "ar" ? `/ar/books/${book.id}` : `/books/${book.id}`;
+  const path = locale === "ar" ? `/books/${book.id}` : `/en/books/${book.id}`;
   const url = absolute(path);
 
   return {
@@ -200,4 +202,42 @@ export function faqJsonLd(items: { question: string; answer: string }[]) {
       acceptedAnswer: { "@type": "Answer", text: item.answer },
     })),
   };
+}
+
+/**
+ * What a browse page should tell a crawler.
+ *
+ * A catalogue filtered by genre or by governorate is a real page and worth indexing; the same page
+ * filtered by a search box, a price range or a district is one of thousands and is not. So the
+ * canonical is the cleanest form of the page and the rest carry noindex, follow: a crawler does not
+ * index them, but it still walks the books on them.
+ */
+export function browseMetadataPolicy(
+  basePath: string,
+  params: BrowseParams,
+): { canonical: string; robots: { index: boolean; follow: boolean } } {
+  const has = (v?: string) => Boolean(v && v.trim().length > 0);
+  const genreOnly = has(params.genre) && !has(params.governorate) && !has(params.district) &&
+    !has(params.q) && !has(params.min) && !has(params.max) && !has(params.condition) &&
+    !has(params.language) && !has(params.listingType) && !has(params.sellerType) &&
+    !has(params.sort) && (!has(params.page) || params.page === "1");
+  const govOnly = has(params.governorate) && !has(params.genre) && !has(params.district) &&
+    !has(params.q) && !has(params.min) && !has(params.max) && !has(params.condition) &&
+    !has(params.language) && !has(params.listingType) && !has(params.sellerType) &&
+    !has(params.sort) && (!has(params.page) || params.page === "1");
+
+  if (genreOnly) {
+    return { canonical: `${basePath}?genre=${encodeURIComponent(params.genre!.trim())}`, robots: { index: true, follow: true } };
+  }
+  if (govOnly) {
+    return { canonical: `${basePath}?governorate=${encodeURIComponent(params.governorate!.trim())}`, robots: { index: true, follow: true } };
+  }
+
+  const hasLowValueFacet =
+    has(params.q) || has(params.min) || has(params.max) || has(params.condition) ||
+    has(params.district) || (has(params.genre) && has(params.governorate));
+
+  return hasLowValueFacet
+    ? { canonical: basePath, robots: { index: false, follow: true } }
+    : { canonical: basePath, robots: { index: true, follow: true } };
 }

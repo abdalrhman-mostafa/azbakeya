@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { ArabicHome } from "@/components/ArabicHome";
 import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
+import { languageAlternates } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: { absolute: "أزبكية — سوق الكتب المستعملة في القاهرة" },
   description:
     "أزبكية سوق الكتب المستعملة في مصر. اكتشف كتبًا مستعملة، وتواصل مع البائع مباشرة، واعرض كتبك مجانًا.",
   alternates: {
-    canonical: "/ar",
-    languages: { ar: "/ar", en: "/", "x-default": "/ar" },
+    canonical: "/",
+    languages: languageAlternates("/"),
   },
 };
 

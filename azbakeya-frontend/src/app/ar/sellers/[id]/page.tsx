@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const seller = await liveSeller(id);
   if (!seller) return { title: t("ar", "seller.notFound"), robots: { index: false, follow: false } };
-  const path = `/ar/sellers/${id}`;
+  const path = `/sellers/${id}`;
   return {
     title: seller.name,
     description:
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       `${seller.name} يعرض كتبًا مستعملة على أزبكية، في ${seller.governorate}. تواصل معه مباشرة.`,
     alternates: {
       canonical: path,
-      languages: languageAlternates(path, `/sellers/${id}`),
+      languages: languageAlternates(path),
     },
   };
 }
@@ -94,7 +94,7 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
           </div>
 
           <div className="col-span-2 flex flex-wrap gap-2 sm:col-auto">
-            <SellerContact sellerId={seller.id} sellerName={seller.name} path={`/ar/sellers/${seller.id}`} />
+            <SellerContact sellerId={seller.id} sellerName={seller.name} path={`/sellers/${seller.id}`} />
           </div>
         </div>
 
@@ -109,7 +109,7 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
       <section className="mt-10">
         <div className="flex items-end justify-between gap-4">
           <h2 className={sectionTitle}>{listingCount(listings.length)}</h2>
-          <Link href="/ar/browse" className={cx(pillBase, pillSize.sm, pill.oatmeal)}>
+          <Link href="/browse" className={cx(pillBase, pillSize.sm, pill.oatmeal)}>
             {t("ar", "seller.browseAll")}
           </Link>
         </div>

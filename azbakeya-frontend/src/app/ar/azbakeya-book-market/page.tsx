@@ -4,7 +4,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { articleJsonLd, faqJsonLd, languageAlternates } from "@/lib/seo";
 import { card, cx, pill, pillBase, pillSize } from "@/lib/ui";
 
-const PATH = "/ar/azbakeya-book-market";
+const PATH = "/azbakeya-book-market";
 
 export const metadata: Metadata = {
   title: { absolute: "سور الأزبكية: سوق الكتب المستعملة في القاهرة — أزبكية" },
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     "دليل سور الأزبكية: أين يقع بجوار محطة مترو العتبة، وماذا تجد فيه من كتب مستعملة وقديمة ونادرة، وكيف تشتري وتساوم، وكيف تصل إليه.",
   alternates: {
     canonical: PATH,
-    languages: languageAlternates(PATH, "/azbakeya-book-market"),
+    languages: languageAlternates(PATH),
   },
   openGraph: {
     type: "article",
@@ -185,10 +185,10 @@ export default function AzbakeyaMarketPage() {
               مباشرة. لا يمرّ المال من خلالنا، ولا نغيّر سعرًا.
             </p>
             <div className="mt-5 flex flex-wrap gap-2.5">
-              <Link href="/ar/browse" className={cx(pillBase, pillSize.md, pill.accent)}>
+              <Link href="/browse" className={cx(pillBase, pillSize.md, pill.accent)}>
                 تصفّح الكتب
               </Link>
-              <Link href="/ar/sell" className={cx(pillBase, pillSize.md, pill.outline)}>
+              <Link href="/sell" className={cx(pillBase, pillSize.md, pill.outline)}>
                 اعرض كتابك
               </Link>
             </div>

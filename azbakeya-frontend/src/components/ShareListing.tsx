@@ -34,7 +34,7 @@ export function ShareListing({ book }: { book: BookListing }) {
   const [copied, setCopied] = useState(false);
 
   const ar = locale === "ar";
-  const url = `${SITE_URL}${ar ? "/ar" : ""}/books/${book.id}`;
+  const url = `${SITE_URL}${ar ? "" : "/en"}/books/${book.id}`;
   const title = ar ? book.titleAr || book.title : book.title;
   const price =
     book.priceEgp === null

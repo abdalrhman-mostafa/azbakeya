@@ -39,7 +39,7 @@ function chipLabel(
   return arabicNames.get(chip.label) ?? chip.label;
 }
 
-import { browseMetadataPolicy, buildAlternates, buildOgLocale } from "@/lib/seo";
+import { browseMetadataPolicy, languageAlternates } from "@/lib/seo";
 
 export async function generateMetadata({
   searchParams,
@@ -68,8 +68,8 @@ export async function generateMetadata({
     title: { absolute: title },
     description,
     robots: policy.robots,
-    alternates: buildAlternates(policy.canonical, policy.canonical.replace(/^\/browse/, "/en/browse"), policy.canonical),
-    openGraph: { title, description, type: "website", url: policy.canonical, ...buildOgLocale("ar") },
+    alternates: { canonical: policy.canonical, languages: languageAlternates("/browse") },
+    openGraph: { title, description, type: "website", url: policy.canonical, locale: "ar_EG" },
     twitter: { card: "summary", title, description },
   };
 }
@@ -162,7 +162,7 @@ export default async function ArabicBrowsePage({
           {chips.map((chip) => (
             <li key={chip.key}>
               <Link
-                href={`/ar/browse${buildQuery(params, {
+                href={`/browse${buildQuery(params, {
                   [chip.key]: undefined,
                   page: undefined,
                 })}`}
