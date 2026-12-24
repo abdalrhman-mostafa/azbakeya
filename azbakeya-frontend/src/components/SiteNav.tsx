@@ -40,12 +40,12 @@ function LocaleSwitch({ locale }: { locale: "ar" | "en" }) {
       href={href}
       hrefLang={locale}
       lang={locale}
-      className="flex h-11 items-center px-1 text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown"
+      className="flex shrink-0 items-center gap-1 ps-3 text-[10px] tracking-[0.14em] text-brown-2 transition-colors duration-[140ms] hover:text-brown"
     >
       <span aria-current="true" className="text-muted">
         {LOCALE_LABEL[locale === "ar" ? "en" : "ar"]}
       </span>
-      <span aria-hidden="true" className="px-1 text-rule-2">
+      <span aria-hidden="true" className="text-rule-2">
         |
       </span>
       <span>{LOCALE_LABEL[locale]}</span>
@@ -125,10 +125,13 @@ export function SiteNav() {
               {locale === "ar" ? "سوق الكتب المستعملة" : "Second-hand book archive"}
             </span>
           </p>
-          <p className="hidden shrink-0 sm:block">
-            {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
-            <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
-          </p>
+          <div className="flex shrink-0 items-center gap-4">
+            <p className="hidden sm:block">
+              {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
+              <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
+            </p>
+            {switchLocale && <LocaleSwitch locale={switchLocale} />}
+          </div>
         </div>
       </div>
 
@@ -163,11 +166,6 @@ export function SiteNav() {
           </nav>
 
           <div className="flex items-center gap-1">
-            {switchLocale && (
-              <span className="hidden sm:flex">
-                <LocaleSwitch locale={switchLocale} />
-              </span>
-            )}
             {user ? (
               <>
                 <Link
@@ -304,25 +302,6 @@ export function SiteNav() {
               <XIcon size={19} />
             </button>
           </div>
-
-          {switchLocale && (
-            <Link
-              href={otherLocalePath(pathname)}
-              hrefLang={switchLocale}
-              lang={switchLocale}
-              onClick={() => setMobileOpen(false)}
-              className="mt-4 flex min-h-12 items-center justify-between border-b border-rule text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown"
-            >
-              <span className={locale === "ar" ? "" : "tracking-[0.18em] uppercase"}>{tr("nav.language")}</span>
-              <span className="flex items-center">
-                <span className="text-muted">{LOCALE_LABEL[locale]}</span>
-                <span aria-hidden="true" className="px-1.5 text-rule-2">
-                  |
-                </span>
-                <span>{LOCALE_LABEL[switchLocale]}</span>
-              </span>
-            </Link>
-          )}
 
           <nav aria-label={t(locale, "aria.mobileNav")} className="mt-4 flex flex-col">
             {([...LINKS, ...(user ? [
