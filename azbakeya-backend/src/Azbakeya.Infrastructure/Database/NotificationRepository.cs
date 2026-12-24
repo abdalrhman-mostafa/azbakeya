@@ -112,6 +112,25 @@ public sealed class NotificationRepository : INotificationRepository
             """, new { userId, platform, deviceToken });
     }
 
+    public async Task<IReadOnlyList<PushTokenRecord>> ListPushTokensAsync(Guid userId, string platform,
+        CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var rows = await db.QueryAsync<PushTokenRecord>("""
+            select id as Id, platform as Platform, device_token as DeviceToken
+              from notifications.push_tokens
+             where user_id = @userId and platform = @platform
+             order by last_active_at desc
+            """, new { userId, platform });
+        return rows.ToList();
+    }
+
+    public async Task<bool> DeletePushTokenByIdAsync(Guid id, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteAsync("delete from notifications.push_tokens where id = @id", new { id }) > 0;
+    }
+
     public async Task<bool> DeletePushTokenAsync(Guid userId, string deviceToken, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);

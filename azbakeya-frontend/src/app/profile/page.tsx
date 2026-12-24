@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { NotificationPreferences } from "@/components/NotificationPreferences";
 import { ProfileForm, type ProfileUser } from "@/components/ProfileForm";
 import { apiGetServer } from "@/lib/api-server";
 import { liveLocations } from "@/lib/live-locations";
@@ -33,6 +34,9 @@ export default async function ProfilePage() {
       </div>
 
       <ProfileForm user={me.user} locations={locations} />
+
+      {/* What reaches this person, next to the details of the account it reaches. */}
+      <NotificationPreferences />
     </div>
   );
 }

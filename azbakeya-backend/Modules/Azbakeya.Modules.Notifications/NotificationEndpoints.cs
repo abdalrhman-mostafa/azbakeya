@@ -78,10 +78,14 @@ public static class NotificationEndpoints
             return Results.Ok(new { id });
         }).WithName("SavePushToken");
 
-        notifications.MapDelete("/push-tokens/{token}", async (string token, HttpContext http,
+        // {**token} rather than {token}: a web push subscription is a JSON document, so the token
+        // contains slashes from its endpoint URL, and a plain route parameter stops matching at the
+        // first one. The catch-all keeps the same URL for a token without slashes.
+        notifications.MapDelete("/push-tokens/{**token}", async (string token, HttpContext http,
             INotificationRepository repo, CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
+            if (string.IsNullOrWhiteSpace(token) || token.Length > 4096) return Results.NotFound();
             return await repo.DeletePushTokenAsync(userId, token, ct) ? Results.NoContent() : Results.NotFound();
         }).WithName("DeletePushToken");
 

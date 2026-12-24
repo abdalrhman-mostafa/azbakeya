@@ -162,6 +162,12 @@ public class EmailNoticeTests
 
         public Task<bool> DeletePushTokenAsync(Guid userId, string deviceToken, CancellationToken ct) =>
             throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PushTokenRecord>> ListPushTokensAsync(Guid userId, string platform,
+            CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<bool> DeletePushTokenByIdAsync(Guid id, CancellationToken ct) =>
+            throw new NotSupportedException();
     }
 
     private sealed class SingleUserRepository : IUserRepository
