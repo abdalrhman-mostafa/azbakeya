@@ -241,7 +241,7 @@ export function StoreManager({
               id="store-name"
               value={form.name}
               onChange={(event) => setForm({ ...form, name: event.target.value })}
-              className={field}
+              className={cx(field, "placeholder:text-muted/70")}
               aria-invalid={Boolean(errors.storeName)}
             />
             {errors.storeName && (
@@ -258,7 +258,7 @@ export function StoreManager({
               inputMode="tel"
               value={form.contact}
               onChange={(event) => setForm({ ...form, contact: event.target.value })}
-              className={field}
+              className={cx(field, "placeholder:text-muted/70")}
               aria-invalid={Boolean(errors.phone)}
             />
             {errors.phone ? (
@@ -278,7 +278,7 @@ export function StoreManager({
             rows={3}
             value={form.bio}
             onChange={(event) => setForm({ ...form, bio: event.target.value })}
-            className={field}
+            className={cx(field, "placeholder:text-muted/70")}
             aria-invalid={Boolean(errors.bio)}
           />
           {errors.bio && (
@@ -319,7 +319,7 @@ export function StoreManager({
         )}
 
         {branches.length === 0 ? (
-          <p className="mt-4 bg-oatmeal px-4 py-6 text-center text-[13px] text-taupe">
+          <p className="mt-4 bg-oatmeal px-4 py-6 text-start text-[13px] text-taupe">
             {tr("store.noBranches")}
           </p>
         ) : (
@@ -404,7 +404,7 @@ export function StoreManager({
               id="branch-name"
               value={draft.name}
               onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-              className={field}
+              className={cx(field, "placeholder:text-muted/70")}
               placeholder={tr("store.branchNamePlaceholder")}
             />
           </div>
@@ -416,7 +416,7 @@ export function StoreManager({
               id="branch-street"
               value={draft.street}
               onChange={(event) => setDraft({ ...draft, street: event.target.value })}
-              className={field}
+              className={cx(field, "placeholder:text-muted/70")}
               placeholder={tr("store.streetPlaceholder")}
               aria-invalid={Boolean(branchErrors.streetAddress)}
             />
@@ -438,7 +438,7 @@ export function StoreManager({
                   district: districtsOf(locations, event.target.value)[0]?.name ?? "",
                 })
               }
-              className={field}
+              className={cx(field, "placeholder:text-muted/70")}
             >
               <option value="">{tr("store.choose")}</option>
               {locations.governorates.map((governorate) => (
@@ -456,7 +456,7 @@ export function StoreManager({
               id="branch-district"
               value={draft.district}
               onChange={(event) => setDraft({ ...draft, district: event.target.value })}
-              className={field}
+              className={cx(field, "placeholder:text-muted/70")}
               aria-invalid={Boolean(branchErrors.districtId)}
             >
               <option value="">{tr("store.choose")}</option>
@@ -478,7 +478,7 @@ export function StoreManager({
               id="branch-hours"
               value={draft.hours}
               onChange={(event) => setDraft({ ...draft, hours: event.target.value })}
-              className={field}
+              className={cx(field, "placeholder:text-muted/70")}
               placeholder={tr("store.hoursPlaceholder")}
             />
           </div>
@@ -492,7 +492,7 @@ export function StoreManager({
               inputMode="tel"
               value={draft.phone}
               onChange={(event) => setDraft({ ...draft, phone: event.target.value })}
-              className={field}
+              className={cx(field, "placeholder:text-muted/70")}
               aria-invalid={Boolean(branchErrors.phone)}
             />
             {branchErrors.phone && (
@@ -509,7 +509,7 @@ export function StoreManager({
               maxLength={1200}
               value={draft.directions}
               onChange={(event) => setDraft({ ...draft, directions: event.target.value })}
-              className={field}
+              className={cx(field, "placeholder:text-muted/70")}
               placeholder={tr("store.directionsPlaceholder")}
             />
             <p className="mt-1.5 text-[12px] text-taupe">{tr("store.directionsHint")}</p>

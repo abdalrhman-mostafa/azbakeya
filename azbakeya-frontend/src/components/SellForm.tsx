@@ -1720,7 +1720,7 @@ export function SellForm({
           <button
             type="submit"
             disabled={publishing || !armed}
-            className={cx(pillBase, pillSize.lg, pill.coral, "disabled:opacity-60")}
+            className={cx(pillBase, pillSize.lg, pill.accent, "disabled:opacity-60")}
           >
             {publishing
               ? (locale === "ar" ? tr("sell.saving") : "Saving…")
@@ -1759,7 +1759,7 @@ export function SellForm({
             type="button"
             disabled={!armed}
             onClick={advance}
-            className={cx(pillBase, pillSize.lg, pill.coral, "disabled:opacity-60")}
+            className={cx(pillBase, pillSize.lg, pill.accent, "disabled:opacity-60")}
           >{tr("sell.continue")}</button>
         )}
       </div>

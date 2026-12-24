@@ -31,17 +31,22 @@ export default async function ShelfPhotoPage() {
           before anything is listed. Nothing is created from a photo: you edit the rows, set the
           condition and price, and import the batch the same way a sheet is imported.
         </p>
-        <p className="t-meta mt-2 text-muted">
-          Have the details in a spreadsheet?{" "}
-          <Link href="/en/sell/bulk" className="underline hover:text-brown">
-            Import a sheet
-          </Link>
-          . Listing one book?{" "}
-          <Link href="/en/sell" className="underline hover:text-brown">
-            Use the form
-          </Link>
-          .
-        </p>
+        {/* One line per way out, each with its own link: on a phone the two sentences in one
+            paragraph wrapped into a narrow column with a link at the end of each. */}
+        <div className="t-meta mt-2 space-y-1 text-muted">
+          <p>
+            Have the details in a spreadsheet?{" "}
+            <Link href="/en/sell/bulk" className="underline hover:text-brown">
+              Import a sheet
+            </Link>
+          </p>
+          <p>
+            Listing one book?{" "}
+            <Link href="/en/sell" className="underline hover:text-brown">
+              Use the form
+            </Link>
+          </p>
+        </div>
 
         <div className="mt-8">
           <ShelfPhotoImport genres={genres} locations={locations} />
