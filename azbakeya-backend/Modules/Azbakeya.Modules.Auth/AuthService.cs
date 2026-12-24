@@ -26,6 +26,9 @@ public sealed class AuthService
         _clock = clock;
     }
 
+    private const string RegistrationConflictMessage =
+        "Unable to create an account with these details. If you already have an account, try signing in or resetting your password.";
+
     public async Task<(AuthOutcome Outcome, IReadOnlyDictionary<string, string>? Errors)> RegisterAsync(
         RegisterRequest request, string? userAgent, string? ip, CancellationToken ct)
     {
@@ -35,8 +38,8 @@ public sealed class AuthService
         var email = request.Email!.Trim();
         if (await _users.EmailExistsAsync(email, ct))
         {
-            return (AuthOutcome.Fail(409, "An account with this email already exists."),
-                new Dictionary<string, string> { ["email"] = "This email is already registered." });
+            return (AuthOutcome.Fail(409, RegistrationConflictMessage),
+                new Dictionary<string, string> { ["account"] = RegistrationConflictMessage });
         }
 
         // The number is stored, checked for duplicates and turned into a WhatsApp link in one shape:
@@ -54,8 +57,8 @@ public sealed class AuthService
 
             if (await _users.PhoneExistsAsync(phone, ct))
             {
-                return (AuthOutcome.Fail(409, "An account with this phone already exists."),
-                    new Dictionary<string, string> { ["phone"] = "This phone number is already registered." });
+                return (AuthOutcome.Fail(409, RegistrationConflictMessage),
+                    new Dictionary<string, string> { ["account"] = RegistrationConflictMessage });
             }
         }
 

@@ -80,8 +80,18 @@ export function facebookHref(raw: string | null | undefined): string | null {
   return `https://www.facebook.com/${path}`;
 }
 
-/** The message a buyer's WhatsApp button starts with: the book, the price, and nothing invented. */
-export function contactMessage(sellerName: string, title: string, price: string | null): string {
+/** The message a buyer's WhatsApp button starts with: follows the page locale, clean grammar. */
+export function contactMessage(
+  sellerName: string,
+  title: string,
+  price: string | null,
+  locale: "ar" | "en" = "en",
+): string {
+  if (locale === "ar") {
+    const priceLine = price ? `${price} ج.م` : "للتبادل فقط";
+    const greeting = sellerName.trim() ? `مرحباً، أود التواصل مع ${sellerName}` : "مرحباً";
+    return `${greeting} بخصوص إعلان كتاب «${title}» على أزبكية (${priceLine}). هل ما زال متاحاً؟`;
+  }
   const priceLine = price ? `${price} EGP` : "an exchange";
   return `Hi ${sellerName}, I saw your listing for ${title} on Azbakeya (${priceLine}). Is it still available?`;
 }

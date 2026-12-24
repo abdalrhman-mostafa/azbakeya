@@ -8,6 +8,7 @@ import { pageTitle } from "@/lib/ui";
 export const metadata: Metadata = {
   title: "Moderation",
   description: "The site at a glance, the people on it, and the reports filed against listings.",
+  robots: { index: false, follow: false },
 };
 
 type Session = { user: { accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" } };

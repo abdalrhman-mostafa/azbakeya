@@ -28,6 +28,8 @@ export interface ApiUser {
 interface SessionValue {
   user: UserProfile | null;
   hydrated: boolean;
+  /** True during SSR/first paint when the browser sent an azb_session cookie. */
+  hasServerSession: boolean;
   /** The language the signed-in account reads in, or null when nobody is signed in. */
   accountLanguage: string | null;
   signIn: (email: string, password: string) => Promise<void>;
@@ -61,7 +63,13 @@ function toProfile(user: ApiUser): UserProfile {
   };
 }
 
-export function SessionProvider({ children }: { children: ReactNode }) {
+export function SessionProvider({
+  children,
+  initialHasSession = false,
+}: {
+  children: ReactNode;
+  initialHasSession?: boolean;
+}) {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [accountLanguage, setAccountLanguage] = useState<string | null>(null);
@@ -137,8 +145,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<SessionValue>(
-    () => ({ user, hydrated, accountLanguage, signIn, adoptUser, signOut, refresh, updateProfile }),
-    [user, hydrated, signIn, adoptUser, signOut, refresh, updateProfile],
+    () => ({
+      user,
+      hydrated,
+      hasServerSession: initialHasSession,
+      accountLanguage,
+      signIn,
+      adoptUser,
+      signOut,
+      refresh,
+      updateProfile,
+    }),
+    [user, hydrated, initialHasSession, accountLanguage, signIn, adoptUser, signOut, refresh, updateProfile],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

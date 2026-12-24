@@ -49,12 +49,12 @@ export function BookGallery({ book }: { book: BookListing }) {
     const current = photos[Math.min(active, photos.length - 1)];
     return (
       <div>
-        <div className="flex min-h-[420px] items-center justify-center sm:min-h-[480px]">
+        <div className="flex min-h-[240px] items-center justify-center sm:min-h-[480px]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {failed.includes(current.url) ? (
             <div
               className={cx(
-                "flex min-h-[420px] w-[280px] items-center justify-center border border-rule-2 p-6 text-center sm:min-h-[480px]",
+                "flex min-h-[240px] w-[180px] items-center justify-center border border-rule-2 p-4 text-center sm:min-h-[480px] sm:w-[280px] sm:p-6",
                 PLATE_TONE.good,
               )}
             >
@@ -66,7 +66,7 @@ export function BookGallery({ book }: { book: BookListing }) {
               src={current.url}
               alt={book.title}
               onError={() => setFailed((f) => (f.includes(current.url) ? f : [...f, current.url]))}
-              className="max-h-[480px] w-auto max-w-full border border-rule-2 object-contain"
+              className="max-h-[240px] w-auto max-w-full border border-rule-2 object-contain sm:max-h-[480px]"
             />
           )}
         </div>
@@ -107,7 +107,7 @@ export function BookGallery({ book }: { book: BookListing }) {
 
   return (
     <div>
-      <div className="flex min-h-[420px] items-center justify-center sm:min-h-[480px]">
+      <div className="flex min-h-[240px] items-center justify-center sm:min-h-[480px]">
         <CoverView book={book} angle={COVER_ANGLES[active]} />
       </div>
 
