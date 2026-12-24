@@ -10,6 +10,9 @@ export const metadata: Metadata = {
   title: "Plans for bookstores",
   description:
     "A bookshop gets its own page and its books in one place. Listing a book stays free for readers.",
+  // The page stays built and reachable by link, but nothing points at it while a plan cannot be
+  // bought: an indexed page nobody can act on is worse than no page.
+  robots: { index: false, follow: false },
   alternates: {
     canonical: "/plans",
     languages: languageAlternates("/ar/plans", "/plans"),

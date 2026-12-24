@@ -15,7 +15,6 @@ const COLUMNS: { title: StringId; links: { id: StringId; href: string }[] }[] = 
       { id: "nav.browse", href: "/browse" },
       { id: "nav.sell", href: "/sell" },
       { id: "footer.bookstores", href: "/browse?sellerType=Bookstore" },
-      { id: "footer.plans", href: "/plans" },
       { id: "footer.exchanges", href: "/exchanges" },
     ],
   },

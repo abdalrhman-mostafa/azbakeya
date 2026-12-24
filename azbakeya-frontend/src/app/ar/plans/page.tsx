@@ -10,6 +10,9 @@ export const metadata: Metadata = {
   title: { absolute: "خطط المكتبات — أزبكية" },
   description:
     "المكتبة تحصل على صفحة خاصة وكل كتبها في مكان واحد. وعرض الكتاب يبقى مجانيًا للقرّاء.",
+  // The page stays built and reachable by link, but nothing points at it while a plan cannot be
+  // bought: an indexed page nobody can act on is worse than no page.
+  robots: { index: false, follow: false },
   alternates: {
     canonical: "/ar/plans",
     languages: { ar: "/ar/plans", en: "/plans", "x-default": "/ar/plans" },
