@@ -551,18 +551,32 @@
   color: var(--color-muted);
 }
 
-/* The spines are a desk detail: two 30px plates of vertical text between every third cover read as
-   empty cards at phone size, and their titles looked like broken captions. A phone shelf is covers
-   with horizontal captions, evenly spaced, so a spine slide takes the width of any other slide. */
-@media (max-width: 639px) {
-  .shelf-spine {
-    display: none;
-  }
+/* The spines are gone. Two 30px plates of vertical text between every third cover read as empty
+   cards at phone size, and the owner circled them at desktop size for the same reason: the title
+   sitting sideways inside a plate the colour of a cover looks like a card that failed to load.
+   A shelf is covers with horizontal captions, evenly spaced, so every slide takes the same width
+   and the two extra slots go with the plates they were standing in. */
+.shelf-spine {
+  display: none;
+}
 
-  .shelf-slide[data-spine="true"] {
-    width: 188px;
-    padding-right: 20px;
+.shelf-slide[data-spine="true"],
+[dir="rtl"] .shelf-slide[data-spine="true"] {
+  width: 188px;
+  padding-right: 20px;
+  padding-left: 0;
+}
+
+@media (min-width: 640px) {
+  .shelf-slide[data-spine="true"],
+  [dir="rtl"] .shelf-slide[data-spine="true"] {
+    width: 228px;
   }
+}
+
+[dir="rtl"] .shelf-slide[data-spine="true"] {
+  padding-right: 0;
+  padding-left: 20px;
 }
 
 /* ---------------------------------------------------- the cover, and its plate */

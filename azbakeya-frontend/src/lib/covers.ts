@@ -374,8 +374,15 @@ async function googleVolumes(
   // and a miss that is a fact is one the browser and the disk are allowed to remember.
   if (!googleBooksAllowed()) return { items: null, failed: false, skipped: true };
   try {
+    // The key is the difference between a cover and a plate: without it Google answers 429 from
+    // this host's address, the quota guard stands down, and every title search falls through to
+    // Open Library, which has no cover for most Egyptian editions. It is the same key the lookup
+    // route uses, and it is absent in development, where the anonymous call is enough to develop
+    // against.
+    const key = process.env.GOOGLE_BOOKS_API_KEY;
+    const query_ = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=5&country=US${key ? `&key=${key}` : ""}`;
     const response = await fetch(
-      `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=5&country=US`,
+      query_,
       {
         next: { revalidate: CACHE_SECONDS },
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
