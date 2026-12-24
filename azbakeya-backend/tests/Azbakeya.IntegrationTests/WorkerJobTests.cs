@@ -156,37 +156,47 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Outbox_Drains_And_Stays_Empty()
+    public async Task Outbox_Drains_Handled_And_Marks_Unhandled_As_Skipped()
     {
         var jobs = Jobs();
 
-        // This test makes its own event rather than leaning on the table being empty. Every test in
+        // This test makes its own events rather than leaning on the table being empty. Every test in
         // this project shares one database, so "the outbox is empty right now" is a fact about the
         // other tests, not a fixture this one can depend on.
-        var eventType = $"test.event.{Guid.NewGuid():N}";
+        var skippedType = $"push.send.{Guid.NewGuid():N}";
         await ExecuteAsync("""
             insert into core.outbox_events (event_type, aggregate_type, payload)
-            values (@eventType, 'test', '{}'::jsonb)
-            """, new { eventType });
+            values (@skippedType, 'notification', '{}'::jsonb)
+            """, new { skippedType });
+
+        await ExecuteAsync("""
+            insert into core.outbox_events (event_type, aggregate_type, payload)
+            values ('listing.expired', 'listing', '{}'::jsonb)
+            """);
 
         var first = await jobs.ProcessOutboxAsync(CancellationToken.None);
         Assert.True(first.Affected >= 1);
+        Assert.True(first.Skipped >= 1);
+        Assert.Contains("skipped", first.Note);
 
-        // The event this test wrote is the one it asserts on.
-        var mine = await ScalarAsync<long>(
-            "select count(*) from core.outbox_events where event_type = @eventType and processed_at is null",
-            new { eventType });
-        Assert.Equal(0L, mine);
+        // Unimplemented push/email events must be marked SKIPPED with processed_at left NULL.
+        var skippedRow = await ScalarAsync<long>(
+            "select count(*) from core.outbox_events where event_type = @skippedType and status = 'SKIPPED' and processed_at is null and skipped_at is not null",
+            new { skippedType });
+        Assert.Equal(1L, skippedRow);
 
-        // Idempotence is the property worth keeping: a second pass leaves nothing it could have
-        // taken still waiting. Asserted on the events that were pending when the pass started rather
-        // than on a global count, so another test writing a valid event cannot fail this one.
+        // Handled events must be marked PROCESSED with processed_at set.
+        var processedRow = await ScalarAsync<long>(
+            "select count(*) from core.outbox_events where event_type = 'listing.expired' and status = 'PROCESSED' and processed_at is not null");
+        Assert.True(processedRow >= 1L);
+
+        // Idempotence: a second pass does not re-pick SKIPPED or PROCESSED rows.
         var pending = await PendingIdsAsync();
         await jobs.ProcessOutboxAsync(CancellationToken.None);
         foreach (var id in pending)
         {
             var still = await ScalarAsync<long>(
-                "select count(*) from core.outbox_events where id = @id and processed_at is null",
+                "select count(*) from core.outbox_events where id = @id and status = 'PENDING'",
                 new { id });
             Assert.Equal(0L, still);
         }
@@ -197,7 +207,7 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
         await using var connection = new NpgsqlConnection(ConnectionString);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand(
-            "select id from core.outbox_events where processed_at is null limit 100", connection);
+            "select id from core.outbox_events where status = 'PENDING' limit 100", connection);
         var ids = new List<Guid>();
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync()) ids.Add(reader.GetGuid(0));

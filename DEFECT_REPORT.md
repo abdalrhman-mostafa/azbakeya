@@ -280,3 +280,69 @@ Branch: `fix/critical-defect-pass`.
 | `Azbakeya.IntegrationTests` (full run against `postgres:16-alpine`) | Passed: **110**, Failed: **1** (`VerifiedEmailApiTests.An_Unconfirmed_Address_Cannot_Open_A_Conversation_With_A_Seller`, old test did not publish `DRAFT` listing) |
 | `VerifiedEmailApiTests` (after test fix, against ephemeral `postgres:16-alpine`) | **Passed: 5, Failed: 0, Skipped: 0** (3 s) |
 | Ephemeral `azb-pg-test` container & `azb-test-net` network cleanup | Completed |
+
+
+---
+
+# Batch 3 Follow-Up & Batch 4 — Database, Migrations, Worker & Performance
+
+## 1. Fixes Applied
+
+- **Batch 3 follow-up — explicit `SKIPPED` outbox state:**
+  - [020_constraints_and_outbox_status.sql](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/database/migrations/020_constraints_and_outbox_status.sql): Added `status` (`PENDING` | `PROCESSED` | `SKIPPED`, default `PENDING`), `skipped_at timestamptz`, and optional `idempotency_key text` with unique partial index `outbox_events_idempotency_key_uq` on `core.outbox_events`. Updated `core.run_housekeeping()` to prune `SKIPPED` rows older than 7 days alongside `PROCESSED` rows.
+  - [WorkerJobs.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/src/Azbakeya.Worker/Jobs/WorkerJobs.cs): Updated `ProcessOutboxAsync` to mark handled events `status = 'PROCESSED', processed_at = now()` and unimplemented push/email events `status = 'SKIPPED', skipped_at = now()` (leaving `processed_at` **NULL**), log a warning with the skipped count and event types, and expose `int Skipped = 0` on `JobResult`.
+  - [WorkerRunner.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/src/Azbakeya.Worker/WorkerRunner.cs): Included `skipped {Skipped}` in the job summary log line.
+  - [WorkerJobTests.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/tests/Azbakeya.IntegrationTests/WorkerJobTests.cs): Replaced `Outbox_Drains_And_Stays_Empty` with `Outbox_Drains_Handled_And_Marks_Unhandled_As_Skipped`, verifying `status = 'SKIPPED'` + `processed_at IS NULL` + `skipped_at IS NOT NULL` for unimplemented push events, `status = 'PROCESSED'` + `processed_at IS NOT NULL` for handled events, `Skipped >= 1`, and re-run idempotence.
+- **Batch 4 — DB constraints ([020_constraints_and_outbox_status.sql](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/database/migrations/020_constraints_and_outbox_status.sql)):**
+  - `ads.plans`: `plans_price_non_negative` (`price_egp >= 0`).
+  - `ads.campaigns`: `campaigns_spent_non_negative` (`spent_egp >= 0`).
+  - `ads.subscriptions`: `subscriptions_dates` (`ends_at > starts_at`).
+  - `ads.campaign_daily_stats`: `campaign_daily_stats_non_negative` (`impressions >= 0 and clicks >= 0`).
+  - `catalog.listing_daily_views`: `listing_daily_views_non_negative` (`views >= 0`).
+  - `catalog.listing_photos`: `listing_photos_sort_order_non_negative` (`sort_order >= 0`) and unique index `listing_photos_listing_url_uq (listing_id, image_url)` (with dedupe before index creation).
+  - `catalog.bulk_import_jobs`: `bulk_import_jobs_counts_non_negative` (`total_rows`, `imported_count`, `failed_count`, `row_count >= 0`) and `bulk_import_jobs_account_type_check` (`INDIVIDUAL` | `BOOKSTORE` | `ADMIN` | NULL).
+  - `chat.conversations`: `conversations_unread_non_negative` (`buyer_unread >= 0 and seller_unread >= 0`).
+  - *(Already present in `001`–`019` and confirmed intact: `catalog.favorites` PK `(user_id, listing_id)`, `notifications.push_tokens` unique `device_token`, `catalog.listings.price_egp >= 0`, composite FKs `listings_district_gov_fk` and `listings_seller_fk`, `branch_id` FK, `messages_exchange_proposal_fk`, and status checks across all domain tables.)*
+  - *(Intentionally omitted: `expires_at > created_at` on `catalog.listings`, `exchange.proposals`, `auth.user_sessions`, `auth.email_tokens`, and `auth.oauth_states`, because expiry tests legitimately backdate `expires_at`.)*
+- **Batch 4 — Connection hold during outbound I/O:**
+  - [WorkerJobs.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/src/Azbakeya.Worker/Jobs/WorkerJobs.cs): Scoped `using (var db = await _factory.OpenAsync(ct))` in `CleanupOrphanedUploadsAsync` so the PostgreSQL connection is disposed **before** the loop calling `_storage.DeleteAsync(...)` over R2/S3.
+
+## 2. Audit Findings
+
+### Transaction Atomicity
+- **Exchange accept (`ExchangeRepository.AcceptAsync`):** Single transaction with `FOR UPDATE` locks on proposal, target listing, and ordered offered listings, plus rollback on unique violation.
+- **Bulk import (`ListingRepository.CreateManyAsync`):** Single transaction wrapping all row inserts (all-or-nothing).
+- **Account deletion (`ModerationRepository.DeleteUserAsync`):** Single transaction setting `deleted_at = now()`, `account_status = 'BANNED'`, and writing `moderation.actions`.
+- **Listing delete / edit (`ModerationRepository.DeleteListingAsync` / `EditListingAsync`):** Single transaction with audit row.
+- **Publish / remove / republish (`ListingRepository.SetStatusAsync`):** Single atomic `UPDATE ... WHERE id = @id AND seller_id = @sellerId`.
+- **Plan grant (`BookstoreRepository.GrantPlanAsync`):** Two statements (`UPDATE` + `INSERT`) sent in one command (implicit transaction in Npgsql).
+
+### N+1 Query Check
+- **Listing list (`GET /api/listings`) / browse grid / `/mine`:** No N+1 loop — single count query + single page SELECT (with 2 indexed scalar subqueries + 1 `EXISTS` per returned row).
+- **Seller profile:** Single SELECT.
+- **Conversation list (`GET /api/chat/conversations`):** Single JOIN query across `chat.conversations`, `catalog.listings`, and `auth.users`.
+- **Minor N+1 loops noted outside critical browse path (not refactored in Batch 4):**
+  - `ExchangeEndpoints.cs:33` (`GET /api/exchange/proposals`): loops up to 100 proposals calling `ToResponseAsync` (extra query per proposal for offered listing IDs).
+  - `UsersEndpoints.cs:92` (`GET /api/users/me/blocks`): loops over `BlockedIdsAsync` calling `FindPublicProfileAsync` per blocked user.
+
+### `schemaversions`, `AutoMigrate=false`, and Pooling
+- **`schemaversions` vs files:** Exactly **20** rows matching all **20** files (`001_initial_schema.sql` through `020_constraints_and_outbox_status.sql`).
+- **`AutoMigrate=false` fail-closed:** Default in `appsettings.json` is `false`. `--migrate` exits `1` on failure; `AutoMigrate=true` throws `InvalidOperationException` on failure.
+- **Pooling:** Explicit `Maximum Pool Size=20;Timeout=15;Command Timeout=30` (API) and `Maximum Pool Size=10;Timeout=15;Command Timeout=60` (Worker) in both `appsettings.json` and `compose.prod.yml`.
+
+## 3. Docker Verification Results
+
+| Check | Result |
+| --- | --- |
+| `dotnet build Azbakeya.slnx -c Debug` | **Succeeded (0 warnings, 0 errors)** |
+| `Azbakeya.Api --migrate` (empty UTF-8 `postgres:16-alpine`, `C.UTF-8`) | **Succeeded (`executed=20 error=(null)`)** |
+| `schemaversions` count vs migration files | **20 / 20 exact match** |
+| New constraints in `pg_constraint` | **10 / 10 present** |
+| `Azbakeya.UnitTests` | **Passed: 304, Failed: 0, Skipped: 0** (1 s) |
+| `Azbakeya.IntegrationTests` | **Passed: 111, Failed: 0, Skipped: 0** (55 s) |
+| Arabic `normalize_ar` + `to_prefix_tsquery` | `ثُلاثيَّةُ الْقَاهِرَة — أَوْلَادُ حَارَتِنَا` → `ثلاثيه القاهره — اولاد حارتنا`; `'أولاد حار'` → `'اولاد':* & 'حار':*` |
+| Arabic prefix/diacritics search hits | `'اولاد حار'` matched `أَوْلَادُ حَارَتِنَا` & `أولاد حارتنا` (2 rows); `'ثلاثيه القاه'` matched `ثُلاثيَّة القاهرة - بين القصرين` (1 row); `'نجيب'` matched 2,351 rows |
+| `EXPLAIN (ANALYZE, BUFFERS)` — Browse latest (5k seeded) | `Index Scan using listings_active_latest_idx` — **0.105 ms**, 15 shared hit |
+| `EXPLAIN (ANALYZE, BUFFERS)` — Gov + genre filter (5k seeded) | `Index Scan using listings_active_latest_idx` — **0.218 ms**, 34 shared hit |
+| `EXPLAIN (ANALYZE, BUFFERS)` — Arabic FTS prefix search (5k seeded) | `Bitmap Index Scan on listings_search_gin` → `Bitmap Heap Scan` — **3.205 ms**, 128 shared hit |
+| Ephemeral `azb-b4-pg` container & `azb-b4-net` network cleanup | Completed |

@@ -31,7 +31,7 @@ public sealed class WorkerRunner
         foreach (var result in results)
         {
             if (result.Succeeded)
-                _logger.LogInformation("job {Job} affected {Affected} {Note}", result.Name, result.Affected, result.Note ?? string.Empty);
+                _logger.LogInformation("job {Job} affected {Affected} skipped {Skipped} {Note}", result.Name, result.Affected, result.Skipped, result.Note ?? string.Empty);
         }
 
         return results;
