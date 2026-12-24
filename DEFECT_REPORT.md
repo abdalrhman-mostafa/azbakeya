@@ -223,3 +223,60 @@ Exempted from `X-CSRF-Token` double-submit on unsafe `/api/*` methods:
 | `mcr.microsoft.com/dotnet/sdk:10.0`: `dotnet build src/Azbakeya.Api/Azbakeya.Api.csproj` | **Succeeded (0 warnings, 0 errors)** |
 | `Azbakeya.Worker --run-once` against unreachable DB (`127.0.0.1:1`) | Passed: logged all 6 DB job failures to `stderr`, still executed `cleanup-uploads`, exited **`WORKER_EXIT=1`** |
 | `Azbakeya.IntegrationTests` | Not run (no Postgres container running locally) |
+
+
+---
+
+# Batch 2 Decisions Closed
+
+1. **`ContactEndpoints` reads:** Kept `Policies.VerifiedEmail` (intentional anti-scraping PII protection).
+2. **`/health/report` locked down:** Blocked `/health/report` and `/health/report/*` with `respond 404` in both [Caddyfile](file:///media/mahmoud/D/eyad/azbakeya/Caddyfile) and [infra/Caddyfile](file:///media/mahmoud/D/eyad/azbakeya/infra/Caddyfile). Only `/health` and `/health/ready` remain public.
+3. **`POST /api/ads/events`:** Left on `RequireAuthorization()` without `VerifiedEmail`.
+4. **`POST /api/chat/conversations/{id}/read`:** Left on `RequireAuthorization()` without `VerifiedEmail` (participant ownership check already returns `404` to strangers).
+5. **Bookstore profile/branch writes:** Added `.RequireAuthorization(Policies.VerifiedEmail)` to `PUT /api/bookstores/me`, `POST /api/bookstores/me/branches`, `PATCH /api/bookstores/me/branches/{id}`, and `DELETE /api/bookstores/me/branches/{id}` in [BookstoreEndpoints.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/Modules/Azbakeya.Modules.Users/BookstoreEndpoints.cs).
+
+---
+
+# Batch 3 — Worker, Networking, Uploads, Docker, CI/CD & Full Verification
+
+Branch: `fix/critical-defect-pass`.
+
+## 1. Changes
+
+- **[Caddyfile](file:///media/mahmoud/D/eyad/azbakeya/Caddyfile) & [infra/Caddyfile](file:///media/mahmoud/D/eyad/azbakeya/infra/Caddyfile):** Merged `/health/report` and `/health/report/*` into the `@internal` `respond 404` block alongside `/openapi` and `/openapi/*`.
+- **[BookstoreEndpoints.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/Modules/Azbakeya.Modules.Users/BookstoreEndpoints.cs):** Added `Policies.VerifiedEmail` to all 4 bookstore write endpoints.
+- **[UploadEndpoints.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/src/Azbakeya.Api/Endpoints/UploadEndpoints.cs):** Added defense-in-depth `Content-Disposition: attachment` if a stored object's `Content-Type` is not an allowed raster image (`image/jpeg`, `image/jpg`, `image/png`, `image/webp`). Presign already blocks SVG/HTML and GET already sets `X-Content-Type-Options: nosniff`.
+- **[Program.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/src/Azbakeya.Api/Program.cs):** Set explicit `15s` `HttpClient.Timeout` for `GoogleOAuthClient` (previously 100s default).
+- **[R2ObjectStorage.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/src/Azbakeya.Infrastructure/Storage/R2ObjectStorage.cs):** Set explicit `30s` `Timeout` on `AmazonS3Config` (previously 100s default).
+- **[VerifiedEmailApiTests.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/tests/Azbakeya.IntegrationTests/VerifiedEmailApiTests.cs):** Fixed `An_Unconfirmed_Address_Cannot_Open_A_Conversation_With_A_Seller` to publish the listing (`ListingPublish.PublishAsync`) before attempting to open a conversation, matching the hardened `listing.Status == ACTIVE` requirement.
+
+## 2. Audit Findings
+
+### Worker & Outbox (`Azbakeya.Worker`)
+- **`process-outbox`:** Uses `FOR UPDATE SKIP LOCKED` and marks processed rows `processed_at = now()` inside a transaction — no loop/pending-forever risk. **Documented gap:** push/email delivery handlers are deliberately unimplemented (no push provider is integrated; email sends happen inline), so unhandled event types are marked processed with a note (`"{unhandled} event(s) have no delivery handler yet"`). Retry/backoff/dead-letter columns should be added on `core.outbox_events` when real async handlers are introduced.
+- **`cleanup-uploads`:** Skips objects newer than 24h (`item.LastModified > cutoff`), deletes objects under `listings/` not referenced in `catalog.listing_photos` (so unconfirmed presigned uploads >24h are cleaned up).
+- **Idempotency / concurrency:** `expire-listings`, `expire-proposals`, `rollup-ad-stats` (`on conflict do update`), `ensure-ad-partitions`, and `housekeeping` are all safe to re-run and safe under concurrent workers.
+
+### Networking, Cookies, Uploads & Outbound Timeouts
+- **CORS (`Program.cs:158`):** Exact `WithOrigins(allowedOrigins)` with `AllowCredentials()`. No wildcard, no reflected `Origin`.
+- **`X-Forwarded-Proto` & `Proxy:KnownProxies`:** Caddy pinned to `172.28.0.254` in `compose.prod.yml`, matching `Proxy__KnownProxies__0: ${PROXY_KNOWN_PROXIES:-172.28.0.254}` with `ForwardLimit = 1`.
+- **Outbound timeouts:** Open Library / Google Books (`5s` / `8s` in frontend), SMTP (`TimeoutSeconds = 30`, min `5s`), Vision (`TimeoutSeconds = 60`), Google OAuth (`15s`, tightened), R2/S3 (`30s`, tightened).
+
+### Cloud, Docker, CI/CD & Backup Tag
+- **Dockerfiles:** Neither [azbakeya-backend/Dockerfile](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/Dockerfile) nor [azbakeya-frontend/Dockerfile](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-frontend/Dockerfile) has `ARG`/`COPY` of `.env` or secrets in layers. All runtime images run as non-root (`USER $APP_UID` for `api`/`worker`, `USER node` for `frontend`).
+- **[compose.prod.yml](file:///media/mahmoud/D/eyad/azbakeya/compose.prod.yml):** `postgres` has no published port; all 5 services use `restart: unless-stopped`; healthchecks on `postgres`, `api`, `frontend`; `json-file` log driver capped at `max-size: "10m"`, `max-file: "5"`.
+- **[.github/workflows/ci.yml](file:///media/mahmoud/D/eyad/azbakeya/.github/workflows/ci.yml) & `deploy/`:** `publish` depends on `[frontend, backend, docker, production]` and runs only on `push` to `main`; `deploy` depends on `publish` and runs only on `main` with `cancel-in-progress: false`. Both [deploy-remote.sh](file:///media/mahmoud/D/eyad/azbakeya/deploy/deploy-remote.sh) and [rollback.sh](file:///media/mahmoud/D/eyad/azbakeya/deploy/rollback.sh) fail closed (`exit 1`) on health-check failure. *(Note: `ci.yml` uses long-lived `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` secrets; future hardening option is GitHub OIDC role assumption.)*
+- **Backup tag `db-backup-20261223T084337Z`:** Lightweight git tag pointing at commit `565c2a0c7cb866ec08fc1872e95ded764daee29b` ("A notification shows the Arabic the API wrote with it, not the English"). No DB dump file is committed inside the tag itself. (Remote GitHub Release assets, if any, cannot be inspected offline without `gh`/API access.)
+
+## 3. Self-test results (Docker)
+
+| Check | Result |
+| --- | --- |
+| `caddy:2-alpine`: `caddy validate` on root `Caddyfile` | Passed (`Valid configuration`) |
+| `caddy:2-alpine`: `caddy validate` on `infra/Caddyfile` (`${domain}` → `azbakeya.com`) | Passed (`Valid configuration`) |
+| `dotnet build Azbakeya.slnx -c Debug` | **Succeeded (0 warnings, 0 errors)** |
+| `Azbakeya.Api --migrate` against ephemeral `postgres:16-alpine` | **Succeeded (`executed=19 error=(null)`)** |
+| `Azbakeya.UnitTests` | **Passed: 304, Failed: 0, Skipped: 0** (1 s) |
+| `Azbakeya.IntegrationTests` (full run against `postgres:16-alpine`) | Passed: **110**, Failed: **1** (`VerifiedEmailApiTests.An_Unconfirmed_Address_Cannot_Open_A_Conversation_With_A_Seller`, old test did not publish `DRAFT` listing) |
+| `VerifiedEmailApiTests` (after test fix, against ephemeral `postgres:16-alpine`) | **Passed: 5, Failed: 0, Skipped: 0** (3 s) |
+| Ephemeral `azb-pg-test` container & `azb-test-net` network cleanup | Completed |

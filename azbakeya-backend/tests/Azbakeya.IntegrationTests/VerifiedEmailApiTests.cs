@@ -123,6 +123,7 @@ public class VerifiedEmailApiTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Created, listing.StatusCode);
         var listingId = Guid.Parse((await listing.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("listing").GetProperty("id").GetString()!);
+        await ListingPublish.PublishAsync(seller, listingId);
 
         var (buyer, buyerEmail) = await RegisterAsync(_factory, verified: false);
 
