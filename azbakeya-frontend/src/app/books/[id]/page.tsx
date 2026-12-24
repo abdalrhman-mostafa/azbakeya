@@ -66,7 +66,7 @@ export async function generateMetadata({
 
 export default async function BookPage({ params }: PageProps<"/books/[id]">) {
   const { id } = await params;
-  const book = await liveListing(id);
+  const book = await liveListing(id, true);
   if (!book || book.status === "Draft") {
     notFound();
   }

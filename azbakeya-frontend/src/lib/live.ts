@@ -1,4 +1,5 @@
 import { apiGet, API_ORIGIN } from "@/lib/api";
+import { apiGetServer } from "@/lib/api-server";
 import { workingHoursText } from "@/lib/store-hours";
 import type {
   BookListing,
@@ -233,9 +234,19 @@ export async function liveListings(query: string): Promise<LiveListingsResult> {
   };
 }
 
-export async function liveListing(id: string): Promise<BookListing | null> {
+/**
+ * One listing, as the person asking sees it.
+ *
+ * `viewer` forwards the visitor's cookies, and a listing's hold depends on who is looking: the
+ * holder has to learn that the hold is theirs and the seller has to learn who took it, and the API
+ * only answers that for a request that carries the session. Without it every reader is a stranger
+ * and the page prints a stranger's hold, which is what a page rendered for the holder used to do.
+ */
+export async function liveListing(id: string, viewer = false): Promise<BookListing | null> {
   const [detail, names] = await Promise.all([
-    apiGet<{ listing: ApiListing }>(`/api/listings/${id}`),
+    viewer
+      ? apiGetServer<{ listing: ApiListing }>(`/api/listings/${id}`)
+      : apiGet<{ listing: ApiListing }>(`/api/listings/${id}`),
     referenceData(),
   ]);
   if (!detail) return null;

@@ -90,7 +90,7 @@ export default async function ArabicBookPage({
 }) {
   const tr = (id: StringId) => t("ar", id);
   const { id } = await params;
-  const book = await liveListing(id);
+  const book = await liveListing(id, true);
   if (!book || book.status === "Draft") {
     notFound();
   }
