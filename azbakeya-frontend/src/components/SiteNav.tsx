@@ -74,6 +74,23 @@ function LocaleSwitch({ locale, current }: { locale: "ar" | "en"; current: "ar" 
   );
 }
 
+
+/** Two initials for the account button, in the script the page is written in. */
+function initialsFor(name: string, email: string, locale: "ar" | "en"): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const arabic = words.map((part) => part[0]).join("").slice(0, 2);
+  if (/[A-Za-z]/.test(name)) {
+    return words.slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+  }
+  if (locale === "en") {
+    const local = email.split("@")[0] ?? "";
+    const parts = local.split(/[._-]+/).filter(Boolean);
+    const latin = parts.length >= 2 ? parts[0][0] + parts[1][0] : local.slice(0, 2);
+    if (/^[A-Za-z]{2}$/.test(latin)) return latin.toUpperCase();
+  }
+  return arabic;
+}
+
 const LINKS = [
   { href: "/", id: "nav.home" },
   { href: "/browse", id: "nav.browse" },
@@ -130,11 +147,11 @@ export function SiteNav() {
     };
   }, [accountOpen]);
 
-  const initials = (user?.name ?? "")
-    .split(" ")
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("");
+  // The initials follow the language of the page: a reader on the English site sees Latin initials
+  // even when the account's name is Arabic, and the Arabic site keeps the Arabic ones. Latin comes
+  // from the name when it has Latin in it, and from the address otherwise, so an Arabic name on the
+  // English site does not show two Arabic letters inside a Latin header.
+  const initials = initialsFor(user?.name ?? "", user?.email ?? "", locale);
 
   return (
     <>
