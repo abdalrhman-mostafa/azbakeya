@@ -15,7 +15,39 @@ export function middleware(request: NextRequest) {
 
   const headers = new Headers(request.headers);
   headers.set("x-pathname", request.nextUrl.pathname);
-  return NextResponse.next({ request: { headers } });
+  const response = NextResponse.next({ request: { headers } });
+
+  // The pages that only make sense with a session are not in the sitemap and are not blocked in
+  // robots.txt, because a page a crawler is forbidden to fetch can never be told to leave the
+  // index. They carry the instruction on the response instead, which works in both languages.
+  if (isSessionOnly(request.nextUrl.pathname)) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  return response;
+}
+
+/** The routes behind a session: nothing there is a search result, in either language. */
+const SESSION_ONLY = [
+  "/dashboard",
+  "/messages",
+  "/notifications",
+  "/profile",
+  "/favorites",
+  "/exchanges",
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+  "/sell",
+  "/sell/photo",
+  "/sell/bulk",
+  "/admin",
+];
+
+function isSessionOnly(pathname: string): boolean {
+  const bare = pathname.startsWith("/ar/") ? pathname.slice(3) : pathname;
+  return SESSION_ONLY.some((route) => bare === route || bare.startsWith(`${route}/`));
 }
 
 export const config = {

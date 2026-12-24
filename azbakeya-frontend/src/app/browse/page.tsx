@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { languageAlternates } from "@/lib/seo";
 import Link from "next/link";
 import { Catalogue } from "@/components/Catalogue";
 import { CatalogueViewToggle } from "@/components/CatalogueView";
@@ -20,9 +21,13 @@ import {
 } from "@/lib/browse";
 
 export const metadata: Metadata = {
-  title: "Browse Books",
+  title: "Second-hand books for sale",
   description:
-    "Search second-hand books by title, author or ISBN across every Egyptian governorate.",
+    "Search second-hand books by title, author or ISBN across every Egyptian governorate, filtered by genre, condition and price.",
+  alternates: {
+    canonical: "/browse",
+    languages: languageAlternates("/ar/browse", "/browse"),
+  },
 };
 
 export default async function BrowsePage({

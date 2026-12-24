@@ -9,13 +9,24 @@ import { liveListingsBySeller, liveSeller } from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
 import { formatDate } from "@/lib/format";
 import { t } from "@/lib/i18n/dictionary";
+import { languageAlternates } from "@/lib/seo";
 import { cx, pageTitle, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const seller = await liveSeller(id);
-  if (!seller) return { title: t("ar", "seller.notFound") };
-  return { title: seller.name, description: seller.bio };
+  if (!seller) return { title: t("ar", "seller.notFound"), robots: { index: false, follow: false } };
+  const path = `/ar/sellers/${id}`;
+  return {
+    title: seller.name,
+    description:
+      seller.bio ||
+      `${seller.name} يعرض كتبًا مستعملة على أزبكية، في ${seller.governorate}. تواصل معه مباشرة.`,
+    alternates: {
+      canonical: path,
+      languages: languageAlternates(path, `/sellers/${id}`),
+    },
+  };
 }
 
 /** How many listings, in the bands Arabic counts in. */

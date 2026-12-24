@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { languageAlternates } from "@/lib/seo";
 import { CheckIcon } from "@/components/icons";
 import { API_ORIGIN } from "@/lib/api";
 import { formatEgp } from "@/lib/format";
@@ -9,6 +10,10 @@ export const metadata: Metadata = {
   title: "Plans for bookstores",
   description:
     "A bookshop gets its own page and its books in one place. Listing a book stays free for readers.",
+  alternates: {
+    canonical: "/plans",
+    languages: languageAlternates("/ar/plans", "/plans"),
+  },
 };
 
 /** What the API returns for a plan. The price and the cap are his to set in configuration. */

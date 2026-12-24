@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { languageAlternates } from "@/lib/seo";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SellForm } from "@/components/SellForm";
@@ -10,9 +11,13 @@ import { readParam } from "@/lib/browse";
 import { pageTitle, pill, pillBase, pillSize, cx } from "@/lib/ui";
 
 export const metadata: Metadata = {
-  title: "Sell a Book",
+  title: "Sell a second-hand book",
   description:
-    "List a second-hand book for free. You set the price and buyers contact you directly.",
+    "List a second-hand book for free. You set the price, the listing stays yours, and buyers contact you directly.",
+  alternates: {
+    canonical: "/sell",
+    languages: languageAlternates("/ar/sell", "/sell"),
+  },
 };
 
 export default async function SellPage({ searchParams }: PageProps<"/sell">) {

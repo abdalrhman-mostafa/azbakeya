@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
+import { JsonLd } from "@/components/JsonLd";
 import { LocaleDocument } from "@/components/LocaleDocument";
 import { SiteNav } from "@/components/SiteNav";
 import { SkipLink } from "@/components/SkipLink";
@@ -9,6 +10,10 @@ import { SessionProvider } from "@/components/session";
 import { LanguageSync } from "@/components/LanguageSync";
 import { FavoritesProvider } from "@/components/favorites-store";
 import { NotificationsProvider } from "@/components/notifications-store";
+import { organizationJsonLd, websiteJsonLd } from "@/lib/seo";
+
+/** One card for every page that does not draw its own: a link to the site shows the shop, not a blank box. */
+const OG_IMAGE = "/og/azbakeya.png";
 
 export const metadata: Metadata = {
   title: {
@@ -23,6 +28,24 @@ export const metadata: Metadata = {
     description:
       "Discover pre-loved books, find hidden gems, and give your old favorites a new home.",
     type: "website",
+    url: "/",
+    siteName: "Azbakeya",
+    locale: "en_GB",
+    images: [
+      {
+        url: OG_IMAGE,
+        width: 1200,
+        height: 630,
+        alt: "Azbakeya, the second-hand book market of Cairo, online",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Azbakeya — Give Books a Second Life",
+    description:
+      "Discover pre-loved books, find hidden gems, and give your old favorites a new home.",
+    images: [OG_IMAGE],
   },
 };
 
@@ -54,6 +77,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         />
       </head>
       <body className="flex min-h-full flex-col bg-cream text-brown">
+        {/* The site and the organisation behind it, on every page: a crawler that lands on a book
+            still learns whose book it is and what the site is for. */}
+        <JsonLd data={[websiteJsonLd(), organizationJsonLd()]} />
         <SessionProvider>
           <LanguageSync />
           <NotificationsProvider>

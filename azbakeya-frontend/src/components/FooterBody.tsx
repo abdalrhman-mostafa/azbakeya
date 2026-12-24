@@ -23,6 +23,7 @@ const COLUMNS: { title: StringId; links: { id: StringId; href: string }[] }[] = 
     title: "footer.about",
     links: [
       { id: "nav.about", href: "/about" },
+      { id: "footer.marketGuide", href: "/azbakeya-book-market" },
       { id: "footer.contact", href: "/about#contact" },
       { id: "footer.help", href: "/about#help" },
       { id: "footer.trust", href: "/about#trust" },

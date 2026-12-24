@@ -18,6 +18,8 @@ import { liveGenres } from "@/lib/live";
 import { formatCount, formatDate, relativeDays, todayInCairo, joinList } from "@/lib/format";
 import { cx } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
+import { JsonLd } from "@/components/JsonLd";
+import { bookJsonLd, breadcrumbJsonLd, listingDescription } from "@/lib/seo";
 
 type Tr = (id: StringId) => string;
 
@@ -49,14 +51,15 @@ export async function generateMetadata({
   const book = await liveListing(id);
   if (!book) return { title: "لم نجد هذا العرض" };
   return {
-    title: { absolute: `${book.title} — ${book.author} · أزبكية` },
-    description:
-      book.description.slice(0, 150) ||
-      `نسخة مستعملة من ${book.title} للكاتب ${book.author}.`,
+    title: { absolute: `${book.titleAr || book.title} — ${book.authorAr || book.author} · أزبكية` },
+    description: listingDescription(book, "ar"),
     alternates: {
       canonical: `/ar/books/${id}`,
       languages: { ar: `/ar/books/${id}`, en: `/books/${id}`, "x-default": `/ar/books/${id}` },
     },
+    ...(book.status === "Active" || book.status === "Reserved"
+      ? {}
+      : { robots: { index: false, follow: true } }),
   };
 }
 
@@ -100,6 +103,16 @@ export default async function ArabicBookPage({
 
   return (
     <div className="shell section pb-24">
+      <JsonLd
+        data={[
+          bookJsonLd(book, seller.name, "ar"),
+          breadcrumbJsonLd([
+            { name: "أزبكية", path: "/ar" },
+            { name: "تصفّح الكتب", path: "/ar/browse" },
+            { name: book.titleAr || book.title, path: `/ar/books/${book.id}` },
+          ]),
+        ]}
+      />
       <Link
         href="/ar/browse"
         className="t-label inline-flex items-center gap-1.5 py-1 text-muted transition-colors duration-[140ms] hover:text-brown"

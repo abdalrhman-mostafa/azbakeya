@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
+import { languageAlternates } from "@/lib/seo";
 import Link from "next/link";
 import { BookIcon, CheckIcon, MessageIcon, ShieldIcon } from "@/components/icons";
 import { cx, pageTitle, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 import { allChannels } from "@/lib/site-contact";
 
 export const metadata: Metadata = {
-  title: "About Us",
+  title: "About us",
   description:
-    "Azbakeya is a second-hand book marketplace built on the idea that a book should keep moving between readers.",
+    "Azbakeya is a second-hand book marketplace built on the idea that a book should keep moving between readers. No commission, no price changes, direct contact.",
+  alternates: {
+    canonical: "/about",
+    languages: languageAlternates("/ar/about", "/about"),
+  },
 };
 
 const RULES = [

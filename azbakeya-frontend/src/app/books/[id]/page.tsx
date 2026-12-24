@@ -12,7 +12,9 @@ import {
 import { FavoriteCount } from "@/components/FavoriteButton";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
 import { ChevronLeftIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
+import { JsonLd } from "@/components/JsonLd";
 import { liveListing, liveSeller } from "@/lib/live";
+import { bookJsonLd, breadcrumbJsonLd, languageAlternates, listingDescription } from "@/lib/seo";
 import { formatCount, formatDate, relativeDays } from "@/lib/format";
 import { cx } from "@/lib/ui";
 
@@ -21,10 +23,34 @@ export async function generateMetadata({
 }: PageProps<"/books/[id]">): Promise<Metadata> {
   const { id } = await params;
   const book = await liveListing(id);
-  if (!book) return { title: "Listing not found" };
+  if (!book) return { title: "Listing not found", robots: { index: false, follow: false } };
+
+  // The seller's own note is often a few characters long, and it is what the page used to hand a
+  // search engine. The sentence is composed instead, so every listing describes itself.
+  const description = listingDescription(book, "en");
+  const path = `/books/${id}`;
+
   return {
     title: `${book.title} by ${book.author}`,
-    description: book.description.slice(0, 150),
+    description,
+    alternates: {
+      canonical: path,
+      languages: languageAlternates(`/ar/books/${id}`, path),
+    },
+    openGraph: {
+      type: "book",
+      title: `${book.title} by ${book.author}`,
+      description,
+      url: path,
+      images: book.coverUrl
+        ? [{ url: book.coverUrl, alt: book.title }]
+        : [{ url: "/og/azbakeya.png", width: 1200, height: 630, alt: book.title }],
+    },
+    // A copy that has gone keeps its page for anyone following an old link, but the live listing of
+    // the same book is what a search for the title should land on.
+    ...(book.status === "Active" || book.status === "Reserved"
+      ? {}
+      : { robots: { index: false, follow: true } }),
   };
 }
 
@@ -54,6 +80,16 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
 
   return (
     <div className="shell section pb-24">
+      <JsonLd
+        data={[
+          bookJsonLd(book, seller.name, "en"),
+          breadcrumbJsonLd([
+            { name: "Azbakeya", path: "/" },
+            { name: "Browse", path: "/browse" },
+            { name: book.title, path: `/books/${book.id}` },
+          ]),
+        ]}
+      />
       <Link
         href="/browse"
         className="t-label inline-flex items-center gap-1.5 py-1 text-muted transition-colors duration-[140ms] hover:text-brown"

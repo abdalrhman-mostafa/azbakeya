@@ -6,6 +6,7 @@ import { Shelf } from "@/components/Shelf";
 import { Wordmark } from "@/components/Wordmark";
 import { ArrowRightIcon } from "@/components/icons";
 import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
+import { languageAlternates } from "@/lib/seo";
 
 const BAND_ITEMS = [
   { no: "01", title: "Free to list", body: "No listing fee" },
@@ -14,7 +15,10 @@ const BAND_ITEMS = [
 ];
 
 export const metadata: Metadata = {
-  alternates: { canonical: "/", languages: { ar: "/ar", en: "/", "x-default": "/ar" } },
+  title: { absolute: "Azbakeya — Second-hand books in Egypt" },
+  description:
+    "Second-hand books in Egypt, listed by their owners and by bookshops in Cairo and beyond. The seller sets the price and the buyer contacts them directly.",
+  alternates: { canonical: "/", languages: languageAlternates("/ar", "/") },
 };
 
 export default async function HomePage() {

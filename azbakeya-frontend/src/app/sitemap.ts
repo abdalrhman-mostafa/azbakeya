@@ -1,35 +1,88 @@
 import type { MetadataRoute } from "next";
-
-const BASE = "https://azbakeya.com";
+import { apiGet } from "@/lib/api";
+import { SITE_URL } from "@/lib/seo";
 
 /**
- * One sitemap for both languages. The routes that exist in both carry their alternates and an
- * x-default on the Arabic page; the English-only routes are listed once, because there is no
- * Arabic page to point at yet.
+ * The map of the site: every page a stranger may read, in both languages, and every book on sale.
+ *
+ * The catalogue is the reason this file is generated rather than written out: each listing is a
+ * page of its own, and a sitemap that names only the front pages asks a crawler to discover the
+ * books by following the catalogue, which is the slowest path to the one thing the site has.
+ *
+ * What is not here: anything behind a session (dashboard, messages, favourites, the sell form,
+ * which sends a guest to sign in).
+ * Those pages carry a noindex header instead, so a crawler that reaches one leaves it alone.
  */
-export default function sitemap(): MetadataRoute.Sitemap {
-  const both = { ar: `${BASE}/ar`, en: `${BASE}/`, "x-default": `${BASE}/ar` };
-  const browse = { ar: `${BASE}/ar/browse`, en: `${BASE}/browse`, "x-default": `${BASE}/ar/browse` };
-  const sell = { ar: `${BASE}/ar/sell`, en: `${BASE}/sell`, "x-default": `${BASE}/ar/sell` };
-  const favorites = { ar: `${BASE}/ar/favorites`, en: `${BASE}/favorites`, "x-default": `${BASE}/ar/favorites` };
-  const about = { ar: `${BASE}/ar/about`, en: `${BASE}/about`, "x-default": `${BASE}/ar/about` };
-  const plans = { ar: `${BASE}/ar/plans`, en: `${BASE}/plans`, "x-default": `${BASE}/ar/plans` };
-  const dashboard = { ar: `${BASE}/ar/dashboard`, en: `${BASE}/dashboard`, "x-default": `${BASE}/ar/dashboard` };
-  const messages = { ar: `${BASE}/ar/messages`, en: `${BASE}/messages`, "x-default": `${BASE}/ar/messages` };
-  return [
-    { url: `${BASE}/`, lastModified: new Date(), changeFrequency: "daily", priority: 1, alternates: { languages: both } },
-    { url: `${BASE}/ar`, lastModified: new Date(), changeFrequency: "daily", priority: 1, alternates: { languages: both } },
-    { url: `${BASE}/browse`, changeFrequency: "daily", priority: 0.9, alternates: { languages: browse } },
-    { url: `${BASE}/ar/browse`, changeFrequency: "daily", priority: 0.9, alternates: { languages: browse } },
-    { url: `${BASE}/sell`, changeFrequency: "monthly", priority: 0.7, alternates: { languages: sell } },
-    { url: `${BASE}/ar/sell`, changeFrequency: "monthly", priority: 0.7, alternates: { languages: sell } },
-    { url: `${BASE}/favorites`, changeFrequency: "weekly", priority: 0.4, alternates: { languages: favorites } },
-    { url: `${BASE}/ar/favorites`, changeFrequency: "weekly", priority: 0.4, alternates: { languages: favorites } },
-    { url: `${BASE}/about`, changeFrequency: "monthly", priority: 0.5, alternates: { languages: about } },
-    { url: `${BASE}/ar/about`, changeFrequency: "monthly", priority: 0.5, alternates: { languages: about } },
-    { url: `${BASE}/plans`, changeFrequency: "monthly", priority: 0.4, alternates: { languages: plans } },
-    { url: `${BASE}/ar/plans`, changeFrequency: "monthly", priority: 0.4, alternates: { languages: plans } },
-    { url: `${BASE}/ar/dashboard`, changeFrequency: "weekly", priority: 0.3, alternates: { languages: dashboard } },
-    { url: `${BASE}/ar/messages`, changeFrequency: "weekly", priority: 0.3, alternates: { languages: messages } },
-  ];
+
+/**
+ * Built per request, not at build time: the image is built without the API in reach, so a sitemap
+ * generated during the build would carry the front pages and no books at all.
+ */
+export const dynamic = "force-dynamic";
+
+/** The API's own ceiling per page, and a bound on how many pages one request will walk. */
+const PAGE_SIZE = 60;
+const MAX_PAGES = 20;
+
+interface ListingRow {
+  id: string;
+  createdAt: string;
+}
+
+/**
+ * Every active listing, newest first, in as few calls as the API allows. A failure returns what was
+ * read so far rather than throwing: a sitemap missing its newest books is a smaller problem than a
+ * sitemap that returns a 500 to a crawler.
+ */
+async function catalogue(): Promise<ListingRow[]> {
+  const rows: ListingRow[] = [];
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const body = await apiGet<{ items: ListingRow[]; page: number; totalPages: number }>(
+      `/api/listings?pageSize=${PAGE_SIZE}&page=${page}&sort=newest`,
+    );
+    if (!body) break;
+    rows.push(...body.items);
+    if (page >= body.totalPages) break;
+  }
+  return rows;
+}
+
+/** The pages that exist in both languages, with the address each one answers at. */
+const PAIRS: { ar: string; en: string; priority: number; changeFrequency: "daily" | "weekly" | "monthly" }[] = [
+  { ar: "/ar", en: "/", priority: 1, changeFrequency: "daily" },
+  { ar: "/ar/browse", en: "/browse", priority: 0.9, changeFrequency: "daily" },
+  { ar: "/ar/azbakeya-book-market", en: "/azbakeya-book-market", priority: 0.8, changeFrequency: "monthly" },
+  { ar: "/ar/about", en: "/about", priority: 0.5, changeFrequency: "monthly" },
+  { ar: "/ar/plans", en: "/plans", priority: 0.4, changeFrequency: "monthly" },
+];
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const books = await catalogue();
+
+  const pages: MetadataRoute.Sitemap = PAIRS.flatMap((pair) => {
+    const languages = {
+      ar: `${SITE_URL}${pair.ar}`,
+      en: `${SITE_URL}${pair.en}`,
+      "x-default": `${SITE_URL}${pair.ar}`,
+    };
+    return [pair.ar, pair.en].map((path) => ({
+      url: `${SITE_URL}${path}`,
+      changeFrequency: pair.changeFrequency,
+      priority: pair.priority,
+      alternates: { languages },
+    }));
+  });
+
+  const listings: MetadataRoute.Sitemap = books.flatMap((book) => {
+    const ar = `${SITE_URL}/ar/books/${book.id}`;
+    const en = `${SITE_URL}/books/${book.id}`;
+    const languages = { ar, en, "x-default": ar };
+    const lastModified = book.createdAt ? new Date(book.createdAt) : undefined;
+    return [
+      { url: ar, lastModified, changeFrequency: "weekly" as const, priority: 0.6, alternates: { languages } },
+      { url: en, lastModified, changeFrequency: "weekly" as const, priority: 0.6, alternates: { languages } },
+    ];
+  });
+
+  return [...pages, ...listings];
 }

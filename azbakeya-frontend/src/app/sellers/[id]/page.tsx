@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { languageAlternates } from "@/lib/seo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookCard } from "@/components/BookCard";
@@ -14,8 +15,15 @@ export async function generateMetadata({
 }: PageProps<"/sellers/[id]">): Promise<Metadata> {
   const { id } = await params;
   const seller = await liveSeller(id);
-  if (!seller) return { title: "Seller not found" };
-  return { title: seller.name, description: seller.bio };
+  if (!seller) return { title: "Seller not found", robots: { index: false, follow: false } };
+  const path = `/sellers/${id}`;
+  return {
+    title: seller.name,
+    description:
+      seller.bio ||
+      `${seller.name} lists second-hand books on Azbakeya, in ${seller.governorate}. Contact the seller directly.`,
+    alternates: { canonical: path, languages: languageAlternates(`/ar/sellers/${id}`, path) },
+  };
 }
 
 export default async function SellerPage({
