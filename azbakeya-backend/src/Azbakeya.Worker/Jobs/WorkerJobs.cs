@@ -1,10 +1,12 @@
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Infrastructure.Database;
 using Dapper;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Azbakeya.Worker.Jobs;
 
-public sealed record JobResult(string Name, int Affected, string? Note = null, string? Error = null)
+public sealed record JobResult(string Name, int Affected, string? Note = null, string? Error = null, int Skipped = 0)
 {
     public bool Succeeded => Error is null;
 }
@@ -18,11 +20,13 @@ public sealed class WorkerJobs
 {
     private readonly IDbConnectionFactory _factory;
     private readonly IObjectStorage _storage;
+    private readonly ILogger<WorkerJobs> _logger;
 
-    public WorkerJobs(IDbConnectionFactory factory, IObjectStorage storage)
+    public WorkerJobs(IDbConnectionFactory factory, IObjectStorage storage, ILogger<WorkerJobs>? logger = null)
     {
         _factory = factory;
         _storage = storage;
+        _logger = logger ?? NullLogger<WorkerJobs>.Instance;
     }
 
     /// <summary>ACTIVE listings whose expiry has passed become EXPIRED.</summary>
@@ -50,9 +54,9 @@ public sealed class WorkerJobs
     }
 
     /// <summary>
-    /// Processes pending outbox events. Handlers are registered per event type; an event with no
-    /// handler is still marked processed and counted, because the alternative - a queue that grows
-    /// forever - is worse than a logged gap.
+    /// Processes pending outbox events. Handled events are marked PROCESSED (with processed_at).
+    /// Unimplemented event types (e.g. push/email delivery with no provider yet) are marked
+    /// SKIPPED (with skipped_at, leaving processed_at NULL) and logged as a warning.
     /// </summary>
     public async Task<JobResult> ProcessOutboxAsync(CancellationToken ct, int batchSize = 100)
     {
@@ -62,7 +66,7 @@ public sealed class WorkerJobs
         var events = (await db.QueryAsync<OutboxRow>("""
             select id as Id, event_type as EventType, aggregate_type as AggregateType, aggregate_id as AggregateId
               from core.outbox_events
-             where processed_at is null
+             where status = 'PENDING' and processed_at is null
              order by id
              for update skip locked
              limit @batchSize
@@ -74,22 +78,47 @@ public sealed class WorkerJobs
             return new JobResult("process-outbox", 0, "no pending events");
         }
 
-        var ids = events.Select(e => e.Id).ToArray();
-        await db.ExecuteAsync("""
-            update core.outbox_events set processed_at = now() where id = any(@ids)
-            """, new { ids }, tx);
+        var handledIds = events.Where(e => HandledEventTypes.Contains(e.EventType)).Select(e => e.Id).ToArray();
+        var skipped = events.Where(e => !HandledEventTypes.Contains(e.EventType)).ToList();
+        var skippedIds = skipped.Select(e => e.Id).ToArray();
+
+        if (handledIds.Length > 0)
+        {
+            await db.ExecuteAsync("""
+                update core.outbox_events
+                   set status = 'PROCESSED', processed_at = now()
+                 where id = any(@handledIds)
+                """, new { handledIds }, tx);
+        }
+
+        if (skippedIds.Length > 0)
+        {
+            await db.ExecuteAsync("""
+                update core.outbox_events
+                   set status = 'SKIPPED', skipped_at = now()
+                 where id = any(@skippedIds)
+                """, new { skippedIds }, tx);
+        }
 
         tx.Commit();
 
-        var unhandled = events.Count(e => !HandledEventTypes.Contains(e.EventType));
-        return new JobResult("process-outbox", events.Count,
-            unhandled == 0 ? null : $"{unhandled} event(s) have no delivery handler yet");
+        if (skippedIds.Length > 0)
+        {
+            var types = string.Join(", ", skipped.Select(e => e.EventType).Distinct(StringComparer.Ordinal).Order());
+            _logger.LogWarning("process-outbox skipped {Skipped} event(s) with no delivery handler: {EventTypes}",
+                skippedIds.Length, types);
+        }
+
+        return new JobResult(
+            "process-outbox",
+            handledIds.Length,
+            skippedIds.Length == 0 ? null : $"{skippedIds.Length} skipped (no delivery handler yet)",
+            Skipped: skippedIds.Length);
     }
 
     /// <summary>
     /// Event types the worker knows how to act on. Push and email delivery are deliberately absent:
-    /// no provider is integrated, so those events are recorded and marked processed rather than
-    /// silently pretending a message went out.
+    /// no provider is integrated, so those events are marked SKIPPED (never PROCESSED) with a warning.
     /// </summary>
     private static readonly HashSet<string> HandledEventTypes = new(StringComparer.Ordinal)
     {
@@ -110,8 +139,11 @@ public sealed class WorkerJobs
         var cutoff = DateTimeOffset.UtcNow.AddHours(-olderThanHours);
         var objects = await _storage.ListAsync("listings/", ct);
 
-        using var db = await _factory.OpenAsync(ct);
-        var known = (await db.QueryAsync<string>("select image_url from catalog.listing_photos")).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> known;
+        using (var db = await _factory.OpenAsync(ct))
+        {
+            known = (await db.QueryAsync<string>("select image_url from catalog.listing_photos")).ToHashSet(StringComparer.Ordinal);
+        }
 
         var deleted = 0;
         foreach (var item in objects)
