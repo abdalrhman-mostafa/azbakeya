@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import "./globals.css";
 import { JsonLd } from "@/components/JsonLd";
 import { LocaleDocument } from "@/components/LocaleDocument";
+import { LocaleProvider } from "@/components/LocaleProvider";
 import { SiteNav } from "@/components/SiteNav";
 import { SkipLink } from "@/components/SkipLink";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -90,10 +91,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             still learns whose book it is and what the site is for. */}
         <JsonLd data={[websiteJsonLd(), organizationJsonLd()]} />
         <SessionProvider>
+          <LocaleProvider locale={locale}>
           <LanguageSync />
           <NotificationsProvider>
           <FavoritesProvider>
-            <LocaleDocument />
+            <LocaleDocument locale={locale} />
             <SkipLink />
             <SiteNav />
             <main id="main" className="flex-1">
@@ -102,6 +104,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             {showsFooter && <SiteFooter />}
           </FavoritesProvider>
           </NotificationsProvider>
+          </LocaleProvider>
         </SessionProvider>
       </body>
     </html>
