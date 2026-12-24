@@ -755,6 +755,24 @@ export function SellForm({
     }
   }
 
+  // The district and governorate in the reader's language. The form stores the English names the
+  // API takes, so printing them straight would put "Maadi, Cairo" on the Arabic review.
+  const chosenGovernorate = locations.governorates.find((item) => item.name === form.governorate);
+  const chosenDistrict = districts.find((item) => item.name === form.district);
+  const locationLabel =
+    [chosenDistrict, chosenGovernorate]
+      .filter(Boolean)
+      .map((item) => (locale === "ar" && item!.nameAr ? item!.nameAr : item!.name))
+      .join(", ") || "—";
+
+  // The category in the reader's language: the review used to print the English name on the Arabic page.
+  const chosenGenre = genres.find((genre) => genre.nameEn === form.genre);
+  const genreLabel = chosenGenre
+    ? locale === "ar" && chosenGenre.nameAr
+      ? chosenGenre.nameAr
+      : chosenGenre.nameEn
+    : "—";
+
   // What the arrow is hiding, in one line, so a seller can see whether there is anything in there.
   const detailsSummary =
     [
@@ -778,13 +796,13 @@ export function SellForm({
             ? tr("sell.changesSaved")
             : published === "live"
               ? tr("sell.published")
-              : "Draft saved"}
+              : tr("sell.draftSaved")}
         </h2>
         <p className="mx-auto mt-2 max-w-sm text-[13.5px] leading-relaxed text-taupe">
           {published === "saved"
-            ? "The listing on Browse is the one you just edited."
+            ? tr("sell.editedNote")
             : published === "live"
-              ? "Your book is on Browse now. Buyers contact you directly on WhatsApp, and your price stays exactly as you entered it."
+              ? tr("sell.doneBody")
               : tr("sell.draftNote")}
         </p>
 
@@ -799,7 +817,7 @@ export function SellForm({
                     : photoFailures.length <= 10
                       ? `لم تُضف ${photoFailures.length} صور إلى العرض.`
                       : `لم تُضف ${photoFailures.length} صورة إلى العرض.`
-                  : `${photoFailures.length} photos were not added to the listing.`}
+                  : tr("sell.photosMissingMany").replace("{n}", String(photoFailures.length))}
             </p>
             <ul className="mt-1.5 space-y-1">
               {photoFailures.map((failure) => (
@@ -865,7 +883,7 @@ export function SellForm({
           <p className="text-[13px] font-semibold text-coral">
             {issues.length + formLevel.length === 1
               ? tr("sell.needFix")
-              : `${issues.length + formLevel.length} things need fixing before this listing can be published.`}
+              : tr("sell.needFixMany").replace("{n}", String(issues.length + formLevel.length))}
           </p>
           {issues.length > 0 && (
             <ul className="mt-2 space-y-1">
@@ -1021,7 +1039,7 @@ export function SellForm({
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={photo.previewUrl}
-                        alt={photo.file?.name ?? "Listing photo"}
+                        alt={photo.file?.name ?? tr("sell.photoAlt")}
                         width={320}
                         height={240}
                         className="h-24 w-full object-cover"
@@ -1356,8 +1374,8 @@ export function SellForm({
               {/* One short sentence instead of a wall of chips: the category is a word in it. */}
               <div className="sm:col-span-2">
                 <span className={label}>{tr("sell.reviewCategory")}</span>
-                <p className="text-[15px] leading-relaxed text-brown-2">
-                  {tr("sell.genreSentence")}{" "}
+                <p className="flex flex-wrap items-baseline gap-x-1.5 text-[15px] leading-relaxed text-brown-2">
+                  <span>{tr("sell.genreSentence")}</span>
                   <select
                     id="sell-genre"
                     name="genre"
@@ -1367,7 +1385,7 @@ export function SellForm({
                       clearField("genre");
                     }}
                     aria-label={tr("sell.reviewCategory")}
-                    className="max-w-full border-0 border-b border-rule-2 bg-transparent px-0 py-0.5 text-[15px] font-semibold text-brown focus:border-brown focus:outline-none"
+                    className="max-w-[15rem] border-0 border-b border-rule-2 bg-transparent px-0 py-0.5 text-[15px] font-semibold text-brown focus:border-brown focus:outline-none"
                   >
                     <option value="">—</option>
                     {genres.map((genre) => (
@@ -1376,7 +1394,6 @@ export function SellForm({
                       </option>
                     ))}
                   </select>
-                  .
                 </p>
                 {errors.genre && (
                   <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
@@ -1532,7 +1549,7 @@ export function SellForm({
                 )}
                 {facebookHref(reach.facebook) && !errors.facebook && (
                   <p className="mt-1.5 text-[11.5px] text-muted">
-                    Saved as {facebookHref(reach.facebook)}.
+                    {tr("sell.facebookSaved").replace("{url}", facebookHref(reach.facebook) ?? "")}
                   </p>
                 )}
               </div>
@@ -1547,15 +1564,25 @@ export function SellForm({
           <p className="mt-1.5 text-[12.5px] leading-relaxed text-taupe">{tr("sell.step3Note")}</p>
 
           <div className="mt-5 flex gap-4">
-            <BookCover
-              tone={PLATE_TONE_BY_CONDITION[form.condition]}
-              title={form.title || tr("sell.bookCover")}
-              author={form.author}
-              coverUrl={form.coverUrl}
-              isbn={form.isbn}
-              size="sm"
-              className="w-16 shrink-0"
-            />
+            {form.coverUrl ? (
+              <BookCover
+                tone={PLATE_TONE_BY_CONDITION[form.condition]}
+                title={form.title || tr("sell.bookCover")}
+                author={form.author}
+                coverUrl={form.coverUrl}
+                isbn={form.isbn}
+                size="sm"
+                className="w-16 shrink-0"
+              />
+            ) : (
+              // No cover and no ISBN is no image to fetch: the plate carries the title instead of a
+              // broken frame.
+              <div className="flex w-16 shrink-0 items-center justify-center border border-rule-2 bg-plate px-1.5 py-3">
+                <span className="font-display text-[10px] leading-tight text-brown-2">
+                  {form.title.trim() || tr("sell.bookCover")}
+                </span>
+              </div>
+            )}
             <div className="min-w-0 flex-1">
               <p className="font-display text-[20px] leading-tight font-semibold text-brown">
                 {form.title.trim() || "—"}
@@ -1565,7 +1592,7 @@ export function SellForm({
                 {exchangeOnly
                   ? tr("sell.exchangeOnlyPrice")
                   : form.price.trim()
-                    ? `${form.price.trim()} EGP`
+                    ? `${form.price.trim()} ${tr("sell.egp")}`
                     : "—"}
               </p>
             </div>
@@ -1580,7 +1607,7 @@ export function SellForm({
             />
             <ReviewRow
               label={tr("sell.reviewCategory")}
-              value={form.genre || "—"}
+              value={genreLabel}
               changeLabel={tr("sell.change")}
               onChange={() => {
                 setStep(1);
@@ -1605,7 +1632,7 @@ export function SellForm({
             />
             <ReviewRow
               label={tr("sell.location")}
-              value={[form.district, form.governorate].filter(Boolean).join(", ") || "—"}
+              value={locationLabel}
               changeLabel={tr("sell.change")}
               onChange={() => setStep(2)}
             />
