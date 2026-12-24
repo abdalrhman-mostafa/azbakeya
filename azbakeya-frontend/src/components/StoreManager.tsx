@@ -22,6 +22,7 @@ const EMPTY_BRANCH = {
   street: "",
   hours: "",
   phone: "",
+  directions: "",
 };
 
 /**
@@ -134,6 +135,7 @@ export function StoreManager({
     const street = draft.street.trim();
     const phone = draft.phone.trim();
     const hours = draft.hours.trim();
+    const directions = draft.directions.trim();
     const district = districts.find((item) => item.name === draft.district);
 
     if (!street) next.streetAddress = tr("store.errStreet");
@@ -159,6 +161,9 @@ export function StoreManager({
           districtId: district?.id ?? null,
           phone: phone ? normalisePhone(phone) : null,
           workingHours: hours ? workingHoursPayload(hours) : null,
+          // The API's own ceiling for this note; refused here first so a long paste does not
+          // come back as a round trip.
+          directions: directions ? directions.slice(0, 1200) : null,
         },
       );
 
@@ -338,6 +343,11 @@ export function StoreManager({
                     </p>
                     <p className="mt-0.5 text-[12.5px] text-taupe">{placeOf(branch)}</p>
                     {hours && <p className="mt-0.5 text-[12px] text-taupe">{hours}</p>}
+                    {branch.directions && (
+                      <p dir="auto" className="mt-1.5 border-s border-rule ps-2.5 text-[12px] leading-[1.8] text-taupe">
+                        {branch.directions}
+                      </p>
+                    )}
                     {branch.phone && (
                       <p className="mt-0.5 text-[12px] text-taupe tabular-nums">
                         {/* A number led by "+" in a right-to-left line puts the plus at the far
@@ -488,6 +498,21 @@ export function StoreManager({
             {branchErrors.phone && (
               <p className="mt-1.5 text-[12px] text-coral">{branchErrors.phone}</p>
             )}
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="branch-directions" className={label}>
+              {tr("store.directions")}
+            </label>
+            <textarea
+              id="branch-directions"
+              rows={3}
+              maxLength={1200}
+              value={draft.directions}
+              onChange={(event) => setDraft({ ...draft, directions: event.target.value })}
+              className={field}
+              placeholder={tr("store.directionsPlaceholder")}
+            />
+            <p className="mt-1.5 text-[12px] text-taupe">{tr("store.directionsHint")}</p>
           </div>
           <div className="flex items-end sm:col-span-2">
             <button

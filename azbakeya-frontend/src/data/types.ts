@@ -44,6 +44,11 @@ export interface Branch {
   street: string;
   hours: string;
   phone?: string;
+  /**
+   * How to reach this branch, in the shop's own words. Empty when the shop has not written one:
+   * the page then shows the address and says nothing it cannot back up.
+   */
+  directions?: string;
 }
 
 export interface Seller {

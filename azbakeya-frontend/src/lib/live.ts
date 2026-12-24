@@ -288,6 +288,7 @@ export async function liveSeller(id: string): Promise<Seller | null> {
         streetAddress: string;
         districtId: number | null;
         workingHours: string | null;
+        directions: string | null;
       }[];
     }>(`/api/bookstores/${id}`),
   ]);
@@ -336,6 +337,9 @@ export async function liveSeller(id: string): Promise<Seller | null> {
         district: district?.name ?? "",
         street: branch.streetAddress,
         hours: workingHoursText(branch.workingHours),
+        // A note the shop wrote, passed through as written. Null becomes an empty string, which is
+        // the page's signal to print the address alone rather than an empty heading.
+        directions: branch.directions?.trim() ?? "",
       };
     }),
   };

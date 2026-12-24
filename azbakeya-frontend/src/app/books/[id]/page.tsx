@@ -10,6 +10,7 @@ import {
   VerifiedPill,
 } from "@/components/Badges";
 import { FavoriteCount } from "@/components/FavoriteButton";
+import { HowToGetThere } from "@/components/HowToGetThere";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
 import { ShareListing } from "@/components/ShareListing";
 import { ChevronLeftIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
@@ -235,16 +236,6 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
               {seller.joinedAt ? ` · Joined ${formatDate(seller.joinedAt)}` : ""}
             </p>
 
-            {seller.branches && seller.branches.length > 0 && (
-              <ul className="mt-3 border-t border-rule">
-                {seller.branches.map((branch) => (
-                  <li key={branch.id} className="t-meta border-b border-rule py-2 break-words text-muted">
-                    {branch.name || "Main branch"} — {branch.street}, {branch.district}
-                  </li>
-                ))}
-              </ul>
-            )}
-
             <div className="mt-4 flex items-center justify-between gap-3">
               <Link
                 href={`/sellers/${seller.id}`}
@@ -255,6 +246,17 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
               <ReportListingLink book={book} />
             </div>
           </div>
+
+          {/* The address and the shop's own note on how to reach it, on every book it lists. */}
+          <HowToGetThere
+            locale="en"
+            branches={seller.branches ?? []}
+            place={
+              [book.district, book.governorate].filter(Boolean).join(", ") ||
+              [seller.district, seller.governorate].filter(Boolean).join(", ") ||
+              "Egypt"
+            }
+          />
         </div>
       </div>
     </div>

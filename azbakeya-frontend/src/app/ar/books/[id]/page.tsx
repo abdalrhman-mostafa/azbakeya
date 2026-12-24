@@ -10,6 +10,7 @@ import {
   VerifiedPill,
 } from "@/components/Badges";
 import { FavoriteCount } from "@/components/FavoriteButton";
+import { HowToGetThere } from "@/components/HowToGetThere";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
 import { ShareListing } from "@/components/ShareListing";
 import { ChevronRightIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
@@ -148,7 +149,7 @@ export default async function ArabicBookPage({
         <div className="mt-4 flex flex-wrap items-center gap-3 border-b border-rule pb-3">
           <StatusBadge status={book.status} />
           <p className="t-meta text-brown-2">
-            {tr("listing.soldBanner")}
+            {book.status === "Reserved" ? tr("listing.reservedBanner") : tr("listing.soldBanner")}
           </p>
         </div>
       )}
@@ -268,16 +269,6 @@ export default async function ArabicBookPage({
               {seller.joinedAt ? ` · عضو منذ ${formatDate(seller.joinedAt, "ar")}` : ""}
             </p>
 
-            {seller.branches && seller.branches.length > 0 && (
-              <ul className="mt-3 border-t border-rule">
-                {seller.branches.map((branch) => (
-                  <li key={branch.id} className="t-meta border-b border-rule py-2 break-words text-muted">
-                    {branch.name || "الفرع الرئيسي"} — {branch.street}, {branch.district}
-                  </li>
-                ))}
-              </ul>
-            )}
-
             <div className="mt-4 flex items-center justify-between gap-3">
               <Link
                 href={`/sellers/${seller.id}`}
@@ -288,6 +279,17 @@ export default async function ArabicBookPage({
               <ReportListingLink book={book} />
             </div>
           </div>
+
+          {/* The address and the shop's own note on how to reach it, on every book it lists. */}
+          <HowToGetThere
+            locale="ar"
+            branches={seller.branches ?? []}
+            place={
+              joinList([place(book.district), place(book.governorate)], "ar") ||
+              joinList([place(seller.district), place(seller.governorate)], "ar")
+            }
+            placeName={place}
+          />
         </div>
       </div>
     </div>
