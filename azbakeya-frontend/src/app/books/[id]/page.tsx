@@ -16,6 +16,7 @@ import { ReservationPanel } from "@/components/ReservationPanel";
 import { ShareListing } from "@/components/ShareListing";
 import { ChevronLeftIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
 import { JsonLd } from "@/components/JsonLd";
+import { t } from "@/lib/i18n/dictionary";
 import { liveListing, liveSeller } from "@/lib/live";
 import { bookJsonLd, breadcrumbJsonLd, languageAlternates, listingDescription } from "@/lib/seo";
 import { formatCount, formatDate, relativeDays } from "@/lib/format";
@@ -115,9 +116,15 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
       {unavailable && (
         <div className="mt-4 flex flex-wrap items-center gap-3 border-b border-rule pb-3">
           <StatusBadge status={book.status} />
+          {/* The sentence is the dictionary's, in both languages. Interpolating the status here is
+              what printed a bare "reserved" in the body font beside the badge, and what put an
+              English status word inside an Arabic sentence on the favourites page. */}
           <p className="t-meta text-brown-2">
-            This listing is {book.status.toLowerCase()}. The seller is not taking new messages
-            about it.
+            {book.status === "Reserved"
+              ? t("en", "listing.reservedBanner")
+              : book.status === "Sold"
+                ? t("en", "listing.soldBanner")
+                : t("en", "listing.unavailableBanner")}
           </p>
         </div>
       )}

@@ -150,7 +150,11 @@ export default async function ArabicBookPage({
         <div className="mt-4 flex flex-wrap items-center gap-3 border-b border-rule pb-3">
           <StatusBadge status={book.status} />
           <p className="t-meta text-brown-2">
-            {book.status === "Reserved" ? tr("listing.reservedBanner") : tr("listing.soldBanner")}
+            {book.status === "Reserved"
+              ? tr("listing.reservedBanner")
+              : book.status === "Sold"
+                ? tr("listing.soldBanner")
+                : tr("listing.unavailableBanner")}
           </p>
         </div>
       )}
