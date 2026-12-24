@@ -29,6 +29,7 @@ public sealed class Worker : BackgroundService
             try
             {
                 await _jobs.ExpireListingsAsync(stoppingToken);
+                await _jobs.ExpireReservationsAsync(stoppingToken);
                 await _jobs.ExpireProposalsAsync(stoppingToken);
                 await _jobs.ProcessOutboxAsync(stoppingToken);
                 await _jobs.CleanupOrphanedUploadsAsync(stoppingToken);

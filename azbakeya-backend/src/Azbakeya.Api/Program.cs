@@ -135,6 +135,8 @@ builder.Services.AddSingleton<INotificationWriter, NotificationWriter>();
 builder.Services.AddSingleton<IPushSender, WebPushSender>();
 builder.Services.AddScoped<IPushNotifier, PushNotifier>();
 builder.Services.AddScoped<IExchangeRepository, ExchangeRepository>();
+// The buyer's hold: the reservation row, the cap, the expiry, and the notices that follow each.
+builder.Services.AddScoped<IReservationRepository, ReservationRepository>();
 builder.Services.AddScoped<IBookstoreRepository, BookstoreRepository>();
 builder.Services.AddScoped<IModerationRepository, ModerationRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
@@ -428,6 +430,7 @@ if (app.Services.GetRequiredService<IObjectStorage>() is S3ObjectStorage)
 app.MapShelfScanEndpoints();
 app.MapEngagementEndpoints();
 app.MapExchangeEndpoints();
+app.MapReservationEndpoints();
 app.MapBookstoreEndpoints();
 app.MapModerationEndpoints();
 app.MapNotificationEndpoints();

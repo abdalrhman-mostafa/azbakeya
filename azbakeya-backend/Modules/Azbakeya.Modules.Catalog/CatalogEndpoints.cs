@@ -83,14 +83,22 @@ public static class CatalogEndpoints
             return Results.Ok(new { items = counts });
         }).WithName("GenreCounts");
 
-        catalog.MapGet("/listings/mine", async (HttpContext http, IListingRepository repo, int? page, int? pageSize, CancellationToken ct) =>
+        catalog.MapGet("/listings/mine", async (HttpContext http, IListingRepository repo,
+            IReservationRepository reservations, int? page, int? pageSize, CancellationToken ct) =>
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
             var p = Math.Max(page ?? 1, 1);
             var size = Math.Clamp(pageSize ?? 20, 1, MaxPageSize);
             var result = await repo.ListBySellerAsync(userId, p, size, ct);
+
+            // The dashboard row of a held book says who is holding it and how long is left, so the
+            // holds for this page travel with the rows. The seller is the reader, so the holder's
+            // name is theirs to see.
+            var holds = await reservations.GetLiveHoldsAsync(result.Items.Select(l => l.Id).ToList(), ct);
+
             return Results.Ok(PagedResponse<ListingResponse>.From(
-                result.Items.Select(l => ListingMapper.ToResponse(l, Array.Empty<ListingPhoto>())).ToList(),
+                result.Items.Select(l => ListingMapper.ToResponse(l, Array.Empty<ListingPhoto>(),
+                    HoldMapper.For(holds.GetValueOrDefault(l.Id), userId, l.SellerId))).ToList(),
                 p, size, result.Total));
         }).RequireAuthorization().WithName("MyListings");
 
@@ -108,7 +116,7 @@ public static class CatalogEndpoints
         }).RequireAuthorization().WithName("MyListingNumbers");
 
         catalog.MapGet("/listings/{id:guid}", async (Guid id, HttpContext http, IListingRepository repo,
-            CancellationToken ct) =>
+            IReservationRepository reservations, CancellationToken ct) =>
         {
             var listing = await repo.GetByIdAsync(id, ct);
             if (listing is null) return Results.NotFound();
@@ -133,7 +141,16 @@ public static class CatalogEndpoints
             if (listing.Status == ListingStatus.ACTIVE)
                 await repo.TryRecordViewAsync(id, ViewerKey(http), ct);
 
-            return Results.Ok(new { listing = ListingMapper.ToResponse(listing, photos) });
+            // Why it is off the shelf, when it is: a buyer's hold, an accepted exchange, or the
+            // seller's own hold. The page says which, and only the seller and the holder are told
+            // who the buyer is.
+            var hold = await reservations.GetLiveHoldAsync(id, ct);
+
+            return Results.Ok(new
+            {
+                listing = ListingMapper.ToResponse(listing, photos,
+                    HoldMapper.For(hold, CurrentUserId(http), listing.SellerId))
+            });
         }).WithName("GetListing");
 
         catalog.MapPost("/listings", async (CreateListingRequest request, HttpContext http,
@@ -312,7 +329,7 @@ public static class CatalogEndpoints
         }).RequireAuthorization(Policies.VerifiedEmail).WithName("UpdateListing");
 
         catalog.MapPost("/listings/{id:guid}/status", async (Guid id, ChangeStatusRequest request, HttpContext http,
-            IListingRepository repo, INotices notices, CancellationToken ct) =>
+            IListingRepository repo, IReservationRepository reservations, INotices notices, CancellationToken ct) =>
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
 
@@ -331,7 +348,16 @@ public static class CatalogEndpoints
                 return Results.ValidationProblem(Problem("quantity", "Add stock before activating the listing."));
 
             var soldAt = target is ListingStatus.SOLD or ListingStatus.EXCHANGED ? DateTimeOffset.UtcNow : (DateTimeOffset?)null;
-            await repo.UpdateStatusAsync(id, userId, target, soldAt, ct);
+
+            // Every move out of RESERVED ends the live hold in the same transaction, under the status
+            // the move deserves: sold elsewhere when the seller sold it to someone else, released
+            // when it goes back on the shelf. When nobody is holding it, the plain status update is
+            // the whole change.
+            var closedTheHold = current.Status == ListingStatus.RESERVED
+                && target != ListingStatus.RESERVED
+                && await reservations.CloseForSellerStatusAsync(id, userId, target, ct);
+            if (!closedTheHold)
+                await repo.UpdateStatusAsync(id, userId, target, soldAt, ct);
 
             var updated = await repo.GetByIdAsync(id, ct);
 

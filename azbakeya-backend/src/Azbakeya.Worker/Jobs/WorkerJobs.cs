@@ -21,12 +21,15 @@ public sealed class WorkerJobs
     private readonly IDbConnectionFactory _factory;
     private readonly IObjectStorage _storage;
     private readonly ILogger<WorkerJobs> _logger;
+    private readonly IReservationRepository? _reservations;
 
-    public WorkerJobs(IDbConnectionFactory factory, IObjectStorage storage, ILogger<WorkerJobs>? logger = null)
+    public WorkerJobs(IDbConnectionFactory factory, IObjectStorage storage, ILogger<WorkerJobs>? logger = null,
+        IReservationRepository? reservations = null)
     {
         _factory = factory;
         _storage = storage;
         _logger = logger ?? NullLogger<WorkerJobs>.Instance;
+        _reservations = reservations;
     }
 
     /// <summary>ACTIVE listings whose expiry has passed become EXPIRED.</summary>
@@ -39,6 +42,21 @@ public sealed class WorkerJobs
              where status = 'ACTIVE' and expires_at is not null and expires_at <= now()
             """);
         return new JobResult("expire-listings", affected);
+    }
+
+    /// <summary>
+    /// Buyer holds whose twelve hours are up: the reservation EXPIRES, the listing goes back on the
+    /// shelf, and the buyer is told. The sweep reads catalog.reservations and nothing else, so a
+    /// listing held by an accepted exchange or by the seller's own "Mark reserved" is never touched
+    /// by a timer: those holds do not live in that table.
+    /// </summary>
+    public async Task<JobResult> ExpireReservationsAsync(CancellationToken ct)
+    {
+        if (_reservations is null)
+            return new JobResult("expire-reservations", 0, "reservation sweep is not wired on this host");
+
+        var affected = await _reservations.ExpireDueAsync(ct);
+        return new JobResult("expire-reservations", affected);
     }
 
     /// <summary>PENDING proposals past their expiry become EXPIRED.</summary>

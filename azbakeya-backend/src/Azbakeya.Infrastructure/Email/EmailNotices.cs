@@ -1,3 +1,4 @@
+using System.Globalization;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Domain.Catalog;
 using Azbakeya.Infrastructure.Email;
@@ -25,6 +26,8 @@ public sealed class EmailNotices : INotices
     public const string Removed = "listing-removed";
     public const string ReportReceipt = "report-receipt";
     public const string NewMessage = "message-first-unread";
+    public const string ReservationReceived = "reservation-received";
+    public const string ReservationSoldElsewhere = "reservation-sold-elsewhere";
 
     private readonly IEmailSender _email;
     private readonly IUserRepository _users;
@@ -131,6 +134,86 @@ public sealed class EmailNotices : INotices
             "افتح الرسائل");
 
         await SendAsync(NewMessage, recipient.Email, copy, ct);
+    }
+
+    /// <summary>
+    /// A buyer is holding the seller's book: the one reservation mail that needs an action. Claimed
+    /// once per reservation, so a retry or a double tap sends nothing twice.
+    /// </summary>
+    public async Task ReservationReceivedAsync(Guid reservationId, Guid sellerId, Guid listingId,
+        string listingTitle, DateTimeOffset expiresAt, CancellationToken ct)
+    {
+        if (!await _gate.ClaimAsync(ReservationReceived, reservationId, ct)) return;
+
+        var seller = await _users.FindByIdAsync(sellerId, ct);
+        if (seller?.Email is null) return;
+        if (!await WantsEmailAsync(seller.Id, ct)) return;
+
+        var until = LocalTime(expiresAt, EmailCopy.IsArabic(seller.PreferredLanguage));
+        var copy = EmailCopy.Build(
+            seller.PreferredLanguage,
+            $"Someone reserved “{listingTitle}”",
+            $"A buyer is holding “{listingTitle}” until {until}. Confirm the sale when you hand it over, " +
+            "or release the hold if you are not selling it to them. After twelve hours the hold ends on its own.",
+            "أحدهم حجز كتابك",
+            $"أحد المشترين يحجز «{listingTitle}» حتى {until}. أكّد البيع عند التسليم، أو أطلق الحجز إن لم تكن ستبيعه له. " +
+            "وبعد اثنتي عشرة ساعة ينتهي الحجز من نفسه.",
+            "Open the listing",
+            EmailCopy.Link(Site, seller.PreferredLanguage, $"/books/{listingId}"),
+            "افتح العرض");
+
+        await SendAsync(ReservationReceived, seller.Email, copy, ct);
+    }
+
+    /// <summary>
+    /// The seller marked the book sold to someone else while this buyer was holding it. Sent at
+    /// once: it is the message that stops the trip.
+    /// </summary>
+    public async Task ReservationSoldElsewhereAsync(Guid reservationId, Guid buyerId, Guid listingId,
+        string listingTitle, CancellationToken ct)
+    {
+        if (!await _gate.ClaimAsync(ReservationSoldElsewhere, reservationId, ct)) return;
+
+        var buyer = await _users.FindByIdAsync(buyerId, ct);
+        if (buyer?.Email is null) return;
+        if (!await WantsEmailAsync(buyer.Id, ct)) return;
+
+        var copy = EmailCopy.Build(
+            buyer.PreferredLanguage,
+            $"“{listingTitle}” was sold",
+            $"The seller marked “{listingTitle}” sold while you were holding it, so your hold has ended. " +
+            "Do not make the trip for it.",
+            "بيع الكتاب الذي حجزته",
+            $"علّم البائع «{listingTitle}» كمبيع وأنت تحجزه، فانتهى حجزك. لا تذهب لاستلامه.",
+            "Open the listing",
+            EmailCopy.Link(Site, buyer.PreferredLanguage, $"/books/{listingId}"),
+            "افتح العرض");
+
+        await SendAsync(ReservationSoldElsewhere, buyer.Email, copy, ct);
+    }
+
+    /// <summary>
+    /// A time in the reader's own clock. The hold is twelve hours long and the reader is in Egypt,
+    /// so a UTC stamp would be three hours out on the one line they act on. Cairo is looked up
+    /// rather than assumed, because the offset changes twice a year; a machine without the zone
+    /// database gets UTC and says so.
+    /// </summary>
+    private static string LocalTime(DateTimeOffset at, bool arabic)
+    {
+        try
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo");
+            return TimeZoneInfo.ConvertTime(at, zone)
+                .ToString(arabic ? "d MMM، HH:mm" : "d MMM, HH:mm", CultureInfo.InvariantCulture);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return at.UtcDateTime.ToString("d MMM, HH:mm", CultureInfo.InvariantCulture) + " UTC";
+        }
+        catch (InvalidTimeZoneException)
+        {
+            return at.UtcDateTime.ToString("d MMM, HH:mm", CultureInfo.InvariantCulture) + " UTC";
+        }
     }
 
     /// <summary>

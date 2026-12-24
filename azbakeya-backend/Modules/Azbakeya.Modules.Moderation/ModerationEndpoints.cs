@@ -113,7 +113,7 @@ public static class ModerationEndpoints
         }).WithName("ListReports");
 
         admin.MapPost("/reports/{id:guid}/review", async (Guid id, ReviewReportRequest request, HttpContext http,
-            IModerationRepository repo, CancellationToken ct) =>
+            IModerationRepository repo, IReservationRepository reservations, CancellationToken ct) =>
         {
             if (UserId(http) is not { } adminId) return Results.Unauthorized();
             var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Reviewed by moderator." : request.Reason.Trim();
@@ -121,17 +121,30 @@ public static class ModerationEndpoints
             var reviewed = await repo.ReviewReportAsync(id, adminId, request.Valid, reason, ct);
             if (!reviewed) return Results.Problem("This report is not open or does not exist.", statusCode: 409);
 
+            // Upholding a report hides the listing, and a hidden listing cannot be held.
+            if (request.Valid && await repo.ReportListingIdAsync(id, ct) is { } hiddenListing)
+            {
+                try { await reservations.CloseForModerationAsync(hiddenListing, ct); }
+                catch { /* the review stands even when the notice cannot be written */ }
+            }
+
             return Results.Ok(new { reportId = id, status = request.Valid ? "REVIEWED_VALID" : "DISMISSED" });
         }).WithName("ReviewReport");
 
         admin.MapPost("/listings/{id:guid}/hide", async (Guid id, AdminReasonRequest request, HttpContext http,
-            IModerationRepository repo, IListingRepository listings, INotices notices, CancellationToken ct) =>
+            IModerationRepository repo, IListingRepository listings, IReservationRepository reservations,
+            INotices notices, CancellationToken ct) =>
         {
             if (UserId(http) is not { } adminId) return Results.Unauthorized();
             var reason = Reason(request.Reason);
 
             var hidden = await repo.SetListingStatusAsync(id, adminId, null, "HIDE_LISTING", reason, true, ct);
             if (!hidden) return Results.NotFound();
+
+            // A hidden listing cannot be held: the buyer is told their hold has ended, rather than
+            // finding a page that says "reserved" about a book nobody can reach.
+            try { await reservations.CloseForModerationAsync(id, ct); }
+            catch { /* the hide stands even when the notice cannot be written */ }
 
             // Taking a listing down is the one removal the seller did not do themselves, so it is
             // the one worth telling them about.

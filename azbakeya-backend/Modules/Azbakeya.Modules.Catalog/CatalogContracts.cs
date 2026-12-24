@@ -1,3 +1,4 @@
+using Azbakeya.Application.Abstractions;
 using Azbakeya.Domain.Catalog;
 
 namespace Azbakeya.Modules.Catalog;
@@ -38,7 +39,29 @@ public sealed record ListingResponse(
     DateTimeOffset UpdatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? SoldAt,
     IReadOnlyList<PhotoResponse> Photos, string? Publisher, string? Edition, int? PageCount,
     long CatalogNo, string? CoverPlateTone, Guid? BranchId, int FavoriteCount, int ViewCount,
-    string? WhatsappNumber, string? FacebookUrl, bool Promoted = false);
+    string? WhatsappNumber, string? FacebookUrl, bool Promoted = false, HoldResponse? Hold = null);
+
+/// <summary>
+/// Why a book is off the shelf, as the page reads it. Three different things set RESERVED and they
+/// end differently, so the page is told which one it is looking at.
+///
+/// The holder's name is only in the answer for the seller and for the holder themselves: a
+/// signed-out visitor learns that the book is reserved, never by whom.
+/// </summary>
+public sealed record HoldResponse(string Kind, string? BuyerName, DateTimeOffset? ExpiresAt, bool Mine);
+
+public static class HoldMapper
+{
+    public static HoldResponse? For(LiveHold? hold, Guid? viewerId, Guid sellerId)
+    {
+        if (hold is null) return null;
+
+        var mine = hold.BuyerId is not null && viewerId == hold.BuyerId;
+        var maySeeName = hold.Kind == HoldKind.RESERVATION && (mine || viewerId == sellerId);
+
+        return new HoldResponse(hold.Kind.ToString(), maySeeName ? hold.BuyerName : null, hold.ExpiresAt, mine);
+    }
+}
 
 /// <summary>
 /// The seller's own numbers: totals for the whole store and a row per listing. Contacts are
@@ -65,7 +88,8 @@ public sealed record BookResponse(
 
 public static class ListingMapper
 {
-    public static ListingResponse ToResponse(Listing listing, IReadOnlyList<ListingPhoto> photos) => new(
+    public static ListingResponse ToResponse(Listing listing, IReadOnlyList<ListingPhoto> photos,
+        HoldResponse? hold = null) => new(
         listing.Id, listing.SellerId, listing.SellerType.ToString(), listing.BookEditionId, listing.Title,
         listing.AuthorText, listing.Isbn13, listing.Language, listing.GenreId, listing.GovernorateId,
         listing.DistrictId, listing.ListingType.ToString(), listing.Condition.ToString(), listing.Description,
@@ -74,5 +98,5 @@ public static class ListingMapper
         photos.Select(p => new PhotoResponse(p.Id, p.ImageUrl, p.SortOrder)).ToList(), listing.Publisher,
         listing.Edition, listing.PageCount, listing.CatalogNo, listing.CoverPlateTone, listing.BranchId,
         listing.FavoriteCount, listing.ViewCount, listing.WhatsappNumber, listing.FacebookUrl,
-        listing.Promoted);
+        listing.Promoted, hold);
 }

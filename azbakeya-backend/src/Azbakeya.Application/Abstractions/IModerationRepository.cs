@@ -33,6 +33,9 @@ public interface IModerationRepository
     Task<IReadOnlyList<ListingReport>> ListReportsAsync(string? status, int limit, CancellationToken ct);
     Task<ListingReport?> GetReportAsync(Guid id, CancellationToken ct);
     Task<bool> ReviewReportAsync(Guid reportId, Guid adminId, bool valid, string reason, CancellationToken ct);
+
+    /// <summary>The listing a report is about, so a review that hides it can end any hold on it.</summary>
+    Task<Guid?> ReportListingIdAsync(Guid reportId, CancellationToken ct);
     Task<bool> SetListingStatusAsync(Guid listingId, Guid adminId, Guid? reportId, string actionType, string reason,
         bool hide, CancellationToken ct);
     /// <summary>
