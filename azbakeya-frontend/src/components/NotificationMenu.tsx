@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { BellIcon } from "@/components/icons";
+import { BellIcon, ArrowRightIcon } from "@/components/icons";
 import { useNotifications } from "@/components/notifications-store";
 import { UnreadBadge } from "@/components/UnreadBadge";
 import { formatTime, relativeDays } from "@/lib/format";
@@ -128,6 +128,16 @@ export function NotificationMenu() {
               className="block border-t border-sand/60 px-4 py-3 text-center text-[12.5px] font-semibold text-charcoal transition-colors duration-[140ms] hover:bg-ivory"
             >
               {t(locale, "notif.seeAll")}
+            </Link>
+            {/* The guide lives at the foot of the bell's list: it answers "what does this site do",
+                which is the question someone opens their notifications with when they are new. */}
+            <Link
+              href={hrefFor(locale, "/guide")}
+              onClick={() => setOpen(false)}
+              className="flex items-center justify-between gap-2 border-t border-sand/60 px-4 py-2.5 text-[12px] text-brown-2 transition-colors duration-[140ms] hover:bg-ivory hover:text-brown"
+            >
+              <span>{t(locale, "guide.menu")}</span>
+              <ArrowRightIcon size={13} className="rtl:-scale-x-100" />
             </Link>
           </div>
         )}

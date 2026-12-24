@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { NotificationsClient } from "@/components/NotificationsClient";
 import { pageTitle } from "@/lib/ui";
 import { t } from "@/lib/i18n/dictionary";
@@ -22,6 +23,16 @@ export default function ArabicNotificationsPage() {
       <div className="mt-6">
         <NotificationsClient />
       </div>
+
+      {/* The bell on a phone comes straight here, so the guide has to be reachable from this page
+          too and not only from the menu a desk shows. */}
+      <p className="mt-8 border-t border-rule pt-4 text-[12.5px] leading-relaxed text-taupe">
+        جديد على أزبكية؟{" "}
+        <Link href="/guide" className="font-semibold text-brown underline">
+          {t("ar", "guide.menu")}
+        </Link>
+        .
+      </p>
     </div>
   );
 }

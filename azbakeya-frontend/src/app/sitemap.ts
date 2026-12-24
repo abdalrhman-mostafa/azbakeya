@@ -53,6 +53,7 @@ const PAIRS: { ar: string; en: string; priority: number; changeFrequency: "daily
   { ar: "/browse", en: "/en/browse", priority: 0.9, changeFrequency: "daily" },
   { ar: "/azbakeya-book-market", en: "/en/azbakeya-book-market", priority: 0.8, changeFrequency: "monthly" },
   { ar: "/about", en: "/en/about", priority: 0.5, changeFrequency: "monthly" },
+  { ar: "/guide", en: "/en/guide", priority: 0.5, changeFrequency: "monthly" },
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

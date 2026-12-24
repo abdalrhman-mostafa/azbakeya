@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { NotificationsClient } from "@/components/NotificationsClient";
 import { pageTitle } from "@/lib/ui";
 
@@ -18,6 +19,16 @@ export default function NotificationsPage() {
       <div className="mt-6">
         <NotificationsClient />
       </div>
+
+      {/* The bell on a phone comes straight here, so the guide has to be reachable from this page
+          too and not only from the menu a desk shows. */}
+      <p className="mt-8 border-t border-rule pt-4 text-[12.5px] leading-relaxed text-taupe">
+        New to Azbakeya?{" "}
+        <Link href="/en/guide" className="font-semibold text-brown underline">
+          How to use the site
+        </Link>
+        .
+      </p>
     </div>
   );
 }
