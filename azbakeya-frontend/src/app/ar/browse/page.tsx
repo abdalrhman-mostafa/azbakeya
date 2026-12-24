@@ -61,14 +61,14 @@ export async function generateMetadata({
     sort: readParam(sp.sort),
     page: readParam(sp.page),
   };
-  const policy = browseMetadataPolicy("/ar/browse", params);
+  const policy = browseMetadataPolicy("/browse", params);
   const title = "تصفّح الكتب — أزبكية";
   const description = "كتب مستعملة معروضة في القاهرة، من أصحابها والمكتبات. صفِّ بحسب التصنيف والحالة والسعر.";
   return {
     title: { absolute: title },
     description,
     robots: policy.robots,
-    alternates: buildAlternates(policy.canonical, policy.canonical.replace(/^\/ar\/browse/, "/browse"), policy.canonical),
+    alternates: buildAlternates(policy.canonical, policy.canonical.replace(/^\/browse/, "/en/browse"), policy.canonical),
     openGraph: { title, description, type: "website", url: policy.canonical, ...buildOgLocale("ar") },
     twitter: { card: "summary", title, description },
   };
@@ -175,7 +175,7 @@ export default async function ArabicBrowsePage({
           ))}
           <li>
             <Link
-              href="/ar/browse"
+              href="/browse"
               className="t-label inline-flex h-8 items-center border-b border-rule-2 px-2 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown"
             >
               مسح الفلاتر

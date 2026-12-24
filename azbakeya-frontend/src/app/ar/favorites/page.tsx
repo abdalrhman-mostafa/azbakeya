@@ -8,8 +8,8 @@ export const metadata: Metadata = {
   title: { absolute: "محفوظاتي — أزبكية" },
   description: "الكتب التي حفظتها لوقت لاحق.",
   alternates: {
-    canonical: "/ar/favorites",
-    languages: { ar: "/ar/favorites", en: "/favorites", "x-default": "/ar/favorites" },
+    canonical: "/favorites",
+    languages: { ar: "/favorites", en: "/en/favorites", "x-default": "/favorites" },
   },
 };
 

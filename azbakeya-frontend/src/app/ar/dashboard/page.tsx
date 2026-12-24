@@ -12,8 +12,8 @@ export const metadata: Metadata = {
   title: { absolute: "عروضي — أزبكية" },
   description: "كل كتاب عرضته وحالته الآن.",
   alternates: {
-    canonical: "/ar/dashboard",
-    languages: { ar: "/ar/dashboard", en: "/dashboard", "x-default": "/ar/dashboard" },
+    canonical: "/dashboard",
+    languages: { ar: "/dashboard", en: "/en/dashboard", "x-default": "/dashboard" },
   },
 };
 
@@ -21,7 +21,7 @@ export default async function ArabicDashboardPage() {
   const me = await apiGetServer<{
     user: { id: string; accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN" };
   }>("/api/auth/me");
-  if (!me) redirect("/ar/login?next=/ar/dashboard");
+  if (!me) redirect("/login?next=/dashboard");
 
   const isBookstore = me.user.accountType === "BOOKSTORE";
 
@@ -40,14 +40,14 @@ export default async function ArabicDashboardPage() {
           <h1 className={pageTitle}>عروضي</h1>
           <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-taupe">
             كل كتاب عرضته وحالته الآن. العرض مجاني، ولا نأخذ عمولة. اسمك وبيانات التواصل في{" "}
-            <Link href="/ar/profile" className="font-semibold text-brown underline">
+            <Link href="/profile" className="font-semibold text-brown underline">
               ملفك الشخصي
             </Link>
             .
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/ar/exchanges" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+          <Link href="/exchanges" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
             <SwapIcon size={16} />
             تبادل الكتب
             {pendingExchanges > 0 && (
@@ -56,7 +56,7 @@ export default async function ArabicDashboardPage() {
               </span>
             )}
           </Link>
-          <Link href="/ar/profile" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
+          <Link href="/profile" className={cx(pillBase, pillSize.md, pill.oatmeal)}>
             <UserIcon size={16} />
             ملفي الشخصي
           </Link>

@@ -11,11 +11,9 @@ export const metadata: Metadata = {
   title: { absolute: "أكمل حسابك — أزبكية" },
   description: "آخر بيانات حسابك في أزبكية: رقم هاتفك والمكان الذي تعرض منه.",
   alternates: {
-    canonical: "/ar/register/complete",
+    canonical: "/register/complete",
     languages: {
-      ar: "/ar/register/complete",
-      en: "/register/complete",
-      "x-default": "/ar/register/complete",
+      ar: "/register/complete", en: "/en/register/complete", "x-default": "/register/complete",
     },
   },
   robots: { index: false, follow: false },
@@ -37,7 +35,7 @@ export default async function ArabicCompleteRegistrationPage({
   const returnTo = safeReturnTo(readParam(sp.returnTo));
 
   const me = await apiGetServer<{ user: SessionUser }>("/api/auth/me");
-  if (!me?.user) redirect("/ar/login?next=/ar/register/complete");
+  if (!me?.user) redirect("/login?next=/register/complete");
   if (!me.user.needsOnboarding) redirect(returnTo);
 
   const locations = await liveLocations();
