@@ -211,11 +211,11 @@ export function SiteNav() {
                         <p className="truncate text-[12px] font-medium text-brown">{user.name}</p>
                         <p className="truncate text-[11px] text-muted">{user.email}</p>
                       </div>
-                      <MenuLink href="/profile" icon={<UserIcon size={15} />}>
-                        User profile
+                      <MenuLink href={hrefFor(locale, "/profile")} icon={<UserIcon size={15} />}>
+                        {tr("nav.profile")}
                       </MenuLink>
-                      <MenuLink href="/dashboard" icon={<StoreIcon size={15} />}>
-                        My Listings
+                      <MenuLink href={hrefFor(locale, "/dashboard")} icon={<StoreIcon size={15} />}>
+                        {tr("nav.dashboard")}
                       </MenuLink>
                       <MenuLink href="/favorites" icon={<HeartIcon size={15} />}>
                         {tr("nav.favorites")}
@@ -361,7 +361,7 @@ export function SiteNav() {
                 }}
                 className="flex h-12 items-center justify-center border border-rule-2 text-[10px] tracking-[0.2em] uppercase text-brown-2"
               >
-                Sign out
+                {tr("nav.signOut")}
               </button>
             ) : (
               <>
