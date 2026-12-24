@@ -68,7 +68,7 @@ public static class ModerationEndpoints
         // is what an account may publish, so it is granted to an account - a person and a shop are
         // asked the same question, and the console finds either one by searching its name.
         admin.MapGet("/plans", async (IBookstoreRepository stores, CancellationToken ct) =>
-            Results.Ok(new { items = await stores.ListPlanCatalogueAsync(ct) })).WithName("ListPlans");
+            Results.Ok(new { items = await stores.ListPlanCatalogueAsync(ct) })).WithName("AdminListPlans");
 
         admin.MapGet("/users/{userId:guid}/plan", async (Guid userId, IBookstoreRepository stores,
             CancellationToken ct) =>
