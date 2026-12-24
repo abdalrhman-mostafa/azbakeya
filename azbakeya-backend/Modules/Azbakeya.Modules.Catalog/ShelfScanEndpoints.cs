@@ -21,7 +21,7 @@ namespace Azbakeya.Modules.Catalog;
 /// </summary>
 public static class ShelfScanEndpoints
 {
-    /// <summary>Five photos of eight megabytes, plus multipart overhead.</summary>
+    /// <summary>Five photos of five megabytes, plus multipart overhead.</summary>
     public const long MaxRequestBytes = (long)ShelfScanService.MaxImages * ShelfScanService.MaxImageBytes + 1024 * 1024;
 
     public static IEndpointRouteBuilder MapShelfScanEndpoints(this IEndpointRouteBuilder app)

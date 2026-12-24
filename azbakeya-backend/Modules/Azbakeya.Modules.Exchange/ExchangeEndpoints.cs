@@ -39,9 +39,8 @@ public static class ExchangeEndpoints
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             var proposal = await repo.GetAsync(id, ct);
-            if (proposal is null) return Results.NotFound();
-            if (proposal.ProposerId != userId && proposal.ReceiverId != userId)
-                return Results.Problem("You are not part of this proposal.", statusCode: 403);
+            if (proposal is null || (proposal.ProposerId != userId && proposal.ReceiverId != userId))
+                return Results.NotFound();
             return Results.Ok(new { proposal = await ToResponseAsync(proposal, repo, ct) });
         }).WithName("GetProposal");
 
@@ -61,7 +60,8 @@ public static class ExchangeEndpoints
             if (target is null) return Results.NotFound();
             if (target.SellerId == userId)
                 return Results.ValidationProblem(Problem("targetListingId", "You cannot propose an exchange for your own book."));
-            if (target.Status != Azbakeya.Domain.Catalog.ListingStatus.ACTIVE || target.Quantity < 1)
+            if (target.Status != Azbakeya.Domain.Catalog.ListingStatus.ACTIVE) return Results.NotFound();
+            if (target.Quantity < 1)
                 return Results.Problem("That book is not available for exchange.", statusCode: 409);
 
             foreach (var offeredId in request.OfferedListingIds)
@@ -95,7 +95,8 @@ public static class ExchangeEndpoints
             if (UserId(http) is not { } userId) return Results.Unauthorized();
 
             var parent = await repo.GetAsync(id, ct);
-            if (parent is null) return Results.NotFound();
+            if (parent is null || (parent.ProposerId != userId && parent.ReceiverId != userId))
+                return Results.NotFound();
             if (parent.ReceiverId != userId)
                 return Results.Problem("Only the receiver can counter this proposal.", statusCode: 403);
             if (parent.Status != "PENDING")
@@ -134,6 +135,10 @@ public static class ExchangeEndpoints
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
 
+            var existing = await repo.GetAsync(id, ct);
+            if (existing is null || (existing.ProposerId != userId && existing.ReceiverId != userId))
+                return Results.NotFound();
+
             var (outcome, proposal) = await repo.AcceptAsync(id, userId, DateTimeOffset.UtcNow, ct);
             return outcome switch
             {
@@ -158,6 +163,10 @@ public static class ExchangeEndpoints
                 IExchangeRepository repo, CancellationToken ct) =>
             {
                 if (UserId(http) is not { } userId) return Results.Unauthorized();
+
+                var existing = await repo.GetAsync(id, ct);
+                if (existing is null || (existing.ProposerId != userId && existing.ReceiverId != userId))
+                    return Results.NotFound();
 
                 var (changed, error, proposal) = await repo.TransitionAsync(id, userId, actionName, DateTimeOffset.UtcNow, ct);
                 if (!changed) return Results.Problem(error, statusCode: 409);

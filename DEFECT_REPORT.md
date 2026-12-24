@@ -91,3 +91,135 @@ git diff --stat
 1. **OpenAPI in `Program.cs`:** Now that `Caddyfile` explicitly returns `404` for `/openapi` and `/openapi/*`, do you also want `app.MapOpenApi()` in `azbakeya-backend/src/Azbakeya.Api/Program.cs:347` gated behind `if (isDevelopment)` (and update `azbakeya-backend/docs/README.md:32`), or keep it enabled inside the container network for internal checks?
 2. **`Caddyfile` body limit for `/api/*`:** Confirm `2MB` for general `/api/*` (including bulk-import JSON rows), `6MB` for `/api/uploads/*`, and `42MB` for `/api/listings/photo-scan` match your expected maximum payloads.
 3. **`infra/Caddyfile`:** Confirm whether the unused host-proxy template `infra/Caddyfile` should stay untouched or mirror the root `Caddyfile` OpenAPI block and body limits.
+
+
+---
+
+# Batch 1 Decisions Closed
+
+1. **OpenAPI gated to Development:** [Program.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/src/Azbakeya.Api/Program.cs) now wraps `app.MapOpenApi()` in `if (isDevelopment)`.
+2. **Shelf scan payload limit lowered:** Lowered `ShelfScanService.MaxImageBytes` from `8 MiB` to `5 MiB` (matching `Storage.MaxUploadBytes` in `appsettings.json`), which lowers `ShelfScanEndpoints.MaxRequestBytes` from `41 MiB` to `26 MiB`. Updated `Caddyfile` `/api/listings/photo-scan` limit from `42MB` to `27MB`. Verified `ShelfScanTests.cs` uses `ShelfScanService.MaxImageBytes + 1` dynamically.
+3. **`infra/Caddyfile` retained (cannot symlink):** `infra/main.tf:143` renders `infra/Caddyfile` via Terraform `templatefile("${path.module}/Caddyfile", { domain = var.site_domain })`, targeting host `127.0.0.1:3000` (whereas root `Caddyfile` uses `{$SITE_ADDRESS:azbakeya.com}` and compose service names `api:8080`/`frontend:3000`). Synced the `@openapi` `404` block and matching `request_body` limits (`27MB` / `6MB` / `2MB`) into [infra/Caddyfile](file:///media/mahmoud/D/eyad/azbakeya/infra/Caddyfile).
+
+---
+
+# Batch 2 — Backend Authorization, Auth Hardening, Validation & Logging
+
+Branch: `fix/critical-defect-pass`.
+
+## 1. Changes
+
+### Ownership `403` → `404` & Hidden-Listing Oracle Fixes
+- **[CatalogEndpoints.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/Modules/Azbakeya.Modules.Catalog/CatalogEndpoints.cs):**
+  - `PATCH /api/listings/{id}`, `POST /api/listings/{id}/status`, `POST /api/listings/{id}/photos/presign`, `POST /api/listings/{id}/photos`, `DELETE /api/listings/{id}/photos/{photoId}` now return `404` (was `403`) to a signed-in non-owner.
+  - `POST /api/listings/{id}/contact-click` now returns `404` when `listing.Status != ACTIVE`.
+- **[EngagementEndpoints.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/Modules/Azbakeya.Modules.Catalog/EngagementEndpoints.cs):**
+  - `GET /api/chat/conversations/{id}/messages`, `POST /api/chat/conversations/{id}/messages`, and `POST /api/chat/conversations/{id}/read` now return `404` (was `403`) to a signed-in non-participant.
+  - `POST /api/chat/conversations` now returns `404` when `listing.Status != ACTIVE`.
+- **[ExchangeEndpoints.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/Modules/Azbakeya.Modules.Exchange/ExchangeEndpoints.cs):**
+  - `GET /api/exchange/proposals/{id}` now returns `404` (was `403`) to a signed-in non-participant.
+  - `POST /api/exchange/proposals` now returns `404` (was `409`) when `target.Status != ACTIVE`.
+  - `POST /api/exchange/proposals/{id}/counter`, `/accept`, `/decline`, `/cancel`, `/complete` pre-check participant membership and return `404` to a signed-in stranger.
+- **[AdsEndpoints.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/Modules/Azbakeya.Modules.Ads/AdsEndpoints.cs):**
+  - `PATCH /api/ads/campaigns/{id}` and `POST /api/ads/campaigns/{id}/pause` now pre-check campaign ownership and return `404` (was `409`) to a signed-in non-owner.
+- **[ContactEndpoints.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/Modules/Azbakeya.Modules.Users/ContactEndpoints.cs):**
+  - `GET /api/contact/listings/{id}` now returns `404` when `listing.Status != ACTIVE` so hidden/draft listings cannot leak seller contact info.
+- **[MarketplaceApiTests.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/tests/Azbakeya.IntegrationTests/MarketplaceApiTests.cs):** Updated 3 assertions (`PATCH /api/listings/{id}`, `POST /api/listings/{id}/status`, `GET /api/chat/conversations/{id}/messages`) from `403` to `404` to match the hardened ownership contract.
+
+### Missing `Policies.VerifiedEmail` Added
+- **[AdsEndpoints.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/Modules/Azbakeya.Modules.Ads/AdsEndpoints.cs):** Added `.RequireAuthorization(Policies.VerifiedEmail)` to `POST /api/ads/campaigns`, `PATCH /api/ads/campaigns/{id}`, `POST /api/ads/campaigns/{id}/activate`, and `POST /api/ads/campaigns/{id}/pause`.
+- **[CatalogEndpoints.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/Modules/Azbakeya.Modules.Catalog/CatalogEndpoints.cs):** Added `.RequireAuthorization(Policies.VerifiedEmail)` to `POST /api/catalog/books`.
+
+### Auth, Session, Argon2 & Health Hardening
+- **[Argon2PasswordHasher.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/src/Azbakeya.Infrastructure/Security/Argon2PasswordHasher.cs):** Documented parameters (**19 MiB / 19456 KiB, t=2, p=1, 16-byte salt, 32-byte hash**). Bounded `Verify()` against unbounded login/hash work: `MaxPasswordLength = 1024`, `memory` in `[1024, 131072]` KiB, `iterations` in `[1, 16]`, `parallelism` in `[1, 8]`, `salt.Length >= 8`, `expected.Length` in `[16, 128]`.
+- **[AuthEndpoints.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/Modules/Azbakeya.Modules.Auth/AuthEndpoints.cs):** `POST /api/auth/logout` now passes `HttpOnly = true`, `Secure = options.SecureCookies`, and `SameSite = SameSiteMode.Lax` when deleting `azb_session`.
+- **[Program.cs](file:///media/mahmoud/D/eyad/azbakeya/azbakeya-backend/src/Azbakeya.Api/Program.cs):** Wrapped `/health/ready` DB check in `try/catch` returning `503 { status = "not_ready" }` instead of letting DB exceptions leak as `500`.
+
+### Endpoint Authorization Matrix (all 15 `Modules/*/Endpoints.cs`)
+
+| Route | Auth | `VerifiedEmail` | Ownership / Role | Stranger Result |
+| --- | --- | --- | --- | --- |
+| `POST /api/auth/register` | anonymous | — | — | — |
+| `POST /api/auth/login` | anonymous | — | — | — |
+| `POST /api/auth/logout` | anonymous (revokes cookie) | — | session cookie | no-op 204 |
+| `GET /api/auth/me` | signed in | — | self | 401 |
+| `GET /api/auth/session` | anonymous | — | self or null | 200 `{user:null}` |
+| `PUT /api/auth/me/language` | signed in | — | self | 401 |
+| `GET /api/auth/csrf` | anonymous | — | — | — |
+| `POST /api/auth/email/verify/request` | signed in | — | self | 401 |
+| `POST /api/auth/email/verify/confirm` | anonymous (token) | — | single-use token | 400 |
+| `POST /api/auth/password/forgot` | anonymous | — | — | always 202 |
+| `POST /api/auth/password/reset` | anonymous (token) | — | single-use token | 400 |
+| `GET /api/auth/google/start` | anonymous | — | OAuth state cookie | — |
+| `GET /api/auth/google/callback` | anonymous | — | OAuth state cookie + DB | redirect failed |
+| `GET /api/locations/*` | anonymous | — | — | — |
+| `GET /api/users/{id}/public` | anonymous | — | public fields only | — |
+| `POST/DELETE /api/users/{id}/block` | signed in | — | self blocker | 401 |
+| `GET /api/users/me/blocks`, `/export`, `PATCH/DELETE /api/users/me` | signed in | — | self | 401 |
+| `GET/POST /api/users/me/onboarding`, `POST .../skip` | signed in | — | self | 401 |
+| `GET /api/bookstores/{userId}` | anonymous | — | public fields (no phone) | — |
+| `GET/PUT /api/bookstores/me`, `GET/POST/PATCH/DELETE /api/bookstores/me/branches*` | signed in | — | owner + `BOOKSTORE` role on writes | 404 on branch ID |
+| `GET /api/contact/listings/{id}`, `/sellers/{id}` | signed in | **Yes** (anti-scraping PII; see Note) | active listing / active seller | 404 if missing/inactive |
+| `GET /api/genres`, `GET /api/catalog/books` | anonymous | — | — | — |
+| `POST /api/catalog/books` | signed in | **Yes** (added) | — | 401/403 |
+| `GET /api/listings`, `GET /api/listings/genre-counts` | anonymous | — | active only | — |
+| `GET /api/listings/mine`, `/mine/numbers` | signed in | — | self | 401 |
+| `GET /api/listings/{id}` | anonymous | — | active, or owner/ADMIN | 404 |
+| `POST /api/listings` | signed in | **Yes** | `CanSell` | 401/403 |
+| `PATCH /api/listings/{id}`, `POST .../status`, `POST .../photos/presign`, `POST .../photos`, `DELETE .../photos/{photoId}` | signed in | **Yes** | owner | **404** (fixed) |
+| `POST /api/listings/{id}/contact-click` | signed in | — | active listing, not self | **404** if inactive |
+| `GET /api/listings/bulk/template`, `POST .../preview`, `POST .../commit` | signed in | **Yes** | `CanSell` | 401/403 |
+| `POST /api/listings/photo-scan` | signed in | **Yes** | `CanSell` | 401/403 |
+| `GET /api/favorites` | signed in | — | self | 401 |
+| `PUT/DELETE /api/favorites/{listingId}` | signed in | **Yes** | self | 404 |
+| `GET /api/chat/conversations`, `GET /api/chat/unread` | signed in | — | participant | 401 |
+| `POST /api/chat/conversations` | signed in | **Yes** | active listing, not self/blocked | **404** if inactive |
+| `GET /api/chat/conversations/{id}/messages` | signed in | — | participant | **404** (fixed) |
+| `POST /api/chat/conversations/{id}/messages` | signed in | **Yes** | participant, not blocked | **404** (fixed) |
+| `POST /api/chat/conversations/{id}/read` | signed in | — | participant | **404** (fixed) |
+| `GET /api/exchange/proposals` | signed in | — | participant | 401 |
+| `GET /api/exchange/proposals/{id}` | signed in | — | participant | **404** (fixed) |
+| `POST /api/exchange/proposals` | signed in | **Yes** | active target, owned offers | **404** if target inactive |
+| `POST /api/exchange/proposals/{id}/counter` | signed in | **Yes** | participant; receiver only | **404** stranger / 403 proposer |
+| `POST /api/exchange/proposals/{id}/accept`, `/decline`, `/cancel`, `/complete` | signed in | **Yes** | participant | **404** stranger |
+| `GET /api/notifications`, `POST .../{id}/read`, `/read-all`, `GET/PUT .../preferences`, `POST/DELETE .../push-tokens*` | signed in | — | self | 404 on ID/token |
+| `GET /api/plans`, `GET /api/ads/placement` | anonymous | — | — | — |
+| `POST /api/ads/events` | signed in | — | paid active campaign | 404/409 |
+| `GET /api/ads/campaigns` | signed in | — | self | 401 |
+| `POST /api/ads/campaigns` | signed in | **Yes** (added) | `BOOKSTORE` + own listing | 401/403 |
+| `PATCH /api/ads/campaigns/{id}`, `POST .../activate`, `POST .../pause` | signed in | **Yes** (added) | owner | **404** (fixed) |
+| `POST /api/moderation/reports` | signed in | **Yes** | not self | 404 |
+| All `/api/moderation/admin/*` | signed in | — | `Admin` policy | 403 |
+
+### CSRF Exemption Audit (`SecurityMiddleware.cs`)
+Exempted from `X-CSRF-Token` double-submit on unsafe `/api/*` methods:
+- `/api/auth/login`, `/api/auth/register`, `/api/auth/csrf` (pre-session bootstrap).
+- `/api/auth/google/start`, `/api/auth/google/callback` (GET navigations protected by single-use DB `state` + HttpOnly `azb_oauth_state` cookie).
+- `/api/dev/uploads/*` (Development only, one-time upload token).
+- `/api/uploads/*` (production photo PUT, one-time upload token, no session authority).
+
+### Verified Auth, Token, SQL, Validation & Logging Checks
+- **Cookies:** `azb_session` is `HttpOnly`, `Secure` (prod), `SameSite=Lax`; logout now deletes with matching flags.
+- **Session lifecycle:** Login creates a fresh random token (rotation); logout revokes server-side; password reset calls `RevokeAllForUserAsync`.
+- **Email/reset tokens (`EmailTokenRepository.cs`):** Single-use (`UPDATE ... WHERE consumed_at IS NULL AND expires_at > @now RETURNING user_id`), expiring, account-bound (`user_id` + `purpose`), and issuing a new link consumes all prior unconsumed links for that user/purpose.
+- **Mass assignment:** Request DTOs (`CreateListingRequest`, `UpdateListingRequest`, `ProfileUpdateRequest`, `CreateCampaignRequest`, `UpdateCampaignRequest`) do not expose seller ID, verified flag, role, `email_verified_at`, view counters, or ad spend; `CreateListing` forces `Status = DRAFT`.
+- **SQL safety:** All queries in `src/Azbakeya.Infrastructure/Database/` use Dapper parameters and constant column lists; `CatalogEndpoints.TryParseQuery` enforces `MaxPageSize = 60`, strict `sort` allowlist (`newest`, `price_asc`, `price_desc`), and rejects invalid filters.
+- **Logging:** No passwords, reset tokens, phones, or email bodies are logged in production code (note: `ConsoleEmailSender.cs` only logs message bodies in Development, and `DevelopmentSeeder.cs` is Dev-only CLI).
+
+## 2. Needs a decision from Eyad (Batch 2)
+
+1. **`ContactEndpoints` (`GET /api/contact/listings/{id}`, `/sellers/{id}`):** Deliberately requires `Policies.VerifiedEmail` on two READ endpoints to prevent scraping seller phone/WhatsApp/Facebook numbers. Confirm keeping `VerifiedEmail` here as an intentional exception to "no read requires it".
+2. **`/health` and `/health/report`:** `/health` returns `commit` SHA; `/health/report` returns `database`, `last15`, `lastHour`, `lastAt`, and `uptimeSeconds` publicly via Caddy. Confirm whether `/health/report` should be restricted to internal/watchdog access instead of exposed on the public edge.
+3. **`POST /api/ads/events` and `POST /api/chat/conversations/{id}/read`:** Left on `RequireAuthorization()` (not `VerifiedEmail`) so existing unverified viewers/recipients aren't blocked from reading/dismissing messages or viewing ads; confirm if you want `VerifiedEmail` on either.
+4. **Bookstore profile/branch writes (`PUT /api/bookstores/me`, `/me/branches*`):** Left on `RequireAuthorization()` + `BOOKSTORE` role check; confirm if `VerifiedEmail` should also be required.
+
+## 3. Self-test results (Docker)
+
+| Check | Result |
+| --- | --- |
+| `caddy:2-alpine`: `caddy fmt --overwrite` + `caddy validate` on `Caddyfile` | Passed (`Valid configuration`) |
+| `mcr.microsoft.com/dotnet/sdk:10.0`: `dotnet test tests/Azbakeya.UnitTests/Azbakeya.UnitTests.csproj` | **Passed: 304, Failed: 0, Skipped: 0** (1 s) |
+| `mcr.microsoft.com/dotnet/sdk:10.0`: `dotnet build src/Azbakeya.Worker/Azbakeya.Worker.csproj` | **Succeeded (0 warnings, 0 errors)** |
+| `mcr.microsoft.com/dotnet/sdk:10.0`: `dotnet build src/Azbakeya.Api/Azbakeya.Api.csproj` | **Succeeded (0 warnings, 0 errors)** |
+| `Azbakeya.Worker --run-once` against unreachable DB (`127.0.0.1:1`) | Passed: logged all 6 DB job failures to `stderr`, still executed `cleanup-uploads`, exited **`WORKER_EXIT=1`** |
+| `Azbakeya.IntegrationTests` | Not run (no Postgres container running locally) |

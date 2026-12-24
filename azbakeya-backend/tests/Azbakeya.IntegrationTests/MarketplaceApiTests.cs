@@ -149,14 +149,14 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
             Content = JsonContent.Create(new { priceEgp = 1m })
         };
         patch.Headers.Add("X-CSRF-Token", token);
-        Assert.Equal(HttpStatusCode.Forbidden, (await intruder.SendAsync(patch)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await intruder.SendAsync(patch)).StatusCode);
 
         var status = new HttpRequestMessage(HttpMethod.Post, $"/api/listings/{id}/status")
         {
             Content = JsonContent.Create(new { status = "SOLD" })
         };
         status.Headers.Add("X-CSRF-Token", token);
-        Assert.Equal(HttpStatusCode.Forbidden, (await intruder.SendAsync(status)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await intruder.SendAsync(status)).StatusCode);
     }
 
     [Fact]
@@ -345,7 +345,7 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
             .GetProperty("conversationId").GetString();
 
         var (outsider, _) = await SignedInAsync(_factory);
-        Assert.Equal(HttpStatusCode.Forbidden,
+        Assert.Equal(HttpStatusCode.NotFound,
             (await outsider.GetAsync($"/api/chat/conversations/{conversationId}/messages")).StatusCode);
     }
 }
