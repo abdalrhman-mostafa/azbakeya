@@ -112,6 +112,17 @@ export function MenuIcon(p: P) {
   );
 }
 
+/** Three dots: the way further into a menu, not a hamburger that opens one. */
+export function MoreIcon(p: P) {
+  return (
+    <Svg {...p}>
+      <circle cx="5.5" cy="12" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="18.5" cy="12" r="1.1" fill="currentColor" stroke="none" />
+    </Svg>
+  );
+}
+
 export function SlidersIcon(p: P) {
   return (
     <Svg {...p}>

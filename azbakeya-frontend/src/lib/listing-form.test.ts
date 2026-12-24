@@ -39,17 +39,24 @@ test("a complete listing has nothing to report", () => {
   assert.deepEqual(validateListing(VALID, ACTIVE), {});
 });
 
-test("an empty form reports every field it needs, in the order the page shows them", () => {
+test("an empty form reports only what a listing cannot go without", () => {
   const errors = validateListing(
     { ...VALID, title: "", author: "", description: "", price: "", quantity: "", district: "" },
     ACTIVE,
   );
 
+  // The author, the description and the copy count are optional now: an empty count is one copy.
   assert.deepEqual(
     orderIssues(errors).map((issue) => issue.field),
-    ["title", "author", "quantity", "description", "price", "district"],
+    ["title", "price", "district"],
   );
   assert.equal(firstInvalidField(errors), "title");
+});
+
+test("an empty copy count is one copy, and a typed one is still checked", () => {
+  assert.equal(validateListing({ ...VALID, quantity: "" }, ACTIVE).quantity, undefined);
+  assert.equal(validateListing({ ...VALID, quantity: "0" }, ACTIVE).quantity, "At least one copy.");
+  assert.equal(validateListing({ ...VALID, quantity: "2" }, ACTIVE).quantity, undefined);
 });
 
 test("edition and pages are optional", () => {

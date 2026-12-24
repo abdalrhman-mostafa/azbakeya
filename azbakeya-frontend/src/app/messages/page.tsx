@@ -20,7 +20,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/message
   // An empty inbox is not what a signed-out visitor has: they have no account yet. Same answer
   // as the dashboard and the profile, so every signed-in page asks the same way.
   if (!me) redirect("/login?next=/messages");
-  const threads = await liveConversationsFor((await cookies()).toString(), me.id);
+  const threads = await liveConversationsFor((await cookies()).toString(), me.id, t("en", "msg.userFallback"));
   const books = await liveListingsByIds(threads.map((thread) => thread.listingId));
   const conversationId = readParam(sp.c);
   const selected = threads.find((thread) => thread.id === conversationId);

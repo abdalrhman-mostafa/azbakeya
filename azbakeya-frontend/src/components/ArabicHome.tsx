@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRightIcon } from "@/components/icons";
 import { CategoryTiles } from "@/components/CategoryTiles";
+import { GetToTheMarket } from "@/components/GetToTheMarket";
 import { SearchBar } from "@/components/SearchBar";
 import { Shelf } from "@/components/Shelf";
 import { Wordmark } from "@/components/Wordmark";
@@ -192,6 +193,9 @@ export function ArabicHome({
             </Link>
           </div>
         </section>
+
+        {/* The place the site is named after: how to get to the market itself. */}
+        <GetToTheMarket locale="ar" />
       </div>
 
       <section className="bg-brown text-cream">

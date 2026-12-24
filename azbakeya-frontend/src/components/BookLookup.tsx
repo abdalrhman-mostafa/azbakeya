@@ -13,7 +13,14 @@ import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
  * seller is looking at the book. So nothing is selected for them, nothing is filled in until they
  * tap a result, and a search that finds nothing says so and leaves the form exactly as it was.
  */
-export function BookLookup({ onPick }: { onPick: (candidate: BookCandidate) => void }) {
+export function BookLookup({
+  onPick,
+  heading,
+}: {
+  onPick: (candidate: BookCandidate) => void;
+  /** What the box is for. The sell form uses it only to fetch a cover, so it says so. */
+  heading?: string;
+}) {
   const locale = useLocale();
   const tr = (id: StringId) => t(locale, id);
 
@@ -39,7 +46,7 @@ export function BookLookup({ onPick }: { onPick: (candidate: BookCandidate) => v
 
   return (
     <div className="border border-rule bg-cream-2 p-4">
-      <p className={label}>{tr("lookup.title")}</p>
+      <p className={label}>{heading ?? tr("lookup.title")}</p>
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <input

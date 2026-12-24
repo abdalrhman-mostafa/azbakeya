@@ -162,7 +162,15 @@ export function SellerBranches({
   branches,
 }: {
   sellerId: string;
-  branches: { id: string; name: string; street: string; district: string; hours: string }[];
+  branches: {
+    id: string;
+    name: string;
+    street: string;
+    district: string;
+    hours: string;
+    /** The shop's own note on how to reach this branch, empty when it has not written one. */
+    directions?: string;
+  }[];
 }) {
   const locale = useLocale();
   const { signedIn, contact } = useSellerContact(sellerId);
@@ -182,6 +190,11 @@ export function SellerBranches({
               {branch.street}, {branch.district}
             </p>
             <p className="mt-1 text-[12px] text-taupe">{branch.hours}</p>
+            {branch.directions && (
+              <p dir="auto" className="mt-1.5 border-s border-rule ps-2.5 text-[12px] leading-[1.8] text-taupe">
+                {branch.directions}
+              </p>
+            )}
             {phone && (
               <p className="mt-1 text-[12px] text-taupe tabular-nums">{phone}</p>
             )}

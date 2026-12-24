@@ -112,6 +112,13 @@ public sealed class ModerationRepository : IModerationRepository
         return true;
     }
 
+    public async Task<Guid?> ReportListingIdAsync(Guid reportId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteScalarAsync<Guid?>(
+            "select listing_id from moderation.listing_reports where id = @reportId", new { reportId });
+    }
+
     public async Task<bool> SetListingStatusAsync(Guid listingId, Guid adminId, Guid? reportId, string actionType,
         string reason, bool hide, CancellationToken ct)
     {

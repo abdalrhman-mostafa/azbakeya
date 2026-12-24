@@ -20,6 +20,7 @@ public sealed class WorkerRunner
         var results = new List<JobResult>
         {
             await RunJobAsync("expire-listings", _jobs.ExpireListingsAsync, ct),
+            await RunJobAsync("expire-reservations", _jobs.ExpireReservationsAsync, ct),
             await RunJobAsync("expire-proposals", _jobs.ExpireProposalsAsync, ct),
             await RunJobAsync("process-outbox", token => _jobs.ProcessOutboxAsync(token), ct),
             await RunJobAsync("cleanup-uploads", token => _jobs.CleanupOrphanedUploadsAsync(token), ct),

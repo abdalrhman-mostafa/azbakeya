@@ -186,10 +186,8 @@ export function validateListing(values: ListingValues, options: ValidateOptions)
     else if (values.title.trim().length < 2) errors.title = "The title needs at least two characters.";
     else if (values.title.trim().length > 200) errors.title = "Keep the title under 200 characters.";
 
-    if (!values.author.trim()) errors.author = "Add the author.";
-
-    if (!values.description.trim())
-      errors.description = "Describe the copy so buyers know what they get.";
+    // The author and the description are optional: the whole details section is. A seller with a
+    // photo, a price, a title and a condition has everything the listing needs.
   }
 
   // The API refuses these on a draft too, so they are checked in both modes.
@@ -210,11 +208,15 @@ export function validateListing(values: ListingValues, options: ValidateOptions)
       errors.pageCount = "Pages must be a whole number between 1 and 20000, or left empty.";
   }
 
-  const quantity = Number(values.quantity);
-  if (!Number.isInteger(quantity) || quantity < 1) {
-    if (active) errors.quantity = "At least one copy.";
-  } else if (quantity > 10000) {
-    errors.quantity = "That is more copies than one listing can carry.";
+  // An empty count is one copy, which is what most sellers have; only a count that was typed and
+  // is not a real number is refused.
+  if (values.quantity.trim()) {
+    const quantity = Number(values.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      if (active) errors.quantity = "At least one copy.";
+    } else if (quantity > 10000) {
+      errors.quantity = "That is more copies than one listing can carry.";
+    }
   }
 
   // A price is needed even for a draft: the database refuses a SALE listing without one, so a

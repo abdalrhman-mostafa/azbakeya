@@ -4,12 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
-  BellIcon,
-  ChevronDownIcon,
   HeartIcon,
   LogOutIcon,
   MenuIcon,
   MessageIcon,
+  MoreIcon,
   StoreIcon,
   ShieldIcon,
   SwapIcon,
@@ -24,7 +23,9 @@ import { hrefFor, LOCALE_LABEL, hasTranslation, otherLocale, otherLocalePath } f
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { usePresence } from "@/lib/motion";
-import { useSession } from "@/components/session";import { cx } from "@/lib/ui";
+import { initials } from "@/lib/format";
+import { useSession } from "@/components/session";
+import { cx } from "@/lib/ui";
 
 /**
  * The language switch. It sits on the pages that exist in both languages and shows only the language
@@ -37,58 +38,17 @@ function LocaleSwitch({ locale, current }: { locale: "ar" | "en"; current: "ar" 
   // home page: a reader who is browsing the catalogue switches the catalogue.
   const pathname = usePathname();
   const href = otherLocalePath(pathname);
-
-  // Two square cells: the language you are reading, filled and not clickable, and the other one a
-  // door. No rounding, a hairline border and the small uppercase the rest of the strip uses, so it
-  // belongs to the page rather than sitting on top of it. The accessible name of the clickable half
-  // says what pressing it does, not what it says.
   return (
-    <span className="flex w-[124px] shrink-0 border border-rule-2">
-      {/* Each cell carries the size its own script needs to look the same weight as the other one:
-          Arabic letterforms are drawn smaller than Latin capitals at the same pixel size, so the
-          Arabic cell is set larger. Neither is ever shrunk to match the other. */}
-      <span
-        aria-current="true"
-        className={cx(
-          "flex h-[22px] flex-1 items-center justify-center bg-brown px-1 text-cream-2",
-          current === "ar"
-            ? "text-[11px] tracking-[0.04em]"
-            : "text-[9.5px] tracking-[0.16em] uppercase",
-        )}
-      >
-        {LOCALE_LABEL[current]}
-      </span>
-      <Link
-        href={href}
-        hrefLang={locale}
-        lang={locale}
-        aria-label={t(current, locale === "ar" ? "switch.to.ar" : "switch.to.en")}
-        className={cx(
-          "flex h-[22px] flex-1 items-center justify-center px-1 text-brown-2 transition-colors duration-[140ms] hover:bg-oatmeal hover:text-brown focus-visible:bg-oatmeal",
-          locale === "ar" ? "text-[11px] tracking-[0.04em]" : "text-[9.5px] tracking-[0.16em] uppercase",
-        )}
-      >
-        {LOCALE_LABEL[locale]}
-      </Link>
-    </span>
+    <Link
+      href={href}
+      hrefLang={locale}
+      lang={locale}
+      aria-label={t(current, locale === "ar" ? "switch.to.ar" : "switch.to.en")}
+      className="flex shrink-0 items-center border-b border-rule-2 ps-3 pb-0.5 text-[10px] tracking-[0.14em] text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown focus-visible:border-brown focus-visible:text-brown"
+    >
+      {LOCALE_LABEL[locale]}
+    </Link>
   );
-}
-
-
-/** Two initials for the account button, in the script the page is written in. */
-function initialsFor(name: string, email: string, locale: "ar" | "en"): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const arabic = words.map((part) => part[0]).join("").slice(0, 2);
-  if (/[A-Za-z]/.test(name)) {
-    return words.slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-  }
-  if (locale === "en") {
-    const local = email.split("@")[0] ?? "";
-    const parts = local.split(/[._-]+/).filter(Boolean);
-    const latin = parts.length >= 2 ? parts[0][0] + parts[1][0] : local.slice(0, 2);
-    if (/^[A-Za-z]{2}$/.test(latin)) return latin.toUpperCase();
-  }
-  return arabic;
 }
 
 const LINKS = [
@@ -107,8 +67,14 @@ export function SiteNav() {
   const switchLocale = hasTranslation(pathname) ? otherLocale(locale) : null;
   const { user, signOut } = useSession();
   // The count comes from the same poll that feeds the bell, so the two never disagree.
-  const { messageUnread } = useNotifications();
+  const { messageUnread, lastConversationId } = useNotifications();
   const unreadMessages = messageUnread.messages;
+  // The messages icon opens the thread that last had a message, not the list: the list is one tap
+  // away inside it, and a reader who taps the envelope is almost always going back to that person.
+  const messagesHref = hrefFor(
+    locale,
+    lastConversationId ? `/messages?c=${lastConversationId}` : "/messages",
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   // the menu keeps its own open/close state so it can play its exit
@@ -147,67 +113,50 @@ export function SiteNav() {
     };
   }, [accountOpen]);
 
-  // The initials follow the language of the page: a reader on the English site sees Latin initials
-  // even when the account's name is Arabic, and the Arabic site keeps the Arabic ones. Latin comes
-  // from the name when it has Latin in it, and from the address otherwise, so an Arabic name on the
-  // English site does not show two Arabic letters inside a Latin header.
-  const initials = initialsFor(user?.name ?? "", user?.email ?? "", locale);
+  // The avatar's letters follow the page, not the account: an Arabic name on the English site reads
+  // in Latin letters, because the header is the last place a reader should meet the other script.
+  const avatarInitials = initials(user?.name ?? "", locale);
+
+  // One menu, one icon: the avatar is the menu, so a signed-in reader has a single place to press
+  // and it is the one that says who they are. The list of every option lives behind "المزيد" in it.
+  const menuButton = user ? (
+    <button
+      type="button"
+      onClick={() => setAccountOpen((value) => !value)}
+      aria-expanded={accountOpen}
+      aria-controls="account-panel"
+      aria-label={tr("aria.accountMenu")}
+      className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] ease-out hover:text-brown-2"
+    >
+      <span className="flex size-8 items-center justify-center overflow-hidden border border-rule-2 bg-brown text-[10px] tracking-normal text-cream-2">
+        {avatarInitials || <UserIcon size={15} />}
+      </span>
+    </button>
+  ) : null;
 
   return (
     <>
-      <div className="border-b border-rule">
-        {/* A flex row, not a control laid over the text: the switch takes its own width at the
-            physical left in both languages, and the tagline takes what is left. Laying the row out
-            left-to-right and giving the words their own direction is what pins the control to one
-            edge: in a right-to-left row the first child would sit on the right, and the control
-            would jump across the screen at the moment you used it. */}
-        <div
-          dir="ltr"
-          className="mx-auto flex h-[38px] max-w-[var(--shell)] items-center gap-2.5 px-4 sm:gap-4 sm:px-6"
-        >
-          {switchLocale && <LocaleSwitch locale={switchLocale} current={locale} />}
-          <div
-            dir={locale === "ar" ? "rtl" : "ltr"}
-            className="flex min-w-0 flex-1 items-center justify-between gap-2 sm:gap-4"
-          >
-            {/* Arabic is drawn smaller than Latin at the same pixel size, so it gets a size of its
-                own rather than being matched to the Latin one. Nothing here shrinks Arabic to fit:
-                if the line runs out of room it is the trailing descriptor that goes, never the
-                wordmark, and never below a size you can read. */}
-            <p
-              className={cx(
-                "min-w-0 truncate text-muted",
-                locale === "ar"
-                  ? "text-[10px] tracking-[0.06em] sm:text-[9.5px] sm:tracking-[0.14em]"
-                  : "text-[8.5px] tracking-[0.16em] uppercase sm:text-[9px] sm:tracking-[0.24em]",
-              )}
-            >
-              {/* The wordmark always stays. The descriptor, and the dash that introduces it, are
-                  the part that goes when there is no room: Arabic is the more compact of the two
-                  and fits at 360px, the English one does not, so the pair is dropped below 480px
-                  rather than clipped mid-word. A dash left behind with nothing after it reads as a
-                  mistake, so it leaves with the words it introduces. */}
-              <span className={cx(locale === "en" && "hidden min-[480px]:inline")}>
-                <span>{locale === "ar" ? "أزبكية — " : "Azbakeya — "}</span>
-                <span className="text-brown-2">
-                  {locale === "ar" ? "سوق الكتب المستعملة" : "Second-hand book archive"}
-                </span>
-              </span>
-              {locale === "en" && <span className="min-[480px]:hidden">Azbakeya</span>}
-            </p>
-            <p
-              className={cx(
-                "hidden shrink-0 text-muted sm:block",
-                locale === "ar"
-                  ? "text-[9.5px] tracking-[0.14em]"
-                  : "text-[9px] tracking-[0.24em] uppercase",
-              )}
-            >
-              {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
-              <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
-            </p>
-          </div>
+      <div className="relative border-b border-rule">
+        {/* The switch is pinned to the physical left of the strip in both languages, and the strip
+            keeps that room clear: at the end of the row it sits on the far left in Arabic and the far
+            right in English, so it jumps across the screen at the moment a reader uses it. */}
+        <div className="mx-auto flex h-[38px] max-w-[var(--shell)] items-center justify-between px-4 text-[9px] tracking-[0.24em] uppercase text-muted sm:px-6 [padding-left:5.5rem] sm:[padding-left:7rem]">
+          <p className="truncate">
+            {locale === "ar" ? "أزبكية — " : "Azbakeya — "}
+            <span className="text-brown-2">
+              {locale === "ar" ? "سوق الكتب المستعملة" : "Second-hand book archive"}
+            </span>
+          </p>
+          <p className="hidden shrink-0 ps-4 sm:block">
+            {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
+            <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
+          </p>
         </div>
+        {switchLocale && (
+          <span className="absolute left-4 top-1/2 -translate-y-1/2 sm:left-6">
+            <LocaleSwitch locale={switchLocale} current={locale} />
+          </span>
+        )}
       </div>
 
       <header className="sticky top-0 z-50 border-b border-rule-2 bg-cream">
@@ -244,8 +193,8 @@ export function SiteNav() {
             {user ? (
               <>
                 <Link
-                  href={hrefFor(locale, "/messages")}
-                  aria-label={tr("nav.messages")}
+                  href={messagesHref}
+                  aria-label={tr("aria.lastChat")}
                   className="relative hidden size-11 items-center justify-center text-brown-2 transition-colors duration-[140ms] ease-out hover:text-brown sm:flex"
                 >
                   <MessageIcon size={17} />
@@ -254,33 +203,14 @@ export function SiteNav() {
                 <NotificationMenu />
 
                 <div ref={accountRef} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setAccountOpen((value) => !value)}
-                    aria-expanded={accountOpen}
-                    aria-controls="account-panel"
-                    className="flex h-11 shrink-0 flex-nowrap items-center gap-2 whitespace-nowrap border border-rule-2 px-2.5 text-[10px] tracking-[0.2em] uppercase text-brown-2 transition-colors duration-[140ms] ease-out hover:border-brown hover:text-brown"
-                  >
-                    <span className="flex size-6 shrink-0 items-center justify-center bg-brown text-[9px] leading-none tracking-normal text-cream-2">
-                      {initials}
-                    </span>
-                    <span
-                      className="hidden max-w-[13rem] truncate sm:block"
-                      title={user.name}
-                    >
-                      {user.name.split(" ")[0]}
-                    </span>
-                    <span className="flex shrink-0 items-center">
-                      <ChevronDownIcon size={13} />
-                    </span>
-                  </button>
+                  {menuButton}
 
                   {account.mounted && (
                     <div
                       id="account-panel"
                       data-origin="top-right"
                       data-state={account.state}
-                      className="menu-pop absolute end-0 z-50 mt-1 w-60 border border-rule-2 bg-cream-2 py-1"
+                      className="menu-pop absolute end-0 z-50 mt-1 w-[min(15rem,calc(100vw-1.5rem))] border border-rule-2 bg-cream-2 py-1"
                     >
                       <div className="border-b border-rule px-3.5 pt-2 pb-2.5">
                         <p className="truncate text-[12px] font-medium text-brown">{user.name}</p>
@@ -295,8 +225,9 @@ export function SiteNav() {
                       <MenuLink href="/favorites" icon={<HeartIcon size={15} />}>
                         {tr("nav.favorites")}
                       </MenuLink>
-                      <MenuLink href="/messages" icon={<MessageIcon size={15} />}>
-                        {tr("nav.messages")}{unreadMessages > 0 ? ` (${unreadMessages})` : ""}
+                      <MenuLink href={messagesHref} icon={<MessageIcon size={15} />}>
+                        {tr("nav.messages")}
+                        {unreadMessages > 0 ? ` (${unreadMessages})` : ""}
                       </MenuLink>
                       <MenuLink href="/exchanges" icon={<SwapIcon size={15} />}>
                         {tr("nav.exchanges")}
@@ -306,10 +237,26 @@ export function SiteNav() {
                           {tr("nav.moderation")}
                         </MenuLink>
                       )}
+                      {/* Everything the header cannot hold on a phone: one press opens the full
+                          list of options as the drawer it already is. */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          setMobileOpen(true);
+                        }}
+                        aria-label={tr("aria.moreOptions")}
+                        className="flex w-full items-center gap-2.5 border-t border-rule px-3.5 py-2.5 text-start text-[10px] tracking-[0.16em] uppercase text-brown-2 transition-colors duration-[140ms] hover:bg-cream hover:text-brown"
+                      >
+                        <span className="text-muted">
+                          <MoreIcon size={15} />
+                        </span>
+                        {tr("nav.more")}
+                      </button>
                       <button
                         type="button"
                         onClick={signOut}
-                        className="mt-1 flex w-full items-center gap-2.5 border-t border-rule px-3.5 py-3 text-start text-[10px] tracking-[0.18em] uppercase text-brown-2 transition-colors duration-[140ms] hover:bg-cream"
+                        className="flex w-full items-center gap-2.5 border-t border-rule px-3.5 py-3 text-start text-[10px] tracking-[0.18em] uppercase text-brown-2 transition-colors duration-[140ms] hover:bg-cream"
                       >
                         <LogOutIcon size={15} className="text-muted" />
                         {tr("nav.signOut")}
@@ -335,22 +282,24 @@ export function SiteNav() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              aria-label={t(locale, "aria.openMenu")}
-              aria-expanded={mobileOpen}
-              className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] ease-out hover:text-brown lg:hidden"
-            >
-              <MenuIcon size={20} />
-            </button>
+            {!user && (
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                aria-label={t(locale, "aria.openMenu")}
+                aria-expanded={mobileOpen}
+                className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] ease-out hover:text-brown-2 lg:hidden"
+              >
+                <MenuIcon size={20} />
+              </button>
+            )}
           </div>
         </div>
       </header>
 
       <div
         className={cx(
-          "fixed inset-0 z-60 overflow-x-clip lg:hidden",
+          "fixed inset-0 z-60 overflow-x-clip",
           mobileOpen ? "pointer-events-auto" : "pointer-events-none",
         )}
         aria-hidden={!mobileOpen}
@@ -364,8 +313,8 @@ export function SiteNav() {
         />
         <div
           className={cx(
-            "absolute inset-y-0 right-0 flex w-[min(20rem,88vw)] flex-col border-l border-rule-2 bg-cream px-5 pt-4 pb-6 transition-transform duration-[240ms] [transition-timing-function:var(--ease-drawer)]",
-            mobileOpen ? "translate-x-0" : "translate-x-full",
+            "absolute inset-y-0 end-0 flex w-[min(20rem,88vw)] flex-col border-s border-rule-2 bg-cream px-5 pt-4 pb-6 transition-transform duration-[240ms] [transition-timing-function:var(--ease-drawer)]",
+            mobileOpen ? "translate-x-0" : locale === "ar" ? "-translate-x-full" : "translate-x-full",
           )}
         >
           <div className="flex items-center justify-between border-b border-rule pb-3">
@@ -374,7 +323,7 @@ export function SiteNav() {
               type="button"
               onClick={() => setMobileOpen(false)}
               aria-label={t(locale, "aria.closeMenu")}
-              className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] hover:text-brown"
+              className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] hover:text-brown-2"
             >
               <XIcon size={19} />
             </button>
@@ -384,7 +333,7 @@ export function SiteNav() {
             {([...LINKS, ...(user ? [
               { href: "/favorites", id: "nav.favorites" },
               {
-                href: "/messages",
+                href: messagesHref,
                 id: "nav.messages" as const,
                 count: unreadMessages,
               },

@@ -13,7 +13,8 @@ public sealed class BookstoreRepository : IBookstoreRepository
 
     private const string BranchColumns = """
         id AS Id, store_user_id AS StoreUserId, label AS Label, street_address AS StreetAddress,
-        district_id AS DistrictId, lat AS Lat, lng AS Lng, phone AS Phone, working_hours::text AS WorkingHours
+        district_id AS DistrictId, lat AS Lat, lng AS Lng, phone AS Phone, working_hours::text AS WorkingHours,
+        directions AS Directions
         """;
 
     /// <summary>
@@ -124,19 +125,19 @@ public sealed class BookstoreRepository : IBookstoreRepository
     }
 
     public async Task<BookstoreBranch> AddBranchAsync(Guid userId, string? label, string streetAddress, short? districtId,
-        decimal? lat, decimal? lng, string? phone, string? workingHoursJson, CancellationToken ct)
+        decimal? lat, decimal? lng, string? phone, string? workingHoursJson, string? directions, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
         return await db.QuerySingleAsync<BookstoreBranch>($"""
             insert into auth.bookstore_branches
-                (store_user_id, label, street_address, district_id, lat, lng, phone, working_hours)
-            values (@userId, @label, @streetAddress, @districtId, @lat, @lng, @phone, @workingHours::jsonb)
+                (store_user_id, label, street_address, district_id, lat, lng, phone, working_hours, directions)
+            values (@userId, @label, @streetAddress, @districtId, @lat, @lng, @phone, @workingHours::jsonb, @directions)
             returning {BranchColumns}
-            """, new { userId, label, streetAddress, districtId, lat, lng, phone, workingHours = workingHoursJson });
+            """, new { userId, label, streetAddress, districtId, lat, lng, phone, workingHours = workingHoursJson, directions });
     }
 
     public async Task<bool> UpdateBranchAsync(Guid userId, Guid branchId, string? label, string? streetAddress,
-        short? districtId, string? phone, string? workingHoursJson, CancellationToken ct)
+        short? districtId, string? phone, string? workingHoursJson, string? directions, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
         var affected = await db.ExecuteAsync("""
@@ -145,9 +146,10 @@ public sealed class BookstoreRepository : IBookstoreRepository
                    street_address = coalesce(@streetAddress, street_address),
                    district_id = coalesce(@districtId, district_id),
                    phone = coalesce(@phone, phone),
-                   working_hours = coalesce(@workingHours::jsonb, working_hours)
+                   working_hours = coalesce(@workingHours::jsonb, working_hours),
+                   directions = coalesce(@directions, directions)
              where id = @branchId and store_user_id = @userId
-            """, new { branchId, userId, label, streetAddress, districtId, phone, workingHours = workingHoursJson });
+            """, new { branchId, userId, label, streetAddress, districtId, phone, workingHours = workingHoursJson, directions });
         return affected > 0;
     }
 

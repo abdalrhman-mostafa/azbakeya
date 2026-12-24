@@ -12,4 +12,18 @@ public interface INotices
     Task RemovedAsync(Listing listing, CancellationToken ct);
     Task ReportReceiptAsync(Guid reporterId, Listing listing, Guid reportId, CancellationToken ct);
     Task NewMessageAsync(Guid recipientId, Guid messageId, string listingTitle, CancellationToken ct);
+
+    /// <summary>
+    /// A buyer is holding the seller's book. It is the one reservation mail that needs an action,
+    /// so it is the one that is sent: confirm the sale, or release the hold.
+    /// </summary>
+    Task ReservationReceivedAsync(Guid reservationId, Guid sellerId, Guid listingId, string listingTitle,
+        DateTimeOffset expiresAt, CancellationToken ct);
+
+    /// <summary>
+    /// The seller sold the book to someone else while a buyer was holding it. This is the wasted
+    /// trip, caught: the buyer is told at once, before they leave.
+    /// </summary>
+    Task ReservationSoldElsewhereAsync(Guid reservationId, Guid buyerId, Guid listingId, string listingTitle,
+        CancellationToken ct);
 }

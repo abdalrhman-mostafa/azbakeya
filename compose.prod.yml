@@ -116,6 +116,13 @@ services:
       Storage__SecretKey: ${STORAGE_SECRET_KEY:-}
       Storage__PublicBaseUrl: ${STORAGE_PUBLIC_BASE_URL:-}
       Storage__MaxUploadBytes: ${STORAGE_MAX_UPLOAD_BYTES:-5242880}
+      # Web Push. The VAPID pair is configuration, never code: generate it once per deployment
+      # (see RUN.md) and put it in .env. Empty keys mean push is off and nothing is sent, which is
+      # what a deployment that has not set them up should do.
+      Push__VapidSubject: ${VAPID_SUBJECT:-}
+      Push__VapidPublicKey: ${VAPID_PUBLIC_KEY:-}
+      Push__VapidPrivateKey: ${VAPID_PRIVATE_KEY:-}
+      Push__SiteUrl: ${SITE_ORIGIN:?set SITE_ORIGIN in .env}
       Vision__ApiKey: ${VISION_API_KEY:-}
       Vision__Model: ${VISION_MODEL:-gpt-4o}
       Vision__Endpoint: ${VISION_ENDPOINT:-https://api.openai.com/v1/chat/completions}
@@ -188,6 +195,10 @@ services:
       CONTACT_WHATSAPP: ${CONTACT_WHATSAPP:-}
       CONTACT_FACEBOOK: ${CONTACT_FACEBOOK:-}
       CONTACT_INSTAGRAM: ${CONTACT_INSTAGRAM:-}
+      # The public half of the same VAPID pair the API signs with. Read when a page is rendered, not
+      # baked into the image, so rotating the pair needs a restart and no rebuild. Empty means the
+      # opt-in row is not offered at all.
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
     volumes:
       - covers:/var/cache/azbakeya-covers
     healthcheck:
