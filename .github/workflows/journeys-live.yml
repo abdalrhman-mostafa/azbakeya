@@ -1,0 +1,89 @@
+# The browser journeys against the live site, once a night.
+#
+# He asked for the journeys to be there so they do a test, but only at midnight: "لي متخليها عادي
+# موجوده علشان يعمل تيست بس تبقي 12 بليل بس". journeys.yml already runs the full set on its own
+# stack, off the push gate. This is the other half - the site that is actually serving people, walked
+# like a reader walks it, so a break that only exists in production is caught by morning.
+#
+# It is deliberately cheap: no database, no .NET build, no site build. One npm install for the
+# browser client and two runs of the harness, about three minutes instead of fifteen.
+#
+# Which journeys: the ones that only read. The rest sign in as seeded sellers, post listings, send
+# messages and file reports - they need the fixtures a seeded database has and they write, which is
+# why journeys.yml runs them against a stack it builds itself and not against his data. The list is
+# in ONE place below so the two runs cannot drift apart.
+name: Browser journeys on the live site
+
+on:
+  schedule:
+    # 01:00 UTC, which is 03:00 in Cairo: after the backup, while nobody is reading.
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: journeys-live
+  cancel-in-progress: true
+
+env:
+  BASE: https://azbakeya.com
+  # Read-only journeys, at both widths. mobile-menu-opens-and-navigates is added for the phone run
+  # because it skips itself at desktop width.
+  READ_ONLY: covers-fit-and-read-the-right-way,home,browse-filters-and-search,listing-detail-and-contact,seller-profile-and-unknown-seller,not-found-and-mobile-layout,signed-out-pages-ask-for-a-login,home-shelf-moves-and-comes-back,arabic-navigation-stays-arabic
+
+jobs:
+  live:
+    name: The live site, walked like a reader
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: azbakeya-frontend/package-lock.json
+
+      - name: The harness needs the frontend's browser client
+        working-directory: azbakeya-frontend
+        run: npm ci --ignore-scripts
+
+      - name: The live site answers before it is walked
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 12); do
+            if curl -fsS "$BASE/health" > /dev/null; then echo "the site answered on attempt $attempt"; exit 0; fi
+            sleep 10
+          done
+          echo "the live site never answered $BASE/health" >&2
+          exit 1
+
+      - name: Journeys at desktop width
+        working-directory: verify
+        env:
+          ONLY: ${{ env.READ_ONLY }}
+        run: node verify.mjs
+
+      - name: Journeys at phone width
+        working-directory: verify
+        env:
+          RUN: mobile
+          ONLY: ${{ env.READ_ONLY }},mobile-menu-opens-and-navigates
+        run: node verify.mjs
+
+      - name: What broke, in the words a morning needs
+        if: failure()
+        run: node .github/scripts/journey-report.mjs
+
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-journeys
+          path: |
+            verify/results-*.json
+            verify/shots/**
+          if-no-files-found: ignore
