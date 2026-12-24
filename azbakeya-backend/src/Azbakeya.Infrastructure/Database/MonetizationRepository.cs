@@ -3,6 +3,9 @@ using Dapper;
 
 namespace Azbakeya.Infrastructure.Database;
 
+/// <summary>The open request a second ask is folded into: its id and what it asked for.</summary>
+public sealed record OpenPlanRequest(Guid Id, string? PlanCode, string? LatestPlanCode);
+
 public sealed class MonetizationRepository : IMonetizationRepository
 {
     private const string CampaignColumns = """
@@ -113,39 +116,81 @@ public sealed class MonetizationRepository : IMonetizationRepository
     }
 
     /// <summary>
-    /// One row per shop that asks, and the second ask is the same row. The partial unique index on
-    /// lower(contact) where status = 'OPEN' is what makes that true even if two asks arrive together:
-    /// the insert conflicts, and the update branch keeps the newest words and the newest plan.
+    /// One open request per shop, and a second ask is the same request.
+    ///
+    /// What a shop asks for first is kept: plan_code is written once and never again, latest_plan_code
+    /// follows what it wants now, and every change of mind is a row in ads.plan_request_changes with
+    /// the note that came with it. A shop that asked for 50 books and came back for 100 has not
+    /// erased the first ask, and he can see the drift in the console.
+    ///
+    /// The whole thing runs in one transaction with the open row locked, so two asks arriving
+    /// together cannot both decide there was no open request and insert two.
     /// </summary>
     public async Task<PlanRequestRow> SavePlanRequestAsync(NewPlanRequest request, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
-        var row = await db.QuerySingleAsync<PlanRequestRow>("""
-            with asked as (
-                insert into ads.plan_requests (shop_name, contact, plan_code, note, user_id)
-                values (@ShopName, @Contact, @PlanCode, @Note, @UserId)
-                on conflict (lower(contact)) where status = 'OPEN' do update
-                   set shop_name = excluded.shop_name,
-                       plan_code = excluded.plan_code,
-                       note = coalesce(excluded.note, ads.plan_requests.note),
-                       user_id = coalesce(excluded.user_id, ads.plan_requests.user_id),
-                       updated_at = now()
-                returning id, shop_name as ShopName, contact as Contact, plan_code as PlanCode,
-                          note as Note, status as Status, created_at as CreatedAt,
-                          updated_at as UpdatedAt
-            )
-            select a.Id, a.ShopName, a.Contact, a.PlanCode, a.Note, a.Status, a.CreatedAt, a.UpdatedAt,
-                   exists (select 1 from ads.plan_requests p
-                            where lower(p.contact) = lower(a.Contact) and p.id <> a.Id) as IsRepeat
-              from asked a
-            """, new
+        using var tx = db.BeginTransaction();
+
+        var open = await db.QuerySingleOrDefaultAsync<OpenPlanRequest?>("""
+            select id as Id, plan_code as PlanCode, latest_plan_code as LatestPlanCode
+              from ads.plan_requests
+             where lower(contact) = lower(@Contact) and status = 'OPEN'
+             for update
+            """, new { request.Contact }, tx);
+
+        Guid id;
+        if (open is null)
         {
-            request.ShopName,
-            request.Contact,
-            request.PlanCode,
-            request.Note,
-            request.UserId
-        });
+            id = await db.ExecuteScalarAsync<Guid>("""
+                insert into ads.plan_requests (shop_name, contact, plan_code, latest_plan_code, note, user_id)
+                values (@ShopName, @Contact, @PlanCode, @PlanCode, @Note, @UserId)
+                returning id
+                """, new
+            {
+                request.ShopName,
+                request.Contact,
+                request.PlanCode,
+                request.Note,
+                request.UserId
+            }, tx);
+        }
+        else
+        {
+            id = open.Id;
+            var current = open.LatestPlanCode ?? open.PlanCode;
+            var changed = !string.Equals(current, request.PlanCode, StringComparison.OrdinalIgnoreCase);
+
+            if (changed)
+            {
+                await db.ExecuteAsync("""
+                    insert into ads.plan_request_changes (request_id, plan_code, note)
+                    values (@id, @PlanCode, @Note)
+                    """, new { id, request.PlanCode, request.Note }, tx);
+            }
+
+            await db.ExecuteAsync("""
+                update ads.plan_requests
+                   set shop_name = @ShopName,
+                       latest_plan_code = @PlanCode,
+                       note = coalesce(@Note, note),
+                       user_id = coalesce(@UserId, user_id),
+                       updated_at = now()
+                 where id = @id
+                """, new { id, request.ShopName, request.PlanCode, request.Note, request.UserId }, tx);
+        }
+
+        var row = await db.QuerySingleAsync<PlanRequestRow>("""
+            select r.id as Id, r.shop_name as ShopName, r.contact as Contact,
+                   coalesce(r.latest_plan_code, r.plan_code) as PlanCode,
+                   r.note as Note, r.status as Status, r.created_at as CreatedAt, r.updated_at as UpdatedAt,
+                   (exists (select 1 from ads.plan_requests p
+                             where lower(p.contact) = lower(r.contact) and p.id <> r.id)
+                    or exists (select 1 from ads.plan_request_changes c where c.request_id = r.id)) as IsRepeat
+              from ads.plan_requests r
+             where r.id = @id
+            """, new { id }, tx);
+
+        tx.Commit();
         return row;
     }
 

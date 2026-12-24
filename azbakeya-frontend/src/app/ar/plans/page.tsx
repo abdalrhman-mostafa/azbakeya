@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { CheckIcon } from "@/components/icons";
 import { API_ORIGIN } from "@/lib/api";
 import { formatEgp } from "@/lib/format";
-import { cx, pageTitle, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
+import { pageTitle, sectionTitle } from "@/lib/ui";
 import { has, t, type StringId } from "@/lib/i18n/dictionary";
-import { hrefFor } from "@/lib/i18n/locales";
+import { PlanRequestButton } from "@/components/PlanRequestButton";
 
 export const metadata: Metadata = {
   title: { absolute: "خطط المكتبات — أزبكية" },
@@ -115,17 +114,12 @@ export default async function ArabicPlansPage() {
                   )}
                 </ul>
 
-                <Link
-                  href={hrefFor("ar", "/register?type=bookstore")}
-                  className={cx(
-                    pillBase,
-                    pillSize.md,
-                    "mt-6 justify-center",
-                    plan.priceEgp === 0 ? pill.oatmeal : pill.coral,
-                  )}
-                >
-                  {plan.priceEgp === 0 ? "ابدأ مجانًا" : "اطلب هذه الخطة"}
-                </Link>
+                <PlanRequestButton
+                  planCode={plan.code}
+                  planName={tierName(plan.code, plan.name)}
+                  label={plan.priceEgp === 0 ? "ابدأ مجانًا" : t("ar", "plans.request.title")}
+                  tone={plan.priceEgp === 0 ? "free" : "paid"}
+                />
               </li>
             );
           })}

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { CheckIcon } from "@/components/icons";
 import { API_ORIGIN } from "@/lib/api";
 import { formatEgp } from "@/lib/format";
-import { cx, pageTitle, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
+import { PlanRequestButton } from "@/components/PlanRequestButton";
+import { pageTitle, sectionTitle } from "@/lib/ui";
 
 export const metadata: Metadata = {
   title: "Plans for bookstores",
@@ -97,12 +97,12 @@ export default async function PlansPage() {
                   )}
                 </ul>
 
-                <Link
-                  href="/register?type=bookstore"
-                  className={cx(pillBase, pillSize.md, "mt-6 justify-center", plan.priceEgp === 0 ? pill.oatmeal : pill.coral)}
-                >
-                  {plan.priceEgp === 0 ? "Start free" : "Ask for this plan"}
-                </Link>
+                <PlanRequestButton
+                  planCode={plan.code}
+                  planName={plan.name}
+                  label={plan.priceEgp === 0 ? "Start free" : "Ask for this plan"}
+                  tone={plan.priceEgp === 0 ? "free" : "paid"}
+                />
               </li>
             );
           })}
