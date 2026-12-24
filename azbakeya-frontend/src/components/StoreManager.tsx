@@ -12,6 +12,8 @@ import { normalisePhone } from "@/lib/phone";
 import type { Locations } from "@/lib/live-locations";
 import { workingHoursPayload, workingHoursText, type ApiBranch } from "@/lib/store-hours";
 import { cx, field, label, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
+import { t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 const EMPTY_BRANCH = {
   name: "",
@@ -50,6 +52,8 @@ export function StoreManager({
 }) {
   const router = useRouter();
   const { refresh } = useSession();
+  const locale = useLocale();
+  const tr = (id: Parameters<typeof t>[1]) => t(locale, id);
 
   const [form, setForm] = useState({ name: storeName, contact, bio });
   const [savedContact, setSavedContact] = useState(contact);
@@ -86,13 +90,13 @@ export function StoreManager({
     const description = form.bio.trim();
     const phone = form.contact.trim();
 
-    if (name.length < 2) next.storeName = "Enter the store name.";
-    else if (name.length > 120) next.storeName = "Keep the store name under 120 characters.";
+    if (name.length < 2) next.storeName = tr("store.errName");
+    else if (name.length > 120) next.storeName = tr("store.errNameLong");
     if (description.length > 2000)
-      next.bio = "Keep the description under 2000 characters.";
+      next.bio = tr("store.errBioLong");
     // The same rule the link builder applies: if it cannot open a chat, it is not saved.
     if (phone && !normalisePhone(phone))
-      next.phone = "Enter a number that works internationally, for example +20 100 123 4567.";
+      next.phone = tr("store.errPhone");
 
     setErrors(next);
     if (Object.keys(next).length > 0) {
@@ -134,9 +138,9 @@ export function StoreManager({
     const hours = draft.hours.trim();
     const district = districts.find((item) => item.name === draft.district);
 
-    if (!street) next.streetAddress = "Enter the street address.";
+    if (!street) next.streetAddress = tr("store.errStreet");
     // The district picker is filtered by governorate, so a chosen district is always inside it.
-    if (!district) next.districtId = "Choose a district for this branch.";
+    if (!district) next.districtId = tr("store.errDistrict");
     if (phone && !normalisePhone(phone))
       next.phone = "Enter a number that works internationally, for example +20 100 123 4567.";
 
@@ -193,17 +197,28 @@ export function StoreManager({
     const governorate = district
       ? locations.governorates.find((item) => item.id === district.governorateId)?.name
       : undefined;
-    return [branch.streetAddress, district?.name, governorate].filter(Boolean).join(", ");
+    return [branch.streetAddress, district?.name, governorate]
+      .filter(Boolean)
+      .join(locale === "ar" ? "، " : ", ");
   }
 
   return (
     <div className="space-y-4">
       <section ref={storeRef} className="border border-rule bg-white p-5">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 className={cx(sectionTitle, "text-[20px]")}>Store information</h2>
+          <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("store.heading")}</h2>
           <p className="text-[11.5px] text-taupe tabular-nums">
-            {activeListings} active {activeListings === 1 ? "listing" : "listings"}
-            {listingCap === null ? "" : ` · ${listingCap} allowed on your plan`}
+            {locale === "ar" ? (
+              <>
+                {`${tr("store.activeListings")}: ${activeListings}`}
+                {listingCap === null ? "" : ` · ${tr("store.cap")}: ${listingCap}`}
+              </>
+            ) : (
+              <>
+                {activeListings} active {activeListings === 1 ? "listing" : "listings"}
+                {listingCap === null ? "" : ` · ${listingCap} allowed on your plan`}
+              </>
+            )}
           </p>
         </div>
 
@@ -219,7 +234,7 @@ export function StoreManager({
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="store-name" className={label}>
-              Store name
+              {tr("store.name")}
             </label>
             <input
               id="store-name"
@@ -234,7 +249,7 @@ export function StoreManager({
           </div>
           <div>
             <label htmlFor="store-phone" className={label}>
-              Store phone (WhatsApp)
+              {tr("store.phone")}
             </label>
             <input
               id="store-phone"
@@ -248,17 +263,14 @@ export function StoreManager({
             {errors.phone ? (
               <p className="mt-1.5 text-[12px] text-coral">{errors.phone}</p>
             ) : (
-              <p className="mt-1.5 text-[12px] text-taupe">
-                This is the number buyers reach the store on, and it is also your account
-                contact.
-              </p>
+              <p className="mt-1.5 text-[12px] text-taupe">{tr("store.phoneHint")}</p>
             )}
           </div>
         </div>
 
         <div className="mt-4">
           <label htmlFor="store-bio" className={label}>
-            Store description
+            {tr("store.bio")}
           </label>
           <textarea
             id="store-bio"
@@ -281,22 +293,20 @@ export function StoreManager({
             className={cx(pillBase, pillSize.md, pill.accent)}
           >
             {pending && <SpinnerIcon size={14} />}
-            {pending ? "Saving…" : "Save store information"}
+            {pending ? tr("store.saving") : tr("store.save")}
           </button>
           {saved && (
             <span className="inline-flex items-center gap-1.5 text-[12.5px] text-sage-ink">
               <CheckIcon size={14} />
-              Saved
+              {tr("store.saved")}
             </span>
           )}
         </div>
       </section>
 
       <section ref={storeRef} className="border border-rule bg-white p-5">
-        <h2 className={cx(sectionTitle, "text-[20px]")}>Branches</h2>
-        <p className="mt-1.5 text-[13px] text-taupe">
-          Buyers see every branch on your public profile.
-        </p>
+        <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("store.branches")}</h2>
+        <p className="mt-1.5 text-[13px] text-taupe">{tr("store.branchesHint")}</p>
 
         {branchErrors.form && (
           <p
@@ -309,8 +319,7 @@ export function StoreManager({
 
         {branches.length === 0 ? (
           <p className="mt-4 bg-oatmeal px-4 py-6 text-center text-[13px] text-taupe">
-            No branches yet. Add the first one below, or leave the list empty if you sell
-            from one place and the store address is enough.
+            {tr("store.noBranches")}
           </p>
         ) : (
           <ul className="mt-4 space-y-2.5">
@@ -323,11 +332,11 @@ export function StoreManager({
                 >
                   <div className="min-w-0">
                     <p className="text-[13.5px] font-semibold text-charcoal">
-                      {branch.label ?? "Branch"}
+                      {branch.label ?? tr("store.branch")}
                       {branchSaved === branch.id && (
                         <span className="ml-2 inline-flex items-center gap-1 text-[11.5px] font-medium text-sage-ink">
                           <CheckIcon size={12} />
-                          Added
+                          {tr("store.added")}
                         </span>
                       )}
                     </p>
@@ -335,7 +344,9 @@ export function StoreManager({
                     {hours && <p className="mt-0.5 text-[12px] text-taupe">{hours}</p>}
                     {branch.phone && (
                       <p className="mt-0.5 text-[12px] text-taupe tabular-nums">
-                        {branch.phone}
+                        {/* A number led by "+" in a right-to-left line puts the plus at the far
+                            end unless it is fenced as one left-to-right run. */}
+                        {locale === "ar" ? `\u2066${branch.phone}\u2069` : branch.phone}
                       </p>
                     )}
                   </div>
@@ -348,21 +359,25 @@ export function StoreManager({
                         disabled={removingId === branch.id}
                         className={cx(pillBase, pillSize.sm, pill.coral)}
                       >
-                        {removingId === branch.id ? "Removing…" : "Remove"}
+                        {removingId === branch.id ? tr("store.removing") : tr("store.remove")}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmingId(null)}
                         className={cx(pillBase, pillSize.sm, pill.ghost)}
                       >
-                        Keep
+                        {tr("store.keep")}
                       </button>
                     </div>
                   ) : (
                     <button
                       type="button"
                       onClick={() => setConfirmingId(branch.id)}
-                      aria-label={`Remove ${branch.label ?? "this"} branch`}
+                      aria-label={
+                        locale === "ar"
+                          ? `احذف فرع ${branch.label ?? "هذا الفرع"}`
+                          : `Remove ${branch.label ?? "this"} branch`
+                      }
                       className="flex size-8 shrink-0 items-center justify-center text-coral transition-colors duration-[140ms] hover:bg-coral/10"
                     >
                       <TrashIcon size={15} />
@@ -377,26 +392,26 @@ export function StoreManager({
         <form ref={branchRef} className="mt-5 grid gap-3 sm:grid-cols-2" onSubmit={addBranch} noValidate>
           <div>
             <label htmlFor="branch-name" className={label}>
-              Branch name
+              {tr("store.branchName")}
             </label>
             <input
               id="branch-name"
               value={draft.name}
               onChange={(event) => setDraft({ ...draft, name: event.target.value })}
               className={field}
-              placeholder="Heliopolis"
+              placeholder={tr("store.branchNamePlaceholder")}
             />
           </div>
           <div>
             <label htmlFor="branch-street" className={label}>
-              Street
+              {tr("store.street")}
             </label>
             <input
               id="branch-street"
               value={draft.street}
               onChange={(event) => setDraft({ ...draft, street: event.target.value })}
               className={field}
-              placeholder="Baghdad Street"
+              placeholder={tr("store.streetPlaceholder")}
               aria-invalid={Boolean(branchErrors.streetAddress)}
             />
             {branchErrors.streetAddress && (
@@ -405,7 +420,7 @@ export function StoreManager({
           </div>
           <div>
             <label htmlFor="branch-governorate" className={label}>
-              Governorate
+              {tr("store.governorate")}
             </label>
             <select
               id="branch-governorate"
@@ -419,7 +434,7 @@ export function StoreManager({
               }
               className={field}
             >
-              <option value="">Choose</option>
+              <option value="">{tr("store.choose")}</option>
               {locations.governorates.map((governorate) => (
                 <option key={governorate.id} value={governorate.name}>
                   {governorate.name}
@@ -429,7 +444,7 @@ export function StoreManager({
           </div>
           <div>
             <label htmlFor="branch-district" className={label}>
-              District
+              {tr("store.district")}
             </label>
             <select
               id="branch-district"
@@ -438,7 +453,7 @@ export function StoreManager({
               className={field}
               aria-invalid={Boolean(branchErrors.districtId)}
             >
-              <option value="">Choose</option>
+              <option value="">{tr("store.choose")}</option>
               {districts.map((district) => (
                 <option key={district.id} value={district.name}>
                   {district.name}
@@ -451,19 +466,19 @@ export function StoreManager({
           </div>
           <div>
             <label htmlFor="branch-hours" className={label}>
-              Opening hours
+              {tr("store.hours")}
             </label>
             <input
               id="branch-hours"
               value={draft.hours}
               onChange={(event) => setDraft({ ...draft, hours: event.target.value })}
               className={field}
-              placeholder="10:00 – 22:00, daily"
+              placeholder={tr("store.hoursPlaceholder")}
             />
           </div>
           <div>
             <label htmlFor="branch-phone" className={label}>
-              Branch phone (optional)
+              {tr("store.branchPhone")}
             </label>
             <input
               id="branch-phone"
@@ -485,7 +500,7 @@ export function StoreManager({
               className={cx(pillBase, pillSize.md, pill.outline)}
             >
               {branchPending ? <SpinnerIcon size={14} /> : <PlusIcon size={16} />}
-              {branchPending ? "Adding…" : "Add branch"}
+              {branchPending ? tr("store.adding") : tr("store.addBranch")}
             </button>
           </div>
         </form>
