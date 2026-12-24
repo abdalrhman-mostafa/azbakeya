@@ -142,7 +142,7 @@ export function StoreManager({
     // The district picker is filtered by governorate, so a chosen district is always inside it.
     if (!district) next.districtId = tr("store.errDistrict");
     if (phone && !normalisePhone(phone))
-      next.phone = "Enter a number that works internationally, for example +20 100 123 4567.";
+      next.phone = tr("store.errPhone");
 
     setBranchErrors(next);
     if (Object.keys(next).length > 0) {

@@ -64,7 +64,7 @@ export default async function DashboardPage() {
           </Link>
           {isBookstore && (
             <Link
-              href="/dashboard/store"
+              href="/en/dashboard/store"
               className={cx(pillBase, pillSize.md, pill.oatmeal)}
             >
               <StoreIcon size={16} />

@@ -11,6 +11,14 @@ import type { Locale } from "@/lib/i18n/locales";
  */
 export const dictionary = {
   en: {
+    "storePage.title": "Bookstore profile",
+    "storePage.intro": "Your store details and every branch buyers can visit. This is the same information shown on your public profile.",
+    "storePage.viewPublic": "View public store page",
+    "storePage.loadFailed": "Your store could not be loaded just now, so nothing is shown here rather than a form that would not save. Reload the page to try again.",
+    "storePage.notBookstoreTitle": "This page is for bookstore accounts",
+    "storePage.notBookstoreBody": "{name}, your account is an individual seller, so it has no store name, branches or store page. Everything about your account, including the WhatsApp number buyers reach you on, is on My profile.",
+    "storePage.goProfile": "Go to My profile",
+    "storePage.backListings": "Back to My listings",
     "shelf.importN": "Import the batch ({n})",
     "shelf.fixRows": "Fix the rows marked above ({n}), then check again.",
     "shelf.label": "Bulk",
@@ -981,6 +989,14 @@ export const dictionary = {
     "store.errDistrict": "Choose a district for this branch.",
   },
   ar: {
+    "storePage.title": "ملف المكتبة",
+    "storePage.intro": "بيانات مكتبتك وكل فرع يمكن للمشترين زيارته. هذه المعلومات نفسها تظهر في ملفك العام.",
+    "storePage.viewPublic": "اعرض صفحة المكتبة العامة",
+    "storePage.loadFailed": "تعذّر تحميل مكتبتك الآن، فلا يُعرض هنا شيء بدلًا من نموذج لن يُحفظ. أعد تحميل الصفحة للمحاولة مرة أخرى.",
+    "storePage.notBookstoreTitle": "هذه الصفحة لحسابات المكتبات",
+    "storePage.notBookstoreBody": "{name}، حسابك حساب بائع فردي، فلا اسم مكتبة ولا فروع ولا صفحة مكتبة. كل ما يتعلق بحسابك، ومنه رقم واتساب الذي يصلك عليه المشترون، في ملفي.",
+    "storePage.goProfile": "اذهب إلى ملفي",
+    "storePage.backListings": "رجوع إلى عروضي",
     "shelf.importN": "استورد الدفعة ({n})",
     "shelf.fixRows": "صحّح الصفوف المعلَّمة أعلاه ({n})، ثم افحص مرة أخرى.",
     "shelf.label": "دفعة واحدة",
