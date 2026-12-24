@@ -19,6 +19,7 @@ import { apiMutate } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import type { BookListing, ListingStatus } from "@/data/types";
 import { formatCount, formatDate } from "@/lib/format";
+import { holdClock, holdLeft } from "@/lib/reservation";
 import type { SellerNumbers } from "@/lib/live";
 import { cx, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
@@ -74,6 +75,20 @@ export function DashboardClient({
     }
   }
   const [pendingDelete, setPendingDelete] = useState<BookListing | null>(null);
+  // A book someone is holding can still be sold over the counter. The seller is asked once, and the
+  // question names the hold so it is a decision and not a surprise for the buyer.
+  const [pendingSold, setPendingSold] = useState<BookListing | null>(null);
+
+  /** Confirm the sale to the holder, or let the hold go: both are the reservation endpoints. */
+  async function reservationAction(id: string, action: "confirm" | "release") {
+    try {
+      await apiMutate(`/api/listings/${id}/reservation/${action}`, "POST");
+      setFailure(null);
+      router.refresh();
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : tr("reserve.error"));
+    }
+  }
 
   // Removed rows are the ones the person deleted: they stay, so the listing can be published
   // again, but they belong at the end of the list rather than at the top of it.
@@ -174,6 +189,25 @@ export function DashboardClient({
                       · {copiesLabel(listing.quantity, tr)} ·{" "}
                       {tr("dash.listedOn").replace("{date}", listedDate(listing.listedAt, locale))}
                     </p>
+                    {listing.hold && listing.status === "Reserved" && (
+                      <p className="mt-1 text-[12px] font-medium text-brown-2">
+                        {listing.hold.buyerName
+                          ? tr("dash.heldBy")
+                              .replace("{name}", listing.hold.buyerName)
+                              .replace(
+                                "{time}",
+                                listing.hold.expiresAt
+                                  ? holdLeft(listing.hold.expiresAt, locale)
+                                  : "",
+                              )
+                          : tr("reserve.sellerHeldNoName").replace(
+                              "{time}",
+                              listing.hold.expiresAt
+                                ? holdLeft(listing.hold.expiresAt, locale)
+                                : "",
+                            )}
+                      </p>
+                    )}
                     <p className="mt-1 flex items-center gap-3 text-[12px] text-taupe tabular-nums">
                       <span className="flex items-center gap-1">
                         <EyeIcon size={13} />
@@ -199,9 +233,15 @@ export function DashboardClient({
                     <button
                       key={status}
                       type="button"
-                      onClick={() =>
-                        void changeStatus(listing.id, status, API_STATUS[status] ?? "ACTIVE")
-                      }
+                      onClick={() => {
+                        // Selling a book someone is holding is allowed, but it costs the buyer a
+                        // wasted trip if it is a mistake, so it is asked once and named.
+                        if (status === "Sold" && listing.hold?.kind === "RESERVATION") {
+                          setPendingSold(listing);
+                          return;
+                        }
+                        void changeStatus(listing.id, status, API_STATUS[status] ?? "ACTIVE");
+                      }}
                       className={cx(
                         pillBase,
                         pillSize.sm,
@@ -215,6 +255,25 @@ export function DashboardClient({
                       {labelFor(status, tr)}
                     </button>
                   ))}
+
+                  {listing.status === "Reserved" && listing.hold?.kind === "RESERVATION" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void reservationAction(listing.id, "confirm")}
+                        className={cx(pillBase, pillSize.sm, pill.accent)}
+                      >
+                        {tr("dash.confirmSale")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void reservationAction(listing.id, "release")}
+                        className={cx(pillBase, pillSize.sm, pill.ghost)}
+                      >
+                        {tr("dash.releaseHold")}
+                      </button>
+                    </>
+                  )}
 
                   <Link
                     href={`/sell?id=${listing.id}`}
@@ -252,6 +311,39 @@ export function DashboardClient({
           })}
         </ul>
       </section>
+
+      <Modal
+        open={pendingSold !== null}
+        onClose={() => setPendingSold(null)}
+        title={tr("dash.soldWhileHeldTitle")}
+        description={tr("dash.soldWhileHeldBody").replace(
+          "{time}",
+          pendingSold?.hold?.expiresAt ? holdClock(pendingSold.hold.expiresAt) : "",
+        )}
+        size="sm"
+        footer={
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setPendingSold(null)}
+              className={cx(pillBase, pillSize.md, pill.oatmeal, "flex-1")}
+            >
+              {tr("dash.keepListing")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const sold = pendingSold;
+                setPendingSold(null);
+                if (sold) void changeStatus(sold.id, "Sold", "SOLD");
+              }}
+              className={cx(pillBase, pillSize.md, pill.accent, "flex-1")}
+            >
+              {tr("dash.markSoldAnyway")}
+            </button>
+          </div>
+        }
+      />
 
       <Modal
         open={pendingDelete !== null}

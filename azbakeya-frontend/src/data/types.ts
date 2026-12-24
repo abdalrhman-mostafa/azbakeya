@@ -73,6 +73,32 @@ export interface Seller {
 }
 
 /**
+ * Why a listing is off the shelf. Three different things set "reserved" and they end differently,
+ * so the page is told which one it is looking at: a buyer's hold expires on its own, an accepted
+ * exchange waits for the swap, and the seller's own hold waits for the seller.
+ */
+export interface ListingHold {
+  kind: "RESERVATION" | "EXCHANGE" | "SELLER";
+  /** The holder's name. Only the seller and the holder are ever given it. */
+  buyerName: string | null;
+  /** When a buyer's hold lapses. Null for the other two kinds: they have no timer. */
+  expiresAt: string | null;
+  /** True when the reader is the one holding it. */
+  mine: boolean;
+}
+
+/** One live hold of the reader's own, as the reserve button and the countdown read it. */
+export interface Reservation {
+  id: string;
+  listingId: string;
+  buyerId: string;
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  endedAt: string | null;
+}
+
+/**
  * A single second-hand listing. `priceAsEntered` is the seller's own price
  * string and is what every surface displays: Azbakeya never reformats, rounds
  * or marks up a seller's price.
@@ -115,6 +141,8 @@ export interface BookListing {
   photoCount: number;
   /** True when the seller is a shop on a live plan that puts its books first. */
   promoted?: boolean;
+  /** Why it is off the shelf, when it is. Null on a book that is on sale. */
+  hold?: ListingHold | null;
 }
 
 export interface Conversation {
@@ -156,6 +184,7 @@ export interface ExchangeProposal {
 
 export type NotificationKind =
   | "message"
+  | "reservation"
   | "exchange-received"
   | "exchange-accepted"
   | "listing-status"

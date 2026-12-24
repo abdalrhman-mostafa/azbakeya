@@ -56,6 +56,13 @@ const KINDS: Record<string, NotificationKind> = {
   EXCHANGE_ACCEPTED: "exchange-accepted",
   EXCHANGE_COMPLETED: "exchange-accepted",
   EXCHANGE_PROPOSAL_DECLINED: "listing-status",
+  // Every reservation notice opens the book it is about, so they all read as one kind.
+  RESERVATION_RECEIVED: "reservation",
+  RESERVATION_CONFIRMED: "reservation",
+  RESERVATION_RELEASED: "reservation",
+  RESERVATION_EXPIRED: "reservation",
+  RESERVATION_SOLD_ELSEWHERE: "reservation",
+  RESERVATION_CANCELLED: "reservation",
 };
 
 const HREFS: Record<string, string> = {
@@ -90,6 +97,8 @@ interface ApiConversation {
  */
 function hrefFor(item: ApiNotification): string {
   if (item.type === "MESSAGE" && item.entityId) return `/messages?c=${item.entityId}`;
+  // A reservation notice is about one book, and the panel that answers it is on that book's page.
+  if (item.type.startsWith("RESERVATION_") && item.entityId) return `/books/${item.entityId}`;
   return HREFS[item.type] ?? "/notifications";
 }
 

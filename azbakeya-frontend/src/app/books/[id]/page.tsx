@@ -12,6 +12,7 @@ import {
 import { FavoriteCount } from "@/components/FavoriteButton";
 import { HowToGetThere } from "@/components/HowToGetThere";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
+import { ReservationPanel } from "@/components/ReservationPanel";
 import { ShareListing } from "@/components/ShareListing";
 import { ChevronLeftIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
 import { JsonLd } from "@/components/JsonLd";
@@ -173,7 +174,10 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
             </div>
           </div>
 
-          <div className="mt-5">
+          <div className="mt-5 space-y-3">
+            {/* The hold comes first: reserving the copy is what a buyer does before anything else,
+                and the seller's two answers (confirm, release) live in the same panel. */}
+            <ReservationPanel book={book} />
             {unavailable ? (
               <Link
                 href="/browse"

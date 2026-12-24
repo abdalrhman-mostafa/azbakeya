@@ -42,6 +42,13 @@ export interface ApiListing {
   /** Counted by the API from the favourite and view rows, not stored on the listing. */
   favoriteCount: number;
   viewCount: number;
+  /** Why it is off the shelf, when it is: a buyer's hold, an accepted exchange, or the seller's. */
+  hold?: {
+    kind: string;
+    buyerName: string | null;
+    expiresAt: string | null;
+    mine: boolean;
+  } | null;
 }
 
 interface PagedResponse<T> {
@@ -191,6 +198,17 @@ export function toBookListing(listing: ApiListing, names: ReferenceData): BookLi
     promoted: listing.promoted === true,
     status: STATUSES[listing.status] ?? "Active",
     photoCount: listing.photos?.length ?? (listing.coverUrl ? 1 : 0),
+    hold: listing.hold
+      ? {
+          kind:
+            listing.hold.kind === "RESERVATION" || listing.hold.kind === "EXCHANGE"
+              ? listing.hold.kind
+              : "SELLER",
+          buyerName: listing.hold.buyerName ?? null,
+          expiresAt: listing.hold.expiresAt ?? null,
+          mine: listing.hold.mine === true,
+        }
+      : null,
   };
 }
 
