@@ -9,6 +9,9 @@ import { useServerLocale } from "@/components/LocaleProvider";
  * Arabic is the default at bare paths (/); English lives under /en.
  */
 export function useLocale(): Locale {
+  // Both hooks run on every render, before anything branches: a hook that is skipped on one path
+  // and called on another is the one thing React will not forgive.
+  const fromServer = useServerLocale();
   const pathname = usePathname() || "/";
   const fromPath: Locale = pathname === "/en" || pathname.startsWith("/en/") ? "en" : "ar";
 
@@ -20,7 +23,7 @@ export function useLocale(): Locale {
 
   // An English-only page at a bare address (/admin, /sell/photo, /dashboard/store) has no language
   // in its address, so the server's answer is the only one there is.
-  return useServerLocale() ?? fromPath;
+  return fromServer ?? fromPath;
 }
 
 /** The same path in the other language, for the switch. */
