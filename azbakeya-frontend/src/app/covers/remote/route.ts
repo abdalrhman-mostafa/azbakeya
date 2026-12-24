@@ -1,0 +1,64 @@
+import type { NextRequest } from "next/server";
+import { isAllowedCoverUrl } from "@/lib/covers";
+
+/**
+ * A cover we already have the address of, served from our own host.
+ *
+ * Listings saved a cover URL from Google Books or Open Library when they were created, and the cards
+ * were drawing that address directly. A crawler that fetches a page with twelve of those gets rate
+ * limited by Google (429), so the share preview loses its images and the reader sees plates. Nothing
+ * in a page may point at an image host that is not ours: this route fetches it once, caches it for a
+ * month, and every browser and crawler after that asks azbakeya.com.
+ *
+ * Only the hosts the cover chain already trusts are allowed, the response has to be a raster image,
+ * and the body is capped, so this cannot become a way to fetch arbitrary addresses through us.
+ */
+const MAX_BYTES = 5 * 1024 * 1024;
+const TIMEOUT_MS = 5000;
+const CACHE_SECONDS = 60 * 60 * 24 * 30;
+const MISS_SECONDS = 60 * 60;
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"]);
+
+export async function GET(request: NextRequest) {
+  const raw = request.nextUrl.searchParams.get("u");
+  if (!raw || !isAllowedCoverUrl(raw)) {
+    return new Response("Not a cover address", { status: 400 });
+  }
+
+  const abort = AbortSignal.timeout(TIMEOUT_MS);
+  let upstream: Response;
+  try {
+    upstream = await fetch(raw, {
+      signal: abort,
+      redirect: "follow",
+      headers: { accept: "image/*" },
+      // Next keeps the bytes for a month, so a busy page asks Google once and never again.
+      next: { revalidate: CACHE_SECONDS },
+    });
+  } catch {
+    return new Response("No cover", { status: 404, headers: { "cache-control": `public, max-age=${MISS_SECONDS}` } });
+  }
+
+  const type = (upstream.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (!upstream.ok || !ALLOWED_TYPES.has(type)) {
+    return new Response("No cover", {
+      status: 404,
+      headers: { "cache-control": `public, max-age=${MISS_SECONDS}` },
+    });
+  }
+
+  const bytes = await upstream.arrayBuffer();
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES) {
+    return new Response("No cover", {
+      status: 404,
+      headers: { "cache-control": `public, max-age=${MISS_SECONDS}` },
+    });
+  }
+
+  return new Response(bytes, {
+    headers: {
+      "content-type": type,
+      "cache-control": `public, max-age=${CACHE_SECONDS}, immutable`,
+    },
+  });
+}

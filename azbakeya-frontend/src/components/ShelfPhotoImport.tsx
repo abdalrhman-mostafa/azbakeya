@@ -717,7 +717,7 @@ export function ShelfPhotoImport({
                             {row.coverUrl ? (
                               /* eslint-disable-next-line @next/next/no-img-element */
                               <img
-                                src={row.coverUrl}
+                                src={`/covers/remote?u=${encodeURIComponent(row.coverUrl)}`}
                                 alt=""
                                 className="h-14 w-10 border border-rule object-cover"
                               />

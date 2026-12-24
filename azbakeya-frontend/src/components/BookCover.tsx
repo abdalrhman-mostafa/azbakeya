@@ -66,7 +66,6 @@ export function coverSources({
   size?: keyof typeof TITLE;
 }): string[] {
   const sources: string[] = [];
-  if (coverUrl) sources.push(coverUrl);
 
   // S is the 160px row thumbnail, M the 200px card, L the detail page's larger render.
   const scale = size === "sm" ? "S" : size === "lg" ? "L" : "M";
@@ -74,7 +73,14 @@ export function coverSources({
   const clean = isbn?.replace(/[^0-9Xx]/g, "");
   const hasIsbn = Boolean(clean && (clean.length === 10 || clean.length === 13));
   if (hasIsbn) {
+    // The ISBN route resolves the same cover server-side and caches it. The listing's own stored
+    // address is not drawn into the page: a page full of books.google.com images is a page Google
+    // rate limits (429), and a crawler that sees those gets no preview.
     sources.push(`/covers/${clean}?s=${scale}`);
+  } else if (coverUrl) {
+    // No ISBN to resolve by, but we know the address: fetch it once through our own route rather
+    // than pointing the browser and every crawler at the image host.
+    sources.push(`/covers/remote?u=${encodeURIComponent(coverUrl)}`);
   } else {
     const named = title?.trim();
     if (named) {

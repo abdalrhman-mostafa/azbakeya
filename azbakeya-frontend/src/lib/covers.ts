@@ -77,6 +77,17 @@ const ALLOWED_UPSTREAM_HOSTS = new Set([
   "books.googleusercontent.com",
   "archive.org",
 ]);
+/** Whether a cover may be fetched from this address at all: the same allow-list the chain uses. */
+export function isAllowedCoverUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+    return ALLOWED_UPSTREAM_HOSTS.has(url.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 /** Anything smaller than this is a placeholder or a 1x1 pixel, not a cover. */
 const MIN_SIDE = 60;
 /** How long Google Books is left alone after it says the anonymous quota is spent. */

@@ -84,7 +84,7 @@ export function BookLookup({ onPick }: { onPick: (candidate: BookCandidate) => v
                   <span className="flex h-14 w-10 shrink-0 items-center justify-center overflow-hidden border border-rule-2 bg-plate">
                     {candidate.coverUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={candidate.coverUrl} alt="" width={40} height={56} loading="lazy" className="h-full w-full object-cover" />
+                      <img src={`/covers/remote?u=${encodeURIComponent(candidate.coverUrl)}`} alt="" width={40} height={56} loading="lazy" className="h-full w-full object-cover" />
                     ) : null}
                   </span>
                   <span className="min-w-0 flex-1">
