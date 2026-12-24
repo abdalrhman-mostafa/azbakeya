@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { BookListing } from "@/data/types";
+import { resolveIsbnCover, resolveTitleCover } from "@/lib/covers";
 import { t } from "@/lib/i18n/dictionary";
 import type { Locale } from "@/lib/i18n/locales";
 
@@ -75,6 +76,32 @@ function clamp(value: string, max: number): string {
  * The seller's cover, fetched here rather than handed to the renderer as a URL: a cover that is slow
  * or gone should leave the card with its plate, not leave the whole image failing.
  */
+/** What the bytes actually are: the resolver hands back an image without its content type. */
+function sniff(bytes: Buffer): string {
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) return "image/png";
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg";
+  if (bytes.subarray(0, 4).toString("ascii") === "RIFF") return "image/webp";
+  return "image/jpeg";
+}
+
+/**
+ * The cover, from the same chain the page uses: the seller's own image first, then the ISBN, then
+ * the title and author. The card was drawing the empty plate for eleven of the twelve listings
+ * because it only looked at the field the seller filled, while the pages beside it were showing a
+ * real cover resolved from the catalogue.
+ */
+async function listingCover(book: BookListing): Promise<string | null> {
+  if (book.coverUrl) {
+    const own = await coverDataUrl(book.coverUrl);
+    if (own) return own;
+  }
+  const resolved = book.isbn
+    ? await resolveIsbnCover(book.isbn)
+    : await resolveTitleCover(book.title, book.author);
+  if (!resolved.cover) return null;
+  return `data:${sniff(resolved.cover.bytes)};base64,${resolved.cover.bytes.toString("base64")}`;
+}
+
 async function coverDataUrl(url: string | null | undefined): Promise<string | null> {
   if (!url) return null;
   const absolute = url.startsWith("http") ? url : `https://azbakeya.com${url}`;
@@ -90,8 +117,68 @@ async function coverDataUrl(url: string | null | undefined): Promise<string | nu
   }
 }
 
+
+/**
+ * A line of text laid out word by word.
+ *
+ * The renderer shapes each word correctly but spaces them unevenly: the gap it leaves between two
+ * shaped Arabic runs depends on the last letter's form, so "أوراق شمعون المصري" comes out with one
+ * tight gap and one wide one. Words as items in a wrapping row with a fixed gap give every space the
+ * same width and still break lines the way a paragraph does.
+ */
+function WordRow({
+  text,
+  fontSize,
+  lineHeight,
+  color,
+  fontFamily,
+  rtl,
+}: {
+  text: string;
+  fontSize: number;
+  lineHeight: number;
+  color: string;
+  fontFamily: string;
+  rtl: boolean;
+}) {
+  const words = text.split(/\s+/).filter(Boolean);
+  // Right to left is the word order reversed, not a reversed flex row: the row is laid out the same
+  // way in both languages and the line is packed to the edge the language reads from.
+  const ordered = rtl ? [...words].reverse() : words;
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        width: "100%",
+        justifyContent: rtl ? "flex-end" : "flex-start",
+        columnGap: fontSize * 0.26,
+        rowGap: fontSize * 0.16,
+      }}
+    >
+      {ordered.map((word, index) => (
+        <div
+          key={`${word}-${index}`}
+          style={{
+            display: "flex",
+            fontSize,
+            lineHeight,
+            color,
+            fontFamily,
+            // Packs the line to the right edge on its own: the renderer's justify-content on a
+            // wrapping row does not move a one-word line, and an author's name is often one word.
+            marginLeft: rtl && index === 0 ? "auto" : 0,
+          }}
+        >
+          {word}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export async function listingCard(book: BookListing, locale: Locale): Promise<ImageResponse> {
-  const [fonts, cover] = await Promise.all([loadFonts(), coverDataUrl(book.coverUrl)]);
+  const [fonts, cover] = await Promise.all([loadFonts(), listingCover(book)]);
   const ar = locale === "ar";
 
   const title = clamp(ar ? book.titleAr || book.title : book.title, 90);
@@ -208,33 +295,25 @@ export async function listingCard(book: BookListing, locale: Locale): Promise<Im
               >
                 {kicker}
               </div>
-              <div
-                style={{
-                  display: "flex",
-                  width: "100%",
-                  justifyContent: ar ? "flex-end" : "flex-start",
-                  marginTop: 18,
-                  fontSize: title.length > 60 ? 40 : 48,
-                  lineHeight: 1.18,
-                  color: COLOUR.brown,
-                  fontFamily: ar ? "Plex" : "Fraunces",
-                  textAlign: ar ? "right" : "left",
-                }}
-              >
-                {title}
+              <div style={{ display: "flex", width: "100%", marginTop: 18 }}>
+                <WordRow
+                  text={title}
+                  fontSize={title.length > 60 ? 40 : 48}
+                  lineHeight={1.18}
+                  color={COLOUR.brown}
+                  fontFamily={ar ? "Plex" : "Fraunces"}
+                  rtl={ar}
+                />
               </div>
-              <div
-                style={{
-                  display: "flex",
-                  width: "100%",
-                  justifyContent: ar ? "flex-end" : "flex-start",
-                  marginTop: 14,
-                  fontSize: 25,
-                  color: COLOUR.brown2,
-                  textAlign: ar ? "right" : "left",
-                }}
-              >
-                {author}
+              <div style={{ display: "flex", width: "100%", marginTop: 14 }}>
+                <WordRow
+                  text={author}
+                  fontSize={25}
+                  lineHeight={1.3}
+                  color={COLOUR.brown2}
+                  fontFamily={ar ? "Plex" : "Jakarta"}
+                  rtl={ar}
+                />
               </div>
             </div>
 
