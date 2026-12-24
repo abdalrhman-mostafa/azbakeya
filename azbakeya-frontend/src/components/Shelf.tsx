@@ -7,6 +7,8 @@ import { BookCover } from "@/components/BookCover";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { SwapText } from "@/components/SwapText";
 import type { BookListing } from "@/data/types";
+import { t } from "@/lib/i18n/dictionary";
+import { useLocale } from "@/lib/i18n/use-locale";
 
 /**
  * The shelf: covers standing on one hairline rule, a spine set vertically between every third
@@ -50,6 +52,7 @@ export function Shelf({
   /** In a right-to-left interface the arrow that advances points left, not right. */
   rtl?: boolean;
 }) {
+  const locale = useLocale();
   const trackRef = useRef<HTMLDivElement | null>(null);
   const sliderRef = useRef<Core | null>(null);
   // a drag must not turn into a tap on the cover it started on
@@ -235,7 +238,7 @@ export function Shelf({
         className="shelf-track"
         tabIndex={0}
         role="group"
-        aria-label={`${label}. Use the arrow keys to move along the shelf.`}
+        aria-label={t(locale, "aria.shelfHint").replace("{label}", label)}
         onKeyDown={onKeyDown}
         onScroll={onScroll}
         onPointerDown={(event) => {
