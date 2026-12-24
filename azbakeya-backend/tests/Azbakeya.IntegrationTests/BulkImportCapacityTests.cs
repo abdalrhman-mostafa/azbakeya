@@ -83,7 +83,8 @@ public class BulkImportCapacityTests : IClassFixture<ApiFactory>
 
         var preview = await SendAsync(client, "/api/listings/bulk/preview", new { rows });
         Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
-        var report = (await preview.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("report");
+        // The preview answers with the report itself; only the commit wraps it in a jobId.
+        var report = await preview.Content.ReadFromJsonAsync<JsonElement>();
 
         // Nothing to hit: the cap is null, the batch is not over anything, and the count beside the
         // rows is what the account already has.
