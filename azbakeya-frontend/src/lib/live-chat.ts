@@ -18,8 +18,17 @@ interface ApiMessage {
   createdAt: string;
 }
 
-/** Server-side: the signed-in user's conversations, each with its most recent messages. */
-export async function liveConversationsFor(cookieHeader: string, meId: string): Promise<Conversation[]> {
+/**
+ * Server-side: the signed-in user's conversations, each with its most recent messages.
+ *
+ * `unnamed` is what a thread calls a person whose account has no name yet: it is the page's own
+ * words, because the fallback lands in the page's language, not the API's.
+ */
+export async function liveConversationsFor(
+  cookieHeader: string,
+  meId: string,
+  unnamed = "Azbakeya reader",
+): Promise<Conversation[]> {
   let conversations: ApiConversation[] = [];
   try {
     const response = await fetch(`${API_ORIGIN}/api/chat/conversations`, {
@@ -51,7 +60,7 @@ export async function liveConversationsFor(cookieHeader: string, meId: string): 
         listingId: conversation.listingId,
         sellerId: "",
         counterpartId: conversation.counterpartId,
-        buyerName: conversation.counterpartName ?? "Azbakeya user",
+        buyerName: conversation.counterpartName ?? unnamed,
         unread: conversation.unread,
         messages: (messages?.items ?? []).map<Message>((message) => ({
           id: message.id,

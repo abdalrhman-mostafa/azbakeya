@@ -4,12 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
-  BellIcon,
-  ChevronDownIcon,
   HeartIcon,
   LogOutIcon,
   MenuIcon,
   MessageIcon,
+  MoreIcon,
   StoreIcon,
   ShieldIcon,
   SwapIcon,
@@ -24,7 +23,8 @@ import { hrefFor, LOCALE_LABEL, hasTranslation, otherLocale, otherLocalePath } f
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { usePresence } from "@/lib/motion";
-import { useSession } from "@/components/session";import { cx } from "@/lib/ui";
+import { useSession } from "@/components/session";
+import { cx } from "@/lib/ui";
 
 /**
  * The language switch. It sits on the pages that exist in both languages and shows only the language
@@ -66,8 +66,14 @@ export function SiteNav() {
   const switchLocale = hasTranslation(pathname) ? otherLocale(locale) : null;
   const { user, signOut } = useSession();
   // The count comes from the same poll that feeds the bell, so the two never disagree.
-  const { messageUnread } = useNotifications();
+  const { messageUnread, lastConversationId } = useNotifications();
   const unreadMessages = messageUnread.messages;
+  // The messages icon opens the thread that last had a message, not the list: the list is one tap
+  // away inside it, and a reader who taps the envelope is almost always going back to that person.
+  const messagesHref = hrefFor(
+    locale,
+    lastConversationId ? `/messages?c=${lastConversationId}` : "/messages",
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   // the menu keeps its own open/close state so it can play its exit
@@ -112,6 +118,23 @@ export function SiteNav() {
     .map((part) => part[0])
     .join("");
 
+  // One menu, one icon: the avatar is the menu, so a signed-in reader has a single place to press
+  // and it is the one that says who they are. The list of every option lives behind "المزيد" in it.
+  const menuButton = user ? (
+    <button
+      type="button"
+      onClick={() => setAccountOpen((value) => !value)}
+      aria-expanded={accountOpen}
+      aria-controls="account-panel"
+      aria-label={tr("aria.accountMenu")}
+      className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] ease-out hover:text-brown-2"
+    >
+      <span className="flex size-8 items-center justify-center overflow-hidden border border-rule-2 bg-brown text-[10px] tracking-normal text-cream-2">
+        {initials || <UserIcon size={15} />}
+      </span>
+    </button>
+  ) : null;
+
   return (
     <>
       <div className="border-b border-rule">
@@ -127,6 +150,8 @@ export function SiteNav() {
               {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
               <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
             </p>
+            {/* Position held: Eyad asked for the switch beside the menu on a phone, the other
+                developer's design keeps it here in the strip. Waiting on his decision. */}
             {switchLocale && <LocaleSwitch locale={switchLocale} current={locale} />}
           </div>
         </div>
@@ -166,8 +191,8 @@ export function SiteNav() {
             {user ? (
               <>
                 <Link
-                  href={hrefFor(locale, "/messages")}
-                  aria-label={tr("nav.messages")}
+                  href={messagesHref}
+                  aria-label={tr("aria.lastChat")}
                   className="relative hidden size-11 items-center justify-center text-brown-2 transition-colors duration-[140ms] ease-out hover:text-brown sm:flex"
                 >
                   <MessageIcon size={17} />
@@ -176,31 +201,14 @@ export function SiteNav() {
                 <NotificationMenu />
 
                 <div ref={accountRef} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setAccountOpen((value) => !value)}
-                    aria-expanded={accountOpen}
-                    aria-controls="account-panel"
-                    className="flex h-11 items-center gap-2 border border-rule-2 px-2.5 text-[10px] tracking-[0.2em] uppercase text-brown-2 transition-colors duration-[140ms] ease-out hover:border-brown hover:text-brown"
-                  >
-                    <span className="flex size-6 items-center justify-center bg-brown text-[9px] tracking-normal text-cream-2">
-                      {initials}
-                    </span>
-                    <span
-                      className="hidden max-w-[13rem] truncate sm:block"
-                      title={user.name}
-                    >
-                      {user.name.split(" ")[0]}
-                    </span>
-                    <ChevronDownIcon size={13} />
-                  </button>
+                  {menuButton}
 
                   {account.mounted && (
                     <div
                       id="account-panel"
                       data-origin="top-right"
                       data-state={account.state}
-                      className="menu-pop absolute end-0 z-50 mt-1 w-60 border border-rule-2 bg-cream-2 py-1"
+                      className="menu-pop absolute end-0 z-50 mt-1 w-[min(15rem,calc(100vw-1.5rem))] border border-rule-2 bg-cream-2 py-1"
                     >
                       <div className="border-b border-rule px-3.5 pt-2 pb-2.5">
                         <p className="truncate text-[12px] font-medium text-brown">{user.name}</p>
@@ -215,8 +223,9 @@ export function SiteNav() {
                       <MenuLink href="/favorites" icon={<HeartIcon size={15} />}>
                         {tr("nav.favorites")}
                       </MenuLink>
-                      <MenuLink href="/messages" icon={<MessageIcon size={15} />}>
-                        {tr("nav.messages")}{unreadMessages > 0 ? ` (${unreadMessages})` : ""}
+                      <MenuLink href={messagesHref} icon={<MessageIcon size={15} />}>
+                        {tr("nav.messages")}
+                        {unreadMessages > 0 ? ` (${unreadMessages})` : ""}
                       </MenuLink>
                       <MenuLink href="/exchanges" icon={<SwapIcon size={15} />}>
                         {tr("nav.exchanges")}
@@ -226,10 +235,26 @@ export function SiteNav() {
                           {tr("nav.moderation")}
                         </MenuLink>
                       )}
+                      {/* Everything the header cannot hold on a phone: one press opens the full
+                          list of options as the drawer it already is. */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          setMobileOpen(true);
+                        }}
+                        aria-label={tr("aria.moreOptions")}
+                        className="flex w-full items-center gap-2.5 border-t border-rule px-3.5 py-2.5 text-start text-[10px] tracking-[0.16em] uppercase text-brown-2 transition-colors duration-[140ms] hover:bg-cream hover:text-brown"
+                      >
+                        <span className="text-muted">
+                          <MoreIcon size={15} />
+                        </span>
+                        {tr("nav.more")}
+                      </button>
                       <button
                         type="button"
                         onClick={signOut}
-                        className="mt-1 flex w-full items-center gap-2.5 border-t border-rule px-3.5 py-3 text-start text-[10px] tracking-[0.18em] uppercase text-brown-2 transition-colors duration-[140ms] hover:bg-cream"
+                        className="flex w-full items-center gap-2.5 border-t border-rule px-3.5 py-3 text-start text-[10px] tracking-[0.18em] uppercase text-brown-2 transition-colors duration-[140ms] hover:bg-cream"
                       >
                         <LogOutIcon size={15} className="text-muted" />
                         {tr("nav.signOut")}
@@ -255,22 +280,24 @@ export function SiteNav() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              aria-label={t(locale, "aria.openMenu")}
-              aria-expanded={mobileOpen}
-              className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] ease-out hover:text-brown lg:hidden"
-            >
-              <MenuIcon size={20} />
-            </button>
+            {!user && (
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                aria-label={t(locale, "aria.openMenu")}
+                aria-expanded={mobileOpen}
+                className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] ease-out hover:text-brown-2 lg:hidden"
+              >
+                <MenuIcon size={20} />
+              </button>
+            )}
           </div>
         </div>
       </header>
 
       <div
         className={cx(
-          "fixed inset-0 z-60 overflow-x-clip lg:hidden",
+          "fixed inset-0 z-60 overflow-x-clip",
           mobileOpen ? "pointer-events-auto" : "pointer-events-none",
         )}
         aria-hidden={!mobileOpen}
@@ -284,8 +311,8 @@ export function SiteNav() {
         />
         <div
           className={cx(
-            "absolute inset-y-0 right-0 flex w-[min(20rem,88vw)] flex-col border-l border-rule-2 bg-cream px-5 pt-4 pb-6 transition-transform duration-[240ms] [transition-timing-function:var(--ease-drawer)]",
-            mobileOpen ? "translate-x-0" : "translate-x-full",
+            "absolute inset-y-0 end-0 flex w-[min(20rem,88vw)] flex-col border-s border-rule-2 bg-cream px-5 pt-4 pb-6 transition-transform duration-[240ms] [transition-timing-function:var(--ease-drawer)]",
+            mobileOpen ? "translate-x-0" : locale === "ar" ? "-translate-x-full" : "translate-x-full",
           )}
         >
           <div className="flex items-center justify-between border-b border-rule pb-3">
@@ -294,7 +321,7 @@ export function SiteNav() {
               type="button"
               onClick={() => setMobileOpen(false)}
               aria-label={t(locale, "aria.closeMenu")}
-              className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] hover:text-brown"
+              className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] hover:text-brown-2"
             >
               <XIcon size={19} />
             </button>
@@ -304,7 +331,7 @@ export function SiteNav() {
             {([...LINKS, ...(user ? [
               { href: "/favorites", id: "nav.favorites" },
               {
-                href: "/messages",
+                href: messagesHref,
                 id: "nav.messages" as const,
                 count: unreadMessages,
               },

@@ -65,6 +65,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // The middleware decides the language and passes it down: Arabic now lives at the bare paths, so
   // the address alone no longer says which language a reader asked for.
   const locale: "ar" | "en" = requestHeaders.get("x-locale") === "en" ? "en" : "ar";
+  // The conversation page owns the whole screen: its composer sits on the bottom edge of the card,
+  // and the footer came up underneath it, so a reader scrolled past the thread into the site's
+  // links. Every other page keeps the footer.
+  const pathname = requestHeaders.get("x-pathname") ?? "/";
+  const barePath = pathname.replace(/^\/en(?=\/|$)/, "") || "/";
+  const showsFooter = barePath !== "/messages";
 
   return (
     <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className="h-full">
@@ -92,7 +98,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <main id="main" className="flex-1">
               {children}
             </main>
-            <SiteFooter />
+            {showsFooter && <SiteFooter />}
           </FavoritesProvider>
           </NotificationsProvider>
         </SessionProvider>

@@ -179,7 +179,7 @@ export function MessagesClient({
       );
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "That did not work. Try again.");
+      setError(cause instanceof Error ? cause.message : tr("msg.blockFailed"));
     } finally {
       setBlockPending(false);
     }
@@ -302,10 +302,12 @@ export function MessagesClient({
                 href={hrefFor(locale, `/books/${active.listingId}`)}
                 className="block truncate text-[12px] text-taupe hover:underline"
               >
-                {tr("msg.about").replace(
-                  "{title}",
-                  books.find((item) => item.id === active.listingId)?.title ?? "this listing",
-                )}
+                {books.find((item) => item.id === active.listingId)?.title
+                  ? tr("msg.about").replace(
+                      "{title}",
+                      books.find((item) => item.id === active.listingId)?.title ?? "",
+                    )
+                  : tr("msg.aboutListing")}
               </Link>
             </div>
             {active.counterpartId && (
@@ -374,17 +376,14 @@ export function MessagesClient({
 
           {active.counterpartId && blockedIds.includes(active.counterpartId) ? (
             <div className="sticky bottom-0 z-10 border-t border-sand/60 bg-white p-3 lg:static">
-              <p className="text-[12.5px] text-taupe">
-                You blocked this person, so neither of you can send a message. The thread stays
-                readable.
-              </p>
+              <p className="text-[12.5px] text-taupe">{tr("msg.blockedNote")}</p>
               <button
                 type="button"
                 onClick={() => void toggleBlock()}
                 disabled={blockPending}
                 className="mt-2 h-9 rounded-none border border-rule bg-oatmeal px-3 text-[12px] font-semibold text-charcoal hover:bg-sand"
               >
-                Unblock
+                {tr("msg.unblock")}
               </button>
             </div>
           ) : (
