@@ -127,6 +127,33 @@ log "deploying $DEPLOY_SHA from $DEPLOY_PATH"
 
 [ -f .env ] || die_before_changes "there is no .env in $DEPLOY_PATH, so the stack has no settings to start with"
 
+# A secret that only the deploy pipeline holds, written into the host's settings so nobody has to
+# open an SSH session to add it. The value arrives in this process's environment from the workflow,
+# is written once, and is never echoed: the log line names the key, not its value.
+#
+# Absent means "leave the host alone": a deploy from a repository without the secret must not blank
+# a key that is already in place. Present means replace the line in full, so a rotated key lands on
+# the next deploy instead of being ignored because the line already exists.
+set_env_value() {
+  key="$1"
+  value="$2"
+  [ -n "$value" ] || return 0
+  if grep -q "^${key}=" .env; then
+    # The value can contain characters sed reads as syntax, so it goes in through awk's variable
+    # slot rather than into the script text.
+    KEY="$key" VALUE="$value" awk 'BEGIN { k=ENVIRON["KEY"]; v=ENVIRON["VALUE"] }
+      index($0, k "=") == 1 { print k "=" v; next }
+      { print }' .env > .env.new
+  else
+    KEY="$key" VALUE="$value" awk 'BEGIN { k=ENVIRON["KEY"]; v=ENVIRON["VALUE"] } { print } END { print k "=" v }' .env > .env.new
+  fi
+  mv .env.new .env
+  chmod 600 .env
+  log "wrote $key into .env from the deploy pipeline"
+}
+
+set_env_value GOOGLE_BOOKS_API_KEY "${GOOGLE_BOOKS_API_KEY:-}"
+
 # 1. What is serving now.
 prev_api=""; prev_worker=""; prev_frontend=""
 if [ -f .images.env ]; then

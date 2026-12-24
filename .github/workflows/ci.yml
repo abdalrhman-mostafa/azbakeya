@@ -544,6 +544,9 @@ jobs:
       WORKER_IMAGE: ${{ needs.publish.outputs.worker }}
       FRONTEND_IMAGE: ${{ needs.publish.outputs.frontend }}
       DEPLOY_SHA: ${{ github.sha }}
+      # Optional. When it is set, the deploy writes it into the host's .env before starting the
+      # stack; when it is not, the host keeps whatever key it already has.
+      GOOGLE_BOOKS_API_KEY: ${{ secrets.GOOGLE_BOOKS_API_KEY }}
 
     steps:
       - uses: actions/checkout@v5
@@ -591,6 +594,7 @@ jobs:
             WORKER_IMAGE=$(printf '%q' "$WORKER_IMAGE") \
             FRONTEND_IMAGE=$(printf '%q' "$FRONTEND_IMAGE") \
             DEPLOY_SHA=$(printf '%q' "$DEPLOY_SHA") \
+            GOOGLE_BOOKS_API_KEY=$(printf '%q' "${GOOGLE_BOOKS_API_KEY:-}") \
             bash -c 'set -euo pipefail
               cd \"\$DEPLOY_PATH\"
               git fetch origin main

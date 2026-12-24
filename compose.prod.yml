@@ -178,6 +178,9 @@ services:
       # Resolved book covers, on a volume so a redeploy does not send the whole catalogue back to
       # Open Library. Without this the cache lives in the container's /tmp and dies with it.
       COVER_CACHE_DIR: /var/cache/azbakeya-covers
+      # The book lookup asks Google Books with this key. Empty means the lookup answers nothing and
+      # the seller types the book in by hand, which is the behaviour the sell form already has.
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
       # The site's own contact channels. Empty means the channel is not rendered at all: the footer
       # shows no row rather than a placeholder that sends a reader to a stranger. Set any of these in
       # .env and it appears on the next page load, with no rebuild.
