@@ -27,6 +27,7 @@ const MAX_PAGES = 20;
 interface ListingRow {
   id: string;
   createdAt: string;
+  sellerId?: string | null;
 }
 
 /**
@@ -54,6 +55,22 @@ const PAIRS: { ar: string; en: string; priority: number; changeFrequency: "daily
   { ar: "/azbakeya-book-market", en: "/en/azbakeya-book-market", priority: 0.8, changeFrequency: "monthly" },
   { ar: "/about", en: "/en/about", priority: 0.5, changeFrequency: "monthly" },
 ];
+
+/**
+ * The shops that have a short address, found through the sellers behind the listings. There is no
+ * endpoint that lists stores, and a shop page is exactly the page a shop wants found, so the sellers
+ * named by the catalogue are asked for theirs. A failure here costs the shops their entries, not the
+ * sitemap.
+ */
+async function storeSlugs(rows: ListingRow[]): Promise<string[]> {
+  const ids = [...new Set(rows.map((row) => row.sellerId).filter((id): id is string => Boolean(id)))];
+  const slugs: string[] = [];
+  for (const id of ids) {
+    const store = await apiGet<{ slug?: string | null }>(`/api/bookstores/${id}`);
+    if (store?.slug) slugs.push(store.slug);
+  }
+  return slugs;
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const books = await catalogue();
@@ -83,5 +100,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ];
   });
 
-  return [...pages, ...listings];
+  // The shops' own addresses, /s/{slug}, which are the ones they print and the ones a search should
+  // find. They belong to a shop, so they sit above a single book and below the catalogue.
+  const stores: MetadataRoute.Sitemap = (await storeSlugs(books)).flatMap((slug) => {
+    const ar = `${SITE_URL}/s/${encodeURIComponent(slug)}`;
+    const en = `${SITE_URL}/en/s/${encodeURIComponent(slug)}`;
+    const languages = { ar, en, "x-default": ar };
+    return [
+      { url: ar, changeFrequency: "weekly" as const, priority: 0.7, alternates: { languages } },
+      { url: en, changeFrequency: "weekly" as const, priority: 0.7, alternates: { languages } },
+    ];
+  });
+
+  return [...pages, ...stores, ...listings];
 }
