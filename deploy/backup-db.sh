@@ -15,9 +15,11 @@
 #                  artefact on GitHub is a backup and not just a file
 #
 # The dump and the photo archive hold real user data. They are only ever written to a 0700 directory
-# as 0600 files, they are deleted as soon as they are uploaded (or, in a restore test, as soon as the
-# comparison is printed), and the script refuses to upload anything at all unless the repository is
-# private.
+# as 0600 files, and they leave the host only for somewhere private: a release on this repository
+# while it is private, and nowhere at all while it is public. In that second case the dump stays
+# here, the newest LOCAL_RETENTION of each are kept, and the run says out loud that no off-site copy
+# was made, because a release on a public repository is a public download and a dump is not something
+# to publish. Flipping the repository back to private resumes the uploads with no other change.
 #
 # Exit status: 0 everything the mode promised happened; 1 something did not, with the reason.
 
@@ -27,6 +29,7 @@ set -euo pipefail
 : "${MODE:?MODE must be set (backup, restore-test or restore-newest)}"
 
 RETENTION="${RETENTION:-14}"
+LOCAL_RETENTION="${LOCAL_RETENTION:-7}"      # kept on this host while the repository is public
 MIN_BYTES="${MIN_BYTES:-32768}"              # an empty custom-format dump is a couple of kilobytes
 WORK_DIR="${BACKUP_WORK_DIR:-$HOME/.azbakeya-backups}"
 REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY must be set}"
@@ -232,13 +235,19 @@ for part in sys.argv[1].split("."):
 print("" if value is None else value)' "$1" "${2:-}"
 }
 
-require_private_repo() {
-  : "${GH_TOKEN:?GH_TOKEN must be set: the dump is uploaded to a private release}"
-  local private
-  private="$(api GET "/repos/$REPO" | json_field private)"
-  [ "$private" = "True" ] || [ "$private" = "true" ] \
-    || die "repository $REPO is not private (private=$private); refusing to upload a dump that contains real user data"
-  log "repository $REPO is private"
+# --- where the dump is allowed to go ------------------------------------------------------------
+#
+# One question decides everything below: is this repository private? While it is, the dump goes to a
+# release on it, as it always has. While it is not, the dump has nowhere safe to go, so it stays on
+# this host and the run reports that instead of reporting a backup it did not take off the machine.
+
+REPO_PRIVATE=""
+
+repo_private() { # sets REPO_PRIVATE to true or false, and asks once
+  [ -n "$REPO_PRIVATE" ] && return 0
+  : "${GH_TOKEN:?GH_TOKEN must be set: the repository's privacy decides where the dump may go}"
+  REPO_PRIVATE="$(api GET "/repos/$REPO" | json_field private | tr '[:upper:]' '[:lower:]')"
+  [ "$REPO_PRIVATE" = "true" ] || REPO_PRIVATE="false"
 }
 
 upload_asset() { # upload_asset <release-id> <path> <asset-name>
@@ -262,7 +271,17 @@ upload_asset() { # upload_asset <release-id> <path> <asset-name>
 }
 
 upload_release() {
-  require_private_repo
+  repo_private
+  if [ "$REPO_PRIVATE" != "true" ]; then
+    # A release on a public repository is a public download, and this file is every user's email,
+    # phone number, password hash and address. It does not go up. It stays here, the newest
+    # LOCAL_RETENTION are kept, and the run says so plainly rather than passing quietly.
+    KEEP_DUMP=1
+    warn "repository $REPO is public, so the dump cannot be uploaded: it stays on this host at $WORK_DIR and the newest $LOCAL_RETENTION are kept. No off-site copy was made this run."
+    printf '::warning::Backup taken and verified on the server, but no off-site copy was made: the repository is public and a dump holds real user data.\n'
+    return 0
+  fi
+  log "repository $REPO is private; the dump is uploaded to a release"
   local tag="${TAG_PREFIX}${STAMP}" release_id
   local payload
   payload="$(python3 -c 'import json,sys
@@ -283,7 +302,11 @@ print(json.dumps({"tag_name": sys.argv[1], "name": "Backup " + sys.argv[2],
 }
 
 prune_releases() {
-  require_private_repo
+  repo_private
+  if [ "$REPO_PRIVATE" != "true" ]; then
+    log "repository $REPO is public: there are no uploaded releases to prune"
+    return 0
+  fi
   local listing
   listing="$(api GET "/repos/$REPO/releases?per_page=100")"
   local stale
@@ -310,8 +333,43 @@ print(len([r for r in json.load(sys.stdin) if r.get("tag_name","").startswith(sy
   fi
 }
 
+newest_local() { # newest_local <glob> -> path, or nothing
+  find "$WORK_DIR" -maxdepth 1 -type f -name "$1" -printf '%T@ %p\n' 2>/dev/null \
+    | sort -rn | head -n1 | cut -d' ' -f2-
+}
+
+prune_local() {
+  [ "${KEEP_DUMP:-0}" = "1" ] || return 0
+  local pattern kept old
+  for pattern in 'azbakeya-2*.dump' 'azbakeya-photos-*.tar.gz'; do
+    while read -r old; do
+      [ -n "$old" ] || continue
+      rm -f "$old"
+      log "pruned the local copy $(basename "$old")"
+    done <<<"$(find "$WORK_DIR" -maxdepth 1 -type f -name "$pattern" -printf '%T@ %p\n' 2>/dev/null \
+      | sort -rn | tail -n +$((LOCAL_RETENTION + 1)) | cut -d' ' -f2-)"
+  done
+  kept="$(find "$WORK_DIR" -maxdepth 1 -type f \( -name 'azbakeya-2*.dump' -o -name 'azbakeya-photos-*.tar.gz' \) | wc -l)"
+  log "local copies on this host: $kept (retention $LOCAL_RETENTION dumps and $LOCAL_RETENTION photo archives)"
+}
+
 download_newest() {
-  require_private_repo
+  repo_private
+  if [ "$REPO_PRIVATE" != "true" ]; then
+    # Nothing is uploaded while the repository is public, so there is nothing to download. The proof
+    # this mode exists for still has to run, so it restores the newest dump this host holds.
+    local local_dump local_photos
+    local_dump="$(newest_local 'azbakeya-2*.dump')"
+    [ -n "$local_dump" ] \
+      || die "repository $REPO is public, so nothing is uploaded, and there is no dump on this host to restore"
+    DUMP_PATH="$local_dump"; DUMP_NAME="$(basename "$local_dump")"
+    local_photos="$(newest_local 'azbakeya-photos-*.tar.gz')"
+    PHOTOS_PATH=""
+    [ -n "$local_photos" ] && PHOTOS_PATH="$local_photos"
+    KEEP_DUMP=1   # the file being restored is a real backup, not a test artefact: do not delete it
+    log "repository $REPO is public, so there is no uploaded dump to download; restoring the newest one on this host: $DUMP_NAME"
+    return 0
+  fi
   local listing release_json
   listing="$(api GET "/repos/$REPO/releases?per_page=100")"
   release_json="$(printf '%s' "$listing" | python3 -c 'import json,sys
@@ -523,6 +581,7 @@ case "$MODE" in
     build_photos_archive
     upload_release
     cleanup_dump
+    prune_local
     prune_releases
     ;;
   restore-test)
