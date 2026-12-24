@@ -319,6 +319,9 @@ internal sealed class DevelopmentSeeder
                 (decimal)branch.Lng,
                 branch.Phone,
                 JsonSerializer.Serialize(new { note = branch.Hours }),
+                // The sample shops are seeded with an address and hours but no directions: a note
+                // in someone else's words on a demo shop would read as if the shop wrote it.
+                null,
                 ct);
 
             _branches[$"{account.Key}/{branch.Label}"] = created;

@@ -22,7 +22,7 @@ export default async function ArabicMessagesPage({ searchParams }: PageProps<"/m
   const sp = await searchParams;
   const me = await liveMe();
   if (!me) redirect("/login?next=/messages");
-  const threads = await liveConversationsFor((await cookies()).toString(), me.id);
+  const threads = await liveConversationsFor((await cookies()).toString(), me.id, t("ar", "msg.userFallback"));
   const books = await liveListingsByIds(threads.map((thread) => thread.listingId));
   const conversationId = readParam(sp.c);
   const selected = threads.find((thread) => thread.id === conversationId);

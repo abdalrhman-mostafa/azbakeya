@@ -145,6 +145,39 @@ until then nobody can confirm an address or reset a password.
 | `Email__Smtp__Password` | empty | Never commit this |
 | `Email__Smtp__Security` | `starttls` | `starttls`, `ssl` or `none` |
 
+### Web Push
+
+Push is off until a VAPID pair is configured. The pair is configuration, not code: generate it once,
+put it in `.env`, and never commit it. The private key signs every push; the public key is the one the
+browser subscribes with, so the frontend needs it too.
+
+| Key | Default | What it is |
+| --- | --- | --- |
+| `Push__VapidSubject` | empty | A `mailto:` or `https:` address identifying whoever runs the site (RFC 8292). Falls back to `mailto:no-reply@azbakeya.local` |
+| `Push__VapidPublicKey` | empty | Public half, base64url. Also goes to the frontend as `VAPID_PUBLIC_KEY` |
+| `Push__VapidPrivateKey` | empty | Private half, base64url. Secret: never commit it |
+| `Push__SiteUrl` | `http://localhost:3000` | Where a notification's link points. Set it to `SITE_ORIGIN` |
+| `VAPID_PUBLIC_KEY` (frontend) | empty | The same public key. Read at render time, so rotating the pair needs a restart and no rebuild |
+
+Generate a pair (the browser wants the raw keys, base64url, no PEM):
+
+```bash
+openssl ecparam -name prime256v1 -genkey -noout -out vapid-private.pem
+openssl ec -in vapid-private.pem -pubout -out vapid-public.pem
+python3 - <<'EOF'
+import base64, subprocess
+def raw(path, public):
+    der = subprocess.run(["openssl", "ec", "-in", path, "-pubout" if public else "", "-outform", "DER",
+                          "-conv_form", "uncompressed"], capture_output=True).stdout
+    return base64.urlsafe_b64encode(der[-65:] if public else der[-32:]).rstrip(b"=").decode()
+print("VAPID_PUBLIC_KEY=" + raw("vapid-public.pem", True))
+print("VAPID_PRIVATE_KEY=" + raw("vapid-private.pem", False))
+EOF
+```
+
+Web Push needs HTTPS: a browser refuses to subscribe on plain http, apart from localhost. Everything
+else about the feature works without it, but a real delivery can only be seen on the real site.
+
 ### The worker
 
 The worker reads `ConnectionStrings__Postgres`, `Worker__IntervalSeconds` (default `60`), and the same

@@ -7,6 +7,12 @@ public sealed record NotificationItem(
 public sealed record NotificationPreferences(
     bool InAppEnabled, bool PushEnabled, bool EmailEnabled, bool WhatsappAlertsEnabled);
 
+/// <summary>
+/// One registered device. <see cref="DeviceToken"/> is the browser's serialised PushSubscription
+/// for platform WEB, and a bare FCM/APNs token for the native platforms.
+/// </summary>
+public sealed record PushTokenRecord(Guid Id, string Platform, string DeviceToken);
+
 public interface INotificationRepository
 {
     Task<(IReadOnlyList<NotificationItem> Items, int Total, int Unread)> ListAsync(Guid userId, bool unreadOnly,
@@ -21,4 +27,14 @@ public interface INotificationRepository
     /// </summary>
     Task<Guid?> SavePushTokenAsync(Guid userId, string platform, string deviceToken, CancellationToken ct);
     Task<bool> DeletePushTokenAsync(Guid userId, string deviceToken, CancellationToken ct);
+
+    /// <summary>Every device this user registered on one platform. Read by the push sender.</summary>
+    Task<IReadOnlyList<PushTokenRecord>> ListPushTokensAsync(Guid userId, string platform, CancellationToken ct);
+
+    /// <summary>
+    /// Removes one row by id, without asking whose it is: only the push sender calls this, and only
+    /// for a row it has just read for that recipient, when the push service said the subscription is
+    /// gone.
+    /// </summary>
+    Task<bool> DeletePushTokenByIdAsync(Guid id, CancellationToken ct);
 }

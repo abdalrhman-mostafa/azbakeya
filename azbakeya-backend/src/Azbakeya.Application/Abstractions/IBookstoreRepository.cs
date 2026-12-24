@@ -8,12 +8,16 @@ public sealed record BookstoreProfile(
 
 public sealed record BookstoreBranch(
     Guid Id, Guid StoreUserId, string? Label, string StreetAddress, short? DistrictId,
-    decimal? Lat, decimal? Lng, string? Phone, string? WorkingHours);
+    decimal? Lat, decimal? Lng, string? Phone, string? WorkingHours,
+    // How to reach the branch, in the shop's own words: which corner to turn at, what stands
+    // opposite the door. Null when the shop has not written one, which is not the same as a
+    // branch that has nothing to say.
+    string? Directions = null);
 
 /// <summary>A branch as the public profile shows it: where it is and when it is open, no phone.</summary>
 public sealed record PublicBranch(
     Guid Id, Guid StoreUserId, string? Label, string StreetAddress, short? DistrictId,
-    decimal? Lat, decimal? Lng, string? WorkingHours);
+    decimal? Lat, decimal? Lng, string? WorkingHours, string? Directions = null);
 
 public sealed record PublicBookstore(
     Guid UserId, string StoreName, string? Bio, bool Verified, DateTimeOffset? VerifiedAt,
@@ -30,9 +34,9 @@ public interface IBookstoreRepository
     Task<BookstoreProfile> UpsertProfileAsync(Guid userId, string storeName, string? bio, CancellationToken ct);
     Task<IReadOnlyList<BookstoreBranch>> GetBranchesAsync(Guid userId, CancellationToken ct);
     Task<BookstoreBranch> AddBranchAsync(Guid userId, string? label, string streetAddress, short? districtId,
-        decimal? lat, decimal? lng, string? phone, string? workingHoursJson, CancellationToken ct);
+        decimal? lat, decimal? lng, string? phone, string? workingHoursJson, string? directions, CancellationToken ct);
     Task<bool> UpdateBranchAsync(Guid userId, Guid branchId, string? label, string? streetAddress, short? districtId,
-        string? phone, string? workingHoursJson, CancellationToken ct);
+        string? phone, string? workingHoursJson, string? directions, CancellationToken ct);
     Task<bool> DeleteBranchAsync(Guid userId, Guid branchId, CancellationToken ct);
     Task<int> CountActiveListingsAsync(Guid userId, CancellationToken ct);
 

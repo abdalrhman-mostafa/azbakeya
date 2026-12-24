@@ -116,12 +116,37 @@ export function todayInCairo(): string {
   return parts;
 }
 
-export function initials(name: string): string {
+/**
+ * The Latin reading of an Arabic letter, one letter only. A reader on the English site whose account
+ * is named in Arabic used to get Arabic initials in the header, which is the one place on the page
+ * where the script has to match the language the reader chose. Two letters are all that is needed, so
+ * this is a table and not a transliteration.
+ */
+const ARABIC_LATIN: Record<string, string> = {
+  "ا": "A", "أ": "A", "إ": "E", "آ": "A", "ٱ": "A",
+  "ب": "B", "ت": "T", "ث": "T", "ج": "J", "ح": "H", "خ": "K",
+  "د": "D", "ذ": "D", "ر": "R", "ز": "Z", "س": "S", "ش": "S",
+  "ص": "S", "ض": "D", "ط": "T", "ظ": "Z", "ع": "A", "غ": "G",
+  "ف": "F", "ق": "Q", "ك": "K", "ل": "L", "م": "M", "ن": "N",
+  "ه": "H", "و": "W", "ي": "Y", "ى": "A", "ة": "H", "ء": "A",
+  "ئ": "A", "ؤ": "A",
+};
+
+/**
+ * The initials of a name, in the script of the page. `locale` only matters for a name written in the
+ * other script: an Arabic name on the English site reads in Latin letters, and a Latin name on the
+ * Arabic site keeps its own letters rather than guessing at an Arabic spelling of it.
+ */
+export function initials(name: string, locale: string = "ar"): string {
   return name
     .split(" ")
     .filter(Boolean)
     .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
+    .map((part) => {
+      const first = part[0] ?? "";
+      if (locale === "en" && /[\u0600-\u06FF]/.test(first)) return ARABIC_LATIN[first] ?? first;
+      return first.toUpperCase();
+    })
     .join("");
 }
 

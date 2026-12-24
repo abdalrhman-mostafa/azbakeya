@@ -7,11 +7,13 @@ public sealed class ChatRepository : IChatRepository
 {
     private readonly IDbConnectionFactory _factory;
     private readonly INotificationWriter _notifications;
+    private readonly IPushNotifier _push;
 
-    public ChatRepository(IDbConnectionFactory factory, INotificationWriter notifications)
+    public ChatRepository(IDbConnectionFactory factory, INotificationWriter notifications, IPushNotifier push)
     {
         _factory = factory;
         _notifications = notifications;
+        _push = push;
     }
 
     public async Task<ConversationRecord?> GetConversationAsync(Guid id, CancellationToken ct)
@@ -99,6 +101,15 @@ public sealed class ChatRepository : IChatRepository
             preview, preview, "conversation", conversationId), ct);
 
         tx.Commit();
+
+        // After the commit, never inside it. The message is accepted at this point, and a push
+        // service that is slow, down or holding a stale subscription must not keep a database
+        // transaction open or turn a sent message into a failed request. Push is its own switch,
+        // so this asks about push and not about the in-app row written above.
+        await _push.NotifyAsync(new PushNotice(
+            recipientId, "New message", "رسالة جديدة", preview, preview,
+            $"/messages?c={conversationId}"), ct);
+
         return message;
     }
 

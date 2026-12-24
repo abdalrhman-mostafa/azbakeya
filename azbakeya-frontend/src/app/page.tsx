@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CategoryTiles } from "@/components/CategoryTiles";
+import { GetToTheMarket } from "@/components/GetToTheMarket";
 import { SearchBar } from "@/components/SearchBar";
 import { Shelf } from "@/components/Shelf";
 import { Wordmark } from "@/components/Wordmark";
@@ -192,6 +193,9 @@ export default async function HomePage() {
             </Link>
           </div>
         </section>
+
+        {/* The place the site is named after: how to get to the market itself. */}
+        <GetToTheMarket locale="en" />
       </div>
 
       <section className="bg-brown text-cream">

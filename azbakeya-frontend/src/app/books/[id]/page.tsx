@@ -10,10 +10,13 @@ import {
   VerifiedPill,
 } from "@/components/Badges";
 import { FavoriteCount } from "@/components/FavoriteButton";
+import { HowToGetThere } from "@/components/HowToGetThere";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
+import { ReservationPanel } from "@/components/ReservationPanel";
 import { ShareListing } from "@/components/ShareListing";
 import { ChevronLeftIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
 import { JsonLd } from "@/components/JsonLd";
+import { t } from "@/lib/i18n/dictionary";
 import { liveListing, liveSeller } from "@/lib/live";
 import { bookJsonLd, breadcrumbJsonLd, languageAlternates, listingDescription } from "@/lib/seo";
 import { formatCount, formatDate, relativeDays } from "@/lib/format";
@@ -63,7 +66,7 @@ export async function generateMetadata({
 
 export default async function BookPage({ params }: PageProps<"/books/[id]">) {
   const { id } = await params;
-  const book = await liveListing(id);
+  const book = await liveListing(id, true);
   if (!book || book.status === "Draft") {
     notFound();
   }
@@ -113,9 +116,15 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
       {unavailable && (
         <div className="mt-4 flex flex-wrap items-center gap-3 border-b border-rule pb-3">
           <StatusBadge status={book.status} />
+          {/* The sentence is the dictionary's, in both languages. Interpolating the status here is
+              what printed a bare "reserved" in the body font beside the badge, and what put an
+              English status word inside an Arabic sentence on the favourites page. */}
           <p className="t-meta text-brown-2">
-            This listing is {book.status.toLowerCase()}. The seller is not taking new messages
-            about it.
+            {book.status === "Reserved"
+              ? t("en", "listing.reservedBanner")
+              : book.status === "Sold"
+                ? t("en", "listing.soldBanner")
+                : t("en", "listing.unavailableBanner")}
           </p>
         </div>
       )}
@@ -172,7 +181,10 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
             </div>
           </div>
 
-          <div className="mt-5">
+          <div className="mt-5 space-y-3">
+            {/* The hold comes first: reserving the copy is what a buyer does before anything else,
+                and the seller's two answers (confirm, release) live in the same panel. */}
+            <ReservationPanel book={book} />
             {unavailable ? (
               <Link
                 href="/browse"
@@ -235,16 +247,6 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
               {seller.joinedAt ? ` · Joined ${formatDate(seller.joinedAt)}` : ""}
             </p>
 
-            {seller.branches && seller.branches.length > 0 && (
-              <ul className="mt-3 border-t border-rule">
-                {seller.branches.map((branch) => (
-                  <li key={branch.id} className="t-meta border-b border-rule py-2 break-words text-muted">
-                    {branch.name || "Main branch"} — {branch.street}, {branch.district}
-                  </li>
-                ))}
-              </ul>
-            )}
-
             <div className="mt-4 flex items-center justify-between gap-3">
               <Link
                 href={`/sellers/${seller.id}`}
@@ -255,6 +257,17 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
               <ReportListingLink book={book} />
             </div>
           </div>
+
+          {/* The address and the shop's own note on how to reach it, on every book it lists. */}
+          <HowToGetThere
+            locale="en"
+            branches={seller.branches ?? []}
+            place={
+              [book.district, book.governorate].filter(Boolean).join(", ") ||
+              [seller.district, seller.governorate].filter(Boolean).join(", ") ||
+              "Egypt"
+            }
+          />
         </div>
       </div>
     </div>

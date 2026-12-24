@@ -36,6 +36,7 @@ export default function PreviewStoreManager() {
               lng: null,
               phone: "+201223608091",
               workingHours: null,
+              directions: "من ميدان العتبة، امشِ في شارع الأزبكية دقيقتين، والمحل على اليمين قبل المسجد.",
             },
           ]}
           locations={locations}

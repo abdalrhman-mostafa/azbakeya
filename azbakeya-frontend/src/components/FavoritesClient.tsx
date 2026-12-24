@@ -98,9 +98,15 @@ export function FavoritesClient({
                 </p>
                 {!available && (
                   <p className="mt-2 text-[12px] font-medium text-coral">
-                    {locale === "ar"
-                      ? tr("fav.gone").replace("{status}", book.status.toLowerCase())
-                      : `This copy is ${book.status.toLowerCase()} and no longer available.`}
+                    {/* The status word is the dictionary's, and only English lowercases it into a
+                        sentence: Arabic has no case, and an English word inside this line was the
+                        "sold" that appeared in the middle of an Arabic sentence. */}
+                    {tr("fav.gone").replace(
+                      "{status}",
+                      locale === "ar"
+                        ? tr(`status.${book.status}` as StringId)
+                        : tr(`status.${book.status}` as StringId).toLowerCase(),
+                    )}
                   </p>
                 )}
               </div>

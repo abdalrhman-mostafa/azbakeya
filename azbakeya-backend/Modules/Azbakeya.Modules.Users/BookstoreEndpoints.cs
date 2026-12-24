@@ -11,7 +11,9 @@ public sealed record SaveStoreProfileRequest(string? StoreName, string? Bio);
 
 public sealed record BranchRequest(
     string? Label, string? StreetAddress, short? DistrictId, decimal? Lat, decimal? Lng,
-    string? Phone, JsonElement? WorkingHours);
+    string? Phone, JsonElement? WorkingHours,
+    // How to reach this branch, in the shop's own words. Null on an update keeps what is stored.
+    string? Directions = null);
 
 public static class BookstoreEndpoints
 {
@@ -31,7 +33,7 @@ public static class BookstoreEndpoints
             // public profile carries the branch's place and hours, never its number.
             var publicBranches = branches
                 .Select(b => new PublicBranch(b.Id, b.StoreUserId, b.Label, b.StreetAddress, b.DistrictId,
-                    b.Lat, b.Lng, b.WorkingHours))
+                    b.Lat, b.Lng, b.WorkingHours, b.Directions))
                 .ToList();
 
             var plan = await repo.GetActivePlanAsync(userId, ct);
@@ -53,7 +55,7 @@ public static class BookstoreEndpoints
             var active = await repo.CountActiveListingsAsync(profile.UserId, ct);
             var publicBranches = branches
                 .Select(b => new PublicBranch(b.Id, b.StoreUserId, b.Label, b.StreetAddress, b.DistrictId,
-                    b.Lat, b.Lng, b.WorkingHours))
+                    b.Lat, b.Lng, b.WorkingHours, b.Directions))
                 .ToList();
             var plan = await repo.GetActivePlanAsync(profile.UserId, ct);
 
@@ -109,10 +111,12 @@ public static class BookstoreEndpoints
                 return Results.ValidationProblem(Problem("streetAddress", "Enter the street address."));
             if (request.DistrictId is { } districtId && !await locations.DistrictExistsAsync(districtId, ct))
                 return Results.ValidationProblem(Problem("districtId", "Unknown district."));
+            if (request.Directions is { Length: > 1200 })
+                return Results.ValidationProblem(Problem("directions", "Keep the directions under 1200 characters."));
 
             var branch = await repo.AddBranchAsync(userId, request.Label, request.StreetAddress.Trim(),
                 request.DistrictId, request.Lat, request.Lng, request.Phone,
-                request.WorkingHours?.GetRawText(), ct);
+                request.WorkingHours?.GetRawText(), NormalizeDirections(request.Directions), ct);
 
             return Results.Created($"/api/bookstores/me/branches/{branch.Id}", branch);
         }).RequireAuthorization(Policies.VerifiedEmail).WithName("AddBranch");
@@ -123,9 +127,12 @@ public static class BookstoreEndpoints
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             if (request.DistrictId is { } districtId && !await locations.DistrictExistsAsync(districtId, ct))
                 return Results.ValidationProblem(Problem("districtId", "Unknown district."));
+            if (request.Directions is { Length: > 1200 })
+                return Results.ValidationProblem(Problem("directions", "Keep the directions under 1200 characters."));
 
             var updated = await repo.UpdateBranchAsync(userId, id, request.Label, request.StreetAddress,
-                request.DistrictId, request.Phone, request.WorkingHours?.GetRawText(), ct);
+                request.DistrictId, request.Phone, request.WorkingHours?.GetRawText(),
+                NormalizeDirections(request.Directions), ct);
             return updated ? Results.NoContent() : Results.NotFound();
         }).RequireAuthorization(Policies.VerifiedEmail).WithName("UpdateBranch");
 
@@ -146,4 +153,12 @@ public static class BookstoreEndpoints
 
     private static Dictionary<string, string[]> Problem(string field, string message) =>
         new() { [field] = new[] { message } };
+
+    /// <summary>
+    /// A note written by hand, so it is stored as it was written with only the surrounding blank
+    /// space taken off. Empty is not a note: it becomes null, which is what the page reads as
+    /// "the shop has not written one yet".
+    /// </summary>
+    private static string? NormalizeDirections(string? raw) =>
+        string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
 }

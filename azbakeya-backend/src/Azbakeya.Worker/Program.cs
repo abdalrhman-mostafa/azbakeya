@@ -1,5 +1,7 @@
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Infrastructure.Database;
+using Azbakeya.Infrastructure.Email;
+using Azbakeya.Infrastructure.Push;
 using Azbakeya.Infrastructure.Storage;
 using Azbakeya.Worker;
 using Azbakeya.Worker.Jobs;
@@ -11,6 +13,24 @@ var connectionString = builder.Configuration.GetConnectionString("Postgres")
 
 builder.Services.AddSingleton<IDbConnectionFactory, NpgsqlConnectionFactory>();
 builder.Services.AddSingleton<IObjectStorage, S3ObjectStorage>();
+
+// The reservation sweep ends holds, and a hold that ends has to tell the buyer. That is the same
+// notice machinery the API uses - the in-app row inside the transaction, the push after it - so it
+// is registered here rather than reimplemented in a job. Singletons because every one of these
+// reads its state per call and holds nothing but the connection factory.
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
+builder.Services.Configure<PushOptions>(builder.Configuration.GetSection("Push"));
+builder.Services.AddSingleton<INotificationWriter, NotificationWriter>();
+builder.Services.AddSingleton<INotificationRepository, NotificationRepository>();
+builder.Services.AddSingleton<IUserRepository, UserRepository>();
+builder.Services.AddSingleton<IEmailNoticeGate, EmailNoticeRepository>();
+builder.Services.AddSingleton<IEmailSender>(services => new ConsoleEmailSender(
+    services.GetRequiredService<ILogger<ConsoleEmailSender>>(), includeBody: false));
+builder.Services.AddSingleton<INotices, EmailNotices>();
+builder.Services.AddSingleton<IPushSender, WebPushSender>();
+builder.Services.AddSingleton<IPushNotifier, PushNotifier>();
+builder.Services.AddSingleton<IReservationRepository, ReservationRepository>();
+
 builder.Services.AddSingleton<WorkerJobs>();
 builder.Services.AddSingleton<WorkerRunner>();
 

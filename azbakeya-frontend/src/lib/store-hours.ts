@@ -24,6 +24,8 @@ export interface ApiBranch {
   lng: number | null;
   phone: string | null;
   workingHours: string | null;
+  /** The shop's own note on how to reach this branch, or null when it has not written one. */
+  directions: string | null;
 }
 
 export interface MyStore {

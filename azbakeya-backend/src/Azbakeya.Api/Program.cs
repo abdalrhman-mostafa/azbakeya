@@ -8,6 +8,7 @@ using Azbakeya.Api.Middleware;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Infrastructure.Database;
 using Azbakeya.Infrastructure.Email;
+using Azbakeya.Infrastructure.Push;
 using Azbakeya.Infrastructure.Security;
 using Azbakeya.Infrastructure.Storage;
 using Azbakeya.Modules.Ads;
@@ -38,6 +39,7 @@ builder.Services.AddSingleton<ISessionTokenService, SessionTokenService>();
 builder.Services.AddSingleton<IClock, Azbakeya.Infrastructure.Time.SystemClock>();
 
 builder.Services.Configure<EmailOptions>(config.GetSection("Email"));
+builder.Services.Configure<PushOptions>(config.GetSection("Push"));
 builder.Services.Configure<GoogleOptions>(config.GetSection("Google"));
 
 // One switch decides where email goes. With no configuration at all it stays on the console
@@ -128,7 +130,13 @@ builder.Services.AddSingleton<IOutboxWriter, OutboxWriter>();
 builder.Services.AddSingleton<ILoginThrottle, Azbakeya.Infrastructure.Auth.InMemoryLoginThrottle>();
 builder.Services.AddSingleton<Azbakeya.Infrastructure.Database.BookstorePlanSync>();
 builder.Services.AddSingleton<INotificationWriter, NotificationWriter>();
+// Web Push. The sender holds one HttpClient, so it is a singleton; the notifier reads the reader's
+// switch and their subscriptions per notice, so it is scoped with the repositories it uses.
+builder.Services.AddSingleton<IPushSender, WebPushSender>();
+builder.Services.AddScoped<IPushNotifier, PushNotifier>();
 builder.Services.AddScoped<IExchangeRepository, ExchangeRepository>();
+// The buyer's hold: the reservation row, the cap, the expiry, and the notices that follow each.
+builder.Services.AddScoped<IReservationRepository, ReservationRepository>();
 builder.Services.AddScoped<IBookstoreRepository, BookstoreRepository>();
 builder.Services.AddScoped<IModerationRepository, ModerationRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
@@ -422,6 +430,7 @@ if (app.Services.GetRequiredService<IObjectStorage>() is S3ObjectStorage)
 app.MapShelfScanEndpoints();
 app.MapEngagementEndpoints();
 app.MapExchangeEndpoints();
+app.MapReservationEndpoints();
 app.MapBookstoreEndpoints();
 app.MapModerationEndpoints();
 app.MapNotificationEndpoints();

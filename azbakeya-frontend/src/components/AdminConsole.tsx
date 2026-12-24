@@ -56,6 +56,20 @@ function day(value: string) {
   return formatDate(value);
 }
 
+/**
+ * The state's own name, not the database's spelling of it. The console used to print the raw
+ * column, so an administrator read "HIDDEN_UNDER_REVIEW" where the site says "Hidden".
+ */
+const STATUS_WORDS: Record<string, string> = {
+  DRAFT: "Draft",
+  ACTIVE: "Active",
+  RESERVED: "Reserved",
+  SOLD: "Sold",
+  EXCHANGED: "Sold",
+  HIDDEN_UNDER_REVIEW: "Hidden",
+  EXPIRED: "Expired",
+};
+
 export function AdminConsole({ initialStats }: { initialStats: Stats }) {
   const locale = useLocale();
   // A queue with something in it is the reason to open this page, so that is where it lands.
@@ -414,7 +428,8 @@ function UserPanel({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] text-charcoal">{listing.title}</span>
                     <span className="block text-[11.5px] text-taupe">
-                      {listing.status} · {number(listing.priceEgp)} EGP · {day(listing.createdAt)}
+                      {STATUS_WORDS[listing.status] ?? listing.status} · {number(listing.priceEgp)} EGP ·{" "}
+                      {day(listing.createdAt)}
                       {listing.deleted ? " · deleted" : ""}
                     </span>
                   </span>

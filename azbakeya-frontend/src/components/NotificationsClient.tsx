@@ -69,6 +69,12 @@ export function NotificationsClient() {
         </button>
       </div>
 
+      {loaded && items.length === 0 && (
+        <p className="mt-6 border border-rule bg-cream-2 px-4 py-5 text-[13px] leading-relaxed text-brown-2">
+          {t(locale, "notifPage.empty")}
+        </p>
+      )}
+
       <ul className="mt-4 space-y-2.5">
         {items.map((item) => (
           <li

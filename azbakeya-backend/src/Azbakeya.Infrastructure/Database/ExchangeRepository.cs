@@ -21,12 +21,15 @@ public sealed class ExchangeRepository : IExchangeRepository
     private readonly IDbConnectionFactory _factory;
     private readonly IOutboxWriter _outbox;
     private readonly INotificationWriter _notifications;
+    private readonly IPushNotifier _push;
 
-    public ExchangeRepository(IDbConnectionFactory factory, IOutboxWriter outbox, INotificationWriter notifications)
+    public ExchangeRepository(IDbConnectionFactory factory, IOutboxWriter outbox, INotificationWriter notifications,
+        IPushNotifier push)
     {
         _factory = factory;
         _outbox = outbox;
         _notifications = notifications;
+        _push = push;
     }
 
     public async Task<ProposalRecord> CreateAsync(NewProposal proposal, IReadOnlyList<Guid> offeredListingIds, CancellationToken ct)
@@ -62,6 +65,13 @@ public sealed class ExchangeRepository : IExchangeRepository
             new { proposalId = created.Id, target = created.TargetListingId }, ct);
 
         tx.Commit();
+
+        // Same courtesy as the row above, and after the commit for the same reason.
+        await _push.NotifyAsync(new PushNotice(
+            created.ReceiverId, "New exchange proposal", "عرض تبادل جديد",
+            "Someone offered you a swap for one of your books.",
+            "اقترح عليك أحدهم تبادلًا لأحد كتبك.", "/exchanges"), ct);
+
         return created;
     }
 
@@ -166,6 +176,12 @@ public sealed class ExchangeRepository : IExchangeRepository
                 new { proposalId, proposal.TargetListingId, offeredIds }, ct);
 
             tx.Commit();
+
+            await _push.NotifyAsync(new PushNotice(
+                proposal.ProposerId, "Exchange accepted", "تم قبول التبادل",
+                "Your exchange proposal was accepted. Arrange the handover in chat.",
+                "تم قبول عرض التبادل. اتفقا على التسليم في المحادثة.", "/exchanges"), ct);
+
             return (AcceptOutcome.Accepted, accepted);
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
@@ -230,6 +246,7 @@ public sealed class ExchangeRepository : IExchangeRepository
             returning {Columns}
             """, new { target, now, proposalId }, tx);
 
+        Guid? completedRecipient = null;
         if (target == "COMPLETED")
         {
             var offeredIds = (await db.QueryAsync<Guid>(
@@ -242,9 +259,11 @@ public sealed class ExchangeRepository : IExchangeRepository
                  where id = @targetListingId or id = any(@offeredIds)
                 """, new { targetListingId = proposal.TargetListingId, offeredIds, now }, tx);
 
+            completedRecipient = proposal.ProposerId == userId ? proposal.ReceiverId : proposal.ProposerId;
+
             await _notifications.WriteAsync(db, tx, new[]
             {
-                new NotificationMessage(proposal.ProposerId == userId ? proposal.ReceiverId : proposal.ProposerId,
+                new NotificationMessage(completedRecipient.Value,
                     "EXCHANGE_COMPLETED", "Exchange completed", "تم إتمام التبادل",
                     "The exchange is marked as completed.", "تم تسجيل إتمام التبادل.",
                     "exchange_proposal", proposalId)
@@ -255,6 +274,14 @@ public sealed class ExchangeRepository : IExchangeRepository
             proposalId, new { proposalId, target }, ct);
 
         tx.Commit();
+
+        if (completedRecipient is { } recipient)
+        {
+            await _push.NotifyAsync(new PushNotice(
+                recipient, "Exchange completed", "تم إتمام التبادل",
+                "The exchange is marked as completed.", "تم تسجيل إتمام التبادل.", "/exchanges"), ct);
+        }
+
         return (true, null, updated);
     }
 
