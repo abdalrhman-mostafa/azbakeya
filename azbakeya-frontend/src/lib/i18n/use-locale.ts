@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { pathWithoutLocale, type Locale } from "@/lib/i18n/locales";
+import { hasTranslation, pathWithoutLocale, type Locale } from "@/lib/i18n/locales";
 import { useServerLocale } from "@/components/LocaleProvider";
 
 /**
@@ -9,13 +9,18 @@ import { useServerLocale } from "@/components/LocaleProvider";
  * Arabic is the default at bare paths (/); English lives under /en.
  */
 export function useLocale(): Locale {
-  // The server's answer first: it is the one the document was rendered with, and it is the only one
-  // that knows a page served at a bare address in English (/admin, /sell/photo) is English.
-  const fromServer = useServerLocale();
   const pathname = usePathname() || "/";
-  if (fromServer) return fromServer;
-  if (pathname === "/en" || pathname.startsWith("/en/")) return "en";
-  return "ar";
+  const fromPath: Locale = pathname === "/en" || pathname.startsWith("/en/") ? "en" : "ar";
+
+  // A translated route carries its language in the address, and the address is the only thing that
+  // is still true after the reader has moved: the server's answer describes the page that was
+  // rendered, and the layout it came from is not rendered again when a link changes the address. So
+  // the address wins wherever it has an answer.
+  if (hasTranslation(pathname)) return fromPath;
+
+  // An English-only page at a bare address (/admin, /sell/photo, /dashboard/store) has no language
+  // in its address, so the server's answer is the only one there is.
+  return useServerLocale() ?? fromPath;
 }
 
 /** The same path in the other language, for the switch. */

@@ -95,7 +95,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <LanguageSync />
           <NotificationsProvider>
           <FavoritesProvider>
-            <LocaleDocument locale={locale} />
+            <LocaleDocument />
             <SkipLink />
             <SiteNav />
             <main id="main" className="flex-1">
