@@ -170,12 +170,18 @@ export function Shelf({
     let down = false;
     let lastX = 0;
 
+    let captured = false;
+
     const onDown = (event: PointerEvent) => {
       down = true;
+      captured = false;
       lastX = event.clientX;
       dragStartX.current = event.clientX;
       dragged.current = false;
-      track.setPointerCapture(event.pointerId);
+      // No capture on pointerdown. Capturing retargets the click to the track, so a plain tap on a
+      // card never reached the card's own link and the book would not open in Arabic. The pointer is
+      // captured only once it has actually moved, which is when a drag has begun and a click no
+      // longer matters.
       // The track snaps to a slide, and a mandatory snap point beats every scrollLeft written while
       // it is on: the rail moved a pixel and snapped straight back, which is why the drag looked
       // dead in Arabic even though the pointer events were arriving. The snap is turned off for the
@@ -185,6 +191,10 @@ export function Shelf({
     const onMove = (event: PointerEvent) => {
       if (Math.abs(event.clientX - dragStartX.current) > 6) dragged.current = true;
       if (!down) return;
+      if (!captured && dragged.current) {
+        captured = true;
+        track.setPointerCapture(event.pointerId);
+      }
       const dx = event.clientX - lastX;
       lastX = event.clientX;
       // In a right-to-left track the rail starts at 0 on the right and counts backwards, so the
@@ -193,11 +203,13 @@ export function Shelf({
     };
     const onUp = (event: PointerEvent) => {
       down = false;
+      captured = false;
       if (track.hasPointerCapture(event.pointerId)) track.releasePointerCapture(event.pointerId);
       track.style.scrollSnapType = "";
     };
     const onCancel = () => {
       down = false;
+      captured = false;
       track.style.scrollSnapType = "";
     };
 
