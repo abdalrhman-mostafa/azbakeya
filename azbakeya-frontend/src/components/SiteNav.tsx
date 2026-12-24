@@ -23,6 +23,7 @@ import { hrefFor, LOCALE_LABEL, hasTranslation, otherLocale, otherLocalePath } f
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { usePresence } from "@/lib/motion";
+import { initials } from "@/lib/format";
 import { useSession } from "@/components/session";
 import { cx } from "@/lib/ui";
 
@@ -112,11 +113,9 @@ export function SiteNav() {
     };
   }, [accountOpen]);
 
-  const initials = (user?.name ?? "")
-    .split(" ")
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("");
+  // The avatar's letters follow the page, not the account: an Arabic name on the English site reads
+  // in Latin letters, because the header is the last place a reader should meet the other script.
+  const avatarInitials = initials(user?.name ?? "", locale);
 
   // One menu, one icon: the avatar is the menu, so a signed-in reader has a single place to press
   // and it is the one that says who they are. The list of every option lives behind "المزيد" in it.
@@ -130,7 +129,7 @@ export function SiteNav() {
       className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] ease-out hover:text-brown-2"
     >
       <span className="flex size-8 items-center justify-center overflow-hidden border border-rule-2 bg-brown text-[10px] tracking-normal text-cream-2">
-        {initials || <UserIcon size={15} />}
+        {avatarInitials || <UserIcon size={15} />}
       </span>
     </button>
   ) : null;
