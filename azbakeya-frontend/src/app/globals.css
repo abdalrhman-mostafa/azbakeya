@@ -425,6 +425,9 @@
 
 /* the shelf track: a native scroller until the drag engine takes it over */
 .shelf-track {
+  /* The rail is dragged by hand in Arabic, so the browser must not claim the horizontal gesture for
+     its own scrolling. Vertical swipes still belong to the page. */
+  touch-action: pan-y;
   display: flex;
   align-items: flex-end;
   overflow-x: auto;

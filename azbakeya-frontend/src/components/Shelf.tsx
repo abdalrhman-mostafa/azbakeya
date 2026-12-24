@@ -59,9 +59,6 @@ export function Shelf({
   // a drag must not turn into a tap on the cover it started on
   const dragStartX = useRef(0);
   const dragged = useRef(false);
-  // The right-to-left drag: where the pointer was last frame, and whether it is down.
-  const lastX = useRef(0);
-  const dragging = useRef(false);
   const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
   const [settled, setSettled] = useState(0);
@@ -159,6 +156,63 @@ export function Shelf({
     };
   }, [books.length, rtl]);
 
+  // The right-to-left drag, attached to the element itself.
+  //
+  // Measured on the live page before writing this: the track is dir=rtl with overflow-x auto, its
+  // scrollLeft runs from 0 at the right edge to -1898 at the left, and setting it by hand works
+  // (scrollLeft = -200 lands on -188). What did not work was doing it from the React pointer props:
+  // the events fire, and the value written during the drag does not stick. Native listeners on the
+  // element do, which is also how the arrows already move the rail.
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || !rtl) return;
+
+    let down = false;
+    let lastX = 0;
+
+    const onDown = (event: PointerEvent) => {
+      down = true;
+      lastX = event.clientX;
+      dragStartX.current = event.clientX;
+      dragged.current = false;
+      track.setPointerCapture(event.pointerId);
+      // The track snaps to a slide, and a mandatory snap point beats every scrollLeft written while
+      // it is on: the rail moved a pixel and snapped straight back, which is why the drag looked
+      // dead in Arabic even though the pointer events were arriving. The snap is turned off for the
+      // length of the drag and put back on release, where it lands the rail on a slide.
+      track.style.scrollSnapType = "none";
+    };
+    const onMove = (event: PointerEvent) => {
+      if (Math.abs(event.clientX - dragStartX.current) > 6) dragged.current = true;
+      if (!down) return;
+      const dx = event.clientX - lastX;
+      lastX = event.clientX;
+      // In a right-to-left track the rail starts at 0 on the right and counts backwards, so the
+      // movement is added rather than subtracted: dragging right goes back toward the start.
+      track.scrollLeft += dx;
+    };
+    const onUp = (event: PointerEvent) => {
+      down = false;
+      if (track.hasPointerCapture(event.pointerId)) track.releasePointerCapture(event.pointerId);
+      track.style.scrollSnapType = "";
+    };
+    const onCancel = () => {
+      down = false;
+      track.style.scrollSnapType = "";
+    };
+
+    track.addEventListener("pointerdown", onDown);
+    track.addEventListener("pointermove", onMove);
+    track.addEventListener("pointerup", onUp);
+    track.addEventListener("pointercancel", onCancel);
+    return () => {
+      track.removeEventListener("pointerdown", onDown);
+      track.removeEventListener("pointermove", onMove);
+      track.removeEventListener("pointerup", onUp);
+      track.removeEventListener("pointercancel", onCancel);
+    };
+  }, [rtl]);
+
   // Without the drag engine the track is a native scroller: the caption follows scrollLeft.
   const onScroll = useCallback(() => {
     const track = trackRef.current;
@@ -245,38 +299,6 @@ export function Shelf({
         aria-label={t(locale, "aria.shelfHint").replace("{label}", label)}
         onKeyDown={onKeyDown}
         onScroll={onScroll}
-        onPointerDown={(event) => {
-          dragStartX.current = event.clientX;
-          dragged.current = false;
-          // The drag engine above is English-only, and a native scroller does not follow a mouse:
-          // in Arabic a mouse drag moved nothing at all. This moves the track itself, in the
-          // direction the browser actually counts in.
-          if (rtl) {
-            dragging.current = true;
-            lastX.current = event.clientX;
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }
-        }}
-        onPointerMove={(event) => {
-          if (Math.abs(event.clientX - dragStartX.current) > 6) dragged.current = true;
-          if (!rtl || !dragging.current) return;
-          const dx = event.clientX - lastX.current;
-          lastX.current = event.clientX;
-          // In a right-to-left track scrollLeft runs from 0 at the right edge to negative numbers,
-          // so dragging right has to increase it. Dragging left still goes toward the next book.
-          const track = event.currentTarget;
-          track.scrollLeft += dx;
-        }}
-        onPointerUp={(event) => {
-          if (!rtl) return;
-          dragging.current = false;
-          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-            event.currentTarget.releasePointerCapture(event.pointerId);
-          }
-        }}
-        onPointerCancel={() => {
-          dragging.current = false;
-        }}
         onClickCapture={(event) => {
           if (!dragged.current) return;
           event.preventDefault();
