@@ -244,8 +244,10 @@ print("" if value is None else value)' "$1" "${2:-}"
 REPO_PRIVATE=""
 
 repo_private() { # sets REPO_PRIVATE to true or false, and asks once
-  [ -n "$REPO_PRIVATE" ] && return 0
-  : "${GH_TOKEN:?GH_TOKEN must be set: the repository's privacy decides where the dump may go}"
+  if [ -n "$REPO_PRIVATE" ]; then return 0; fi
+  # No apostrophe in this message: bash parses the word inside ${name:?word} and an unbalanced quote
+  # there is a syntax error for the whole script, not a message at run time.
+  : "${GH_TOKEN:?GH_TOKEN must be set: the privacy of the repository decides where the dump may go}"
   REPO_PRIVATE="$(api GET "/repos/$REPO" | json_field private | tr '[:upper:]' '[:lower:]')"
   [ "$REPO_PRIVATE" = "true" ] || REPO_PRIVATE="false"
 }
