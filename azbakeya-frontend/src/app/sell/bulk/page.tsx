@@ -29,7 +29,7 @@ export default async function BulkImportPage() {
         </p>
         <p className="t-meta mt-2 text-muted">
           Have a shelf instead of a sheet?{" "}
-          <Link href="/sell/photo" className="underline hover:text-brown">
+          <Link href="/en/sell/photo" className="underline hover:text-brown">
             Add from a photo
           </Link>
           .

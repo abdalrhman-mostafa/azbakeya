@@ -8,6 +8,7 @@ import { ApiError, csrfToken } from "@/lib/api";
 import type { ApiGenre } from "@/lib/live";
 import type { Locations } from "@/lib/live-locations";
 import { cx, field, label as fieldLabel, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
+import { t, type StringId } from "@/lib/i18n/dictionary";
 import { hrefFor } from "@/lib/i18n/locales";
 import { useLocale } from "@/lib/i18n/use-locale";
 
@@ -92,24 +93,24 @@ function languageOf(title: string): string {
   return /[\u0600-\u06FF]/.test(title) ? "ar" : "en";
 }
 
-async function csrf(): Promise<string> {
+async function csrf(failure: string): Promise<string> {
   const existing = csrfToken();
   if (existing) return existing;
 
   const response = await fetch("/api/auth/csrf", { credentials: "include" });
-  if (!response.ok) throw new ApiError(response.status, "Could not start a secure session.");
+  if (!response.ok) throw new ApiError(response.status, failure);
   return ((await response.json()) as { csrfToken: string }).csrfToken;
 }
 
 /** A photo is sent once, read, and forgotten: the API keeps no copy and neither does this page. */
-async function scanPhotos(files: File[]): Promise<ShelfScanResponse> {
+async function scanPhotos(files: File[], sessionFailure: string): Promise<ShelfScanResponse> {
   const form = new FormData();
   for (const file of files) form.append("photos", file, file.name);
 
   const response = await fetch("/api/listings/photo-scan", {
     method: "POST",
     credentials: "include",
-    headers: { Accept: "application/json", "X-CSRF-Token": await csrf() },
+    headers: { Accept: "application/json", "X-CSRF-Token": await csrf(sessionFailure) },
     body: form,
   });
 
@@ -176,6 +177,7 @@ export function ShelfPhotoImport({
 }) {
   const router = useRouter();
   const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
   const [step, setStep] = useState<"photos" | "review" | "done">("photos");
   const [files, setFiles] = useState<{ file: File; url: string; id: string }[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
@@ -227,10 +229,10 @@ export function ShelfPhotoImport({
   async function readShelf() {
     setError(null);
     setPending(true);
-    setProgress("Reading the photos…");
+    setProgress(tr("shelf.reading"));
 
     try {
-      const body = await scanPhotos(files.map((item) => item.file));
+      const body = await scanPhotos(files.map((item) => item.file), tr("shelf.errSession"));
       setWarnings(body.warnings);
       setDetected(body.detected);
 
@@ -271,12 +273,12 @@ export function ShelfPhotoImport({
     } catch (cause) {
       setError(
         cause instanceof ApiError && cause.status === 503
-          ? "Photo reading is not switched on for this site yet. Add the books from a sheet for now."
+          ? tr("shelf.errOff")
           : cause instanceof ApiError && cause.status === 429
-            ? "Too many scans in a short time. Wait a minute, then try again."
+            ? tr("shelf.errRate")
             : cause instanceof Error
               ? cause.message
-              : "The photos could not be read.",
+              : tr("shelf.errRead"),
       );
     } finally {
       setProgress(null);
@@ -386,7 +388,7 @@ export function ShelfPhotoImport({
         headers: {
           Accept: "application/json",
           "Content-Type": "application/json",
-          "X-CSRF-Token": await csrf(),
+          "X-CSRF-Token": await csrf(tr("shelf.errSession")),
         },
         body: JSON.stringify({ rows: payload() }),
       });
@@ -399,7 +401,7 @@ export function ShelfPhotoImport({
 
       setReport(body as Report);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The rows could not be checked.");
+      setError(cause instanceof Error ? cause.message : tr("shelf.errCheck"));
     } finally {
       setPending(false);
     }
@@ -416,7 +418,7 @@ export function ShelfPhotoImport({
         headers: {
           Accept: "application/json",
           "Content-Type": "application/json",
-          "X-CSRF-Token": await csrf(),
+          "X-CSRF-Token": await csrf(tr("shelf.errSession")),
         },
         body: JSON.stringify({ rows: payload() }),
       });
@@ -431,7 +433,7 @@ export function ShelfPhotoImport({
       setStep("done");
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The import did not run.");
+      setError(cause instanceof Error ? cause.message : tr("shelf.errImport"));
     } finally {
       setPending(false);
     }
@@ -459,17 +461,17 @@ export function ShelfPhotoImport({
           </span>
         </span>
         <p className="mt-3 text-[15px] font-semibold text-brown">
-          {created} {created === 1 ? "listing" : "listings"} imported
+          {tr("shelf.imported").replace("{n}", String(created ?? 0))}
         </p>
         <p className="mt-1.5 text-[13px] text-muted">
-          They are live on Browse now. The whole batch went in, or nothing did.
+          {tr("shelf.doneBody")}
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <Link href={hrefFor(locale, "/dashboard")} className={cx(pillBase, pillSize.md, pill.accent)}>
-            My listings
+            {tr("shelf.myListings")}
           </Link>
           <button type="button" onClick={reset} className={cx(pillBase, pillSize.md, pill.oatmeal)}>
-            Add another shelf
+            {tr("shelf.addAnother")}
           </button>
         </div>
       </div>
@@ -480,21 +482,18 @@ export function ShelfPhotoImport({
     <div className="space-y-4">
       {step === "photos" && (
         <div className="border border-rule bg-cream-2 p-5 sm:p-6">
-          <h2 className={cx(sectionTitle, "text-[20px]")}>The photos</h2>
+          <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("shelf.photosTitle")}</h2>
           <p className="mt-1.5 text-[12.5px] leading-relaxed text-brown-2">
-            Photograph one shelf at a time, straight on, with the spines filling the frame. The
-            reader picks out the books it can read and you check every row before anything is
-            listed. Nothing is created from a photo.
+            {tr("shelf.photosIntro")}
           </p>
           <p className="mt-1.5 text-[12px] text-muted">
-            Small, angled or decorated Arabic spines are often missed, and a wall of shelves reads
-            worse than a single shelf.
+            {tr("shelf.photosHint")}
           </p>
 
           <div className="mt-4 flex flex-wrap gap-2">
             <label className={cx(pillBase, pillSize.md, pill.outline, "cursor-pointer")}>
               <UploadIcon size={16} />
-              Choose photos
+              {tr("shelf.choosePhotos")}
               <input
                 type="file"
                 accept="image/*"
@@ -508,7 +507,7 @@ export function ShelfPhotoImport({
             </label>
             <label className={cx(pillBase, pillSize.md, pill.outline, "cursor-pointer")}>
               <ScanIcon size={16} />
-              Use the camera
+              {tr("shelf.useCamera")}
               <input
                 type="file"
                 accept="image/*"
@@ -529,13 +528,13 @@ export function ShelfPhotoImport({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={item.url}
-                    alt={`Shelf photo ${item.file.name}`}
+                    alt={tr("shelf.shelfPhotoAlt").replace("{name}", item.file.name)}
                     className="h-20 w-full object-cover"
                   />
                   <button
                     type="button"
                     onClick={() => removeFile(item.id)}
-                    aria-label={`Remove ${item.file.name}`}
+                    aria-label={tr("shelf.removePhoto").replace("{name}", item.file.name)}
                     className="absolute right-1 top-1 flex size-6 items-center justify-center bg-cream-2 text-brown transition-colors duration-[140ms] ease-out hover:text-accent"
                   >
                     <TrashIcon size={13} />
@@ -559,7 +558,7 @@ export function ShelfPhotoImport({
             className={cx(pillBase, pillSize.lg, pill.accent, "mt-4 w-full")}
           >
             {pending ? <SpinnerIcon size={17} className="animate-spin" /> : <ScanIcon size={16} />}
-            {pending ? (progress ?? "Reading the photos…") : "Read the shelf"}
+            {pending ? (progress ?? tr("shelf.reading")) : tr("shelf.readShelf")}
           </button>
         </div>
       )}
@@ -569,22 +568,20 @@ export function ShelfPhotoImport({
           <div className="border border-rule bg-cream-2 p-5 sm:p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <h2 className={cx(sectionTitle, "text-[20px]")}>
-                {detected} {detected === 1 ? "book" : "books"} found
+                {tr("shelf.found").replace("{n}", String(detected))}
               </h2>
               <button type="button" onClick={reset} className={cx(pillBase, pillSize.sm, pill.ghost)}>
-                Start over
+                {tr("shelf.startOver")}
               </button>
             </div>
 
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-brown-2">
-              {matched} of {detected} matched a catalogue record, which fills the cover, publisher
-              and ISBN. Nothing is listed yet: edit the rows, then check them.
+              {tr("shelf.matched").replace("{matched}", String(matched)).replace("{detected}", String(detected))}
             </p>
 
             {detected > rows.length && (
               <p className="mt-2 border border-rule bg-cream px-3 py-2 text-[12.5px] text-brown-2">
-                {detected - rows.length} could not be turned into a row. Photograph one shelf at a
-                time to catch them.
+                {tr("shelf.missed").replace("{n}", String(detected - rows.length))}
               </p>
             )}
 
@@ -601,7 +598,7 @@ export function ShelfPhotoImport({
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div>
                 <label className={fieldLabel} htmlFor="scan-governorate">
-                  Governorate
+                  {tr("shelf.governorate")}
                 </label>
                 <select
                   id="scan-governorate"
@@ -611,7 +608,7 @@ export function ShelfPhotoImport({
                     setWhere({ governorateId: event.target.value, districtId: "" })
                   }
                 >
-                  <option value="">Choose one</option>
+                  <option value="">{tr("shelf.chooseOne")}</option>
                   {locations.governorates.map((governorate) => (
                     <option key={governorate.id} value={String(governorate.id)}>
                       {governorate.name}
@@ -621,7 +618,7 @@ export function ShelfPhotoImport({
               </div>
               <div>
                 <label className={fieldLabel} htmlFor="scan-district">
-                  District
+                  {tr("shelf.district")}
                 </label>
                 <select
                   id="scan-district"
@@ -630,7 +627,7 @@ export function ShelfPhotoImport({
                   disabled={!where.governorateId}
                   onChange={(event) => setWhere({ ...where, districtId: event.target.value })}
                 >
-                  <option value="">{where.governorateId ? "Choose one" : "Choose a governorate first"}</option>
+                  <option value="">{where.governorateId ? tr("shelf.chooseOne") : tr("shelf.chooseGovernorateFirst")}</option>
                   {districts.map((district) => (
                     <option key={district.id} value={String(district.id)}>
                       {district.name}
@@ -641,15 +638,15 @@ export function ShelfPhotoImport({
             </div>
 
             <div className="mt-4 border-t border-rule pt-4">
-              <p className={fieldLabel}>Set the same value on every row</p>
+              <p className={fieldLabel}>{tr("shelf.setAll")}</p>
               <div className="flex flex-wrap items-end gap-2">
                 <select
-                  aria-label="Genre for every row"
+                  aria-label={tr("shelf.genreAll")}
                   className={cx(inlineField, "w-[150px]")}
                   value={bulk.genre}
                   onChange={(event) => setBulk({ ...bulk, genre: event.target.value })}
                 >
-                  <option value="">Genre</option>
+                  <option value="">{tr("shelf.genre")}</option>
                   {genres.map((genre) => (
                     <option key={genre.id} value={genre.nameEn}>
                       {genre.nameEn}
@@ -657,12 +654,12 @@ export function ShelfPhotoImport({
                   ))}
                 </select>
                 <select
-                  aria-label="Condition for every row"
+                  aria-label={tr("shelf.conditionAll")}
                   className={cx(inlineField, "w-[150px]")}
                   value={bulk.condition}
                   onChange={(event) => setBulk({ ...bulk, condition: event.target.value })}
                 >
-                  <option value="">Condition</option>
+                  <option value="">{tr("shelf.condition")}</option>
                   {CONDITIONS.map((condition) => (
                     <option key={condition} value={condition}>
                       {condition}
@@ -670,9 +667,9 @@ export function ShelfPhotoImport({
                   ))}
                 </select>
                 <input
-                  aria-label="Price for every row"
+                  aria-label={tr("shelf.priceAll")}
                   inputMode="decimal"
-                  placeholder="Price in EGP"
+                  placeholder={tr("shelf.priceEgp")}
                   className={cx(inlineField, "w-[140px]")}
                   value={bulk.price}
                   onChange={(event) => setBulk({ ...bulk, price: event.target.value })}
@@ -683,7 +680,7 @@ export function ShelfPhotoImport({
                   disabled={!bulk.genre && !bulk.condition && !bulk.price.trim()}
                   className={cx(pillBase, pillSize.md, pill.oatmeal)}
                 >
-                  Apply to all
+                  {tr("shelf.applyAll")}
                 </button>
               </div>
             </div>
@@ -696,12 +693,12 @@ export function ShelfPhotoImport({
                   <tr className="border-b border-rule">
                     {[
                       ["", "w-12"],
-                      ["Title", "w-[24%]"],
-                      ["Author", "w-[17%]"],
-                      ["ISBN", "w-[16%]"],
-                      ["Genre", "w-[15%]"],
-                      ["Condition", "w-[14%]"],
-                      ["Price", "w-[9%]"],
+                      [tr("shelf.colTitle"), "w-[24%]"],
+                      [tr("shelf.colAuthor"), "w-[17%]"],
+                      [tr("shelf.colIsbn"), "w-[16%]"],
+                      [tr("shelf.genre"), "w-[15%]"],
+                      [tr("shelf.condition"), "w-[14%]"],
+                      [tr("shelf.colPrice"), "w-[9%]"],
                       ["", "w-10"],
                     ].map(([head, width], index) => (
                       <th key={`${head}-${index}`} className={cx("t-label px-2 py-2 text-muted", width)}>
@@ -730,17 +727,17 @@ export function ShelfPhotoImport({
                           </td>
                           <td className="px-2 py-2">
                             <input
-                              aria-label={`Title, row ${index + 1}`}
+                              aria-label={tr("shelf.titleRow").replace("{n}", String(index + 1))}
                               dir="auto"
                               className={cx(field, "h-10 w-full px-2 py-1 text-[13px]")}
                               value={row.title}
                               onChange={(event) => patchRow(row.id, { title: event.target.value })}
                             />
                             {row.readAs && (
-                              <p className="mt-1 text-[11px] text-muted">Photo read: {row.readAs}</p>
+                              <p className="mt-1 text-[11px] text-muted">{tr("shelf.photoRead").replace("{text}", row.readAs ?? "")}</p>
                             )}
                             {row.confidence < 0.5 && (
-                              <p className="mt-1 text-[11px] text-accent">Uncertain read, check the title</p>
+                              <p className="mt-1 text-[11px] text-accent">{tr("shelf.uncertain")}</p>
                             )}
                             {row.note && row.confidence >= 0.5 && (
                               <p className="mt-1 text-[11px] text-muted">{row.note}</p>
@@ -748,7 +745,7 @@ export function ShelfPhotoImport({
                           </td>
                           <td className="px-2 py-2">
                             <input
-                              aria-label={`Author, row ${index + 1}`}
+                              aria-label={tr("shelf.authorRow").replace("{n}", String(index + 1))}
                               dir="auto"
                               className={cx(field, "h-10 w-full px-2 py-1 text-[13px]")}
                               value={row.author}
@@ -757,7 +754,7 @@ export function ShelfPhotoImport({
                           </td>
                           <td className="px-2 py-2">
                             <input
-                              aria-label={`ISBN, row ${index + 1}`}
+                              aria-label={tr("shelf.isbnRow").replace("{n}", String(index + 1))}
                               inputMode="numeric"
                               className={cx(field, "h-10 w-full px-2 py-1 text-[11px] tabular-nums")}
                               value={row.isbn}
@@ -769,13 +766,13 @@ export function ShelfPhotoImport({
                             {(row.publisher || row.pages) && (
                               <p className="mt-1 w-full truncate text-[11px] text-muted">
                                 {row.publisher}
-                                {row.pages ? `${row.publisher ? " · " : ""}${row.pages} pp` : ""}
+                                {row.pages ? `${row.publisher ? " · " : ""}${tr("shelf.pages").replace("{n}", String(row.pages))}` : ""}
                               </p>
                             )}
                           </td>
                           <td className="px-2 py-2">
                             <select
-                              aria-label={`Genre, row ${index + 1}`}
+                              aria-label={tr("shelf.genreRow").replace("{n}", String(index + 1))}
                               className={cx(field, "h-10 w-full px-2 py-1 text-[13px]")}
                               value={row.genre}
                               onChange={(event) => patchRow(row.id, { genre: event.target.value })}
@@ -790,7 +787,7 @@ export function ShelfPhotoImport({
                           </td>
                           <td className="px-2 py-2">
                             <select
-                              aria-label={`Condition, row ${index + 1}`}
+                              aria-label={tr("shelf.conditionRow").replace("{n}", String(index + 1))}
                               className={cx(field, "h-10 w-full px-2 py-1 text-[13px]")}
                               value={row.condition}
                               onChange={(event) => patchRow(row.id, { condition: event.target.value })}
@@ -805,7 +802,7 @@ export function ShelfPhotoImport({
                           </td>
                           <td className="px-2 py-2">
                             <input
-                              aria-label={`Price, row ${index + 1}`}
+                              aria-label={tr("shelf.priceRow").replace("{n}", String(index + 1))}
                               inputMode="decimal"
                               className={cx(field, "h-10 w-full px-2 py-1 text-[13px] tabular-nums")}
                               value={row.price}
@@ -816,7 +813,7 @@ export function ShelfPhotoImport({
                             <button
                               type="button"
                               onClick={() => removeRow(row.id)}
-                              aria-label={`Remove row ${index + 1}`}
+                              aria-label={tr("shelf.removeRow").replace("{n}", String(index + 1))}
                               className="flex size-8 items-center justify-center border border-transparent text-brown-2 transition-colors duration-[140ms] ease-out hover:border-rule hover:text-accent"
                             >
                               <TrashIcon size={14} />
@@ -850,10 +847,10 @@ export function ShelfPhotoImport({
             <div className="flex flex-wrap items-center gap-3 border-t border-rule p-3">
               <button type="button" onClick={addRow} className={cx(pillBase, pillSize.sm, pill.outline)}>
                 <PlusIcon size={14} />
-                Add a row
+                {tr("shelf.addRow")}
               </button>
               <p className="text-[12px] text-muted">
-                {rows.length} {rows.length === 1 ? "row" : "rows"} ready to check.
+                {tr("shelf.rowsReady").replace("{n}", String(rows.length))}
               </p>
             </div>
           </div>
@@ -885,8 +882,8 @@ export function ShelfPhotoImport({
               )}
             >
               {report.capacity.exceeded
-                ? `This batch needs ${report.capacity.requested} slots and your account has ${report.capacity.remaining} left of ${report.capacity.cap}.`
-                : `${report.capacity.remaining} of ${report.capacity.cap} listing slots are free.`}
+                ? tr("shelf.capacityExceeded").replace("{requested}", String(report.capacity.requested)).replace("{remaining}", String(report.capacity.remaining)).replace("{cap}", String(report.capacity.cap))
+                : tr("shelf.capacityFree").replace("{remaining}", String(report.capacity.remaining)).replace("{cap}", String(report.capacity.cap))}
             </p>
           )}
 
@@ -899,7 +896,7 @@ export function ShelfPhotoImport({
                 className={cx(pillBase, pillSize.lg, pill.accent)}
               >
                 {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
-                {pending ? "Checking…" : "Check the rows"}
+                {pending ? tr("shelf.checking") : tr("shelf.check")}
               </button>
             ) : (
               <button
@@ -910,17 +907,17 @@ export function ShelfPhotoImport({
               >
                 {pending ? <SpinnerIcon size={17} className="animate-spin" /> : null}
                 {pending
-                  ? "Importing…"
-                  : `Import ${report.valid} ${report.valid === 1 ? "listing" : "listings"}`}
+                  ? tr("shelf.importing")
+                  : tr("shelf.importN").replace("{n}", String(report.valid))}
               </button>
             )}
 
             <p className="text-[12px] text-muted">
               {!where.governorateId || !where.districtId
-                ? "Choose where these books are first."
+                ? tr("shelf.chooseWhere")
                 : report && report.invalid > 0
-                  ? `Fix the ${report.invalid} ${report.invalid === 1 ? "row" : "rows"} marked above, then check again.`
-                  : "Checked with the same rules as the single-listing form. The import is one transaction: every row lands, or none does."}
+                  ? tr("shelf.fixRows").replace("{n}", String(report.invalid))
+                  : tr("shelf.checkNote")}
             </p>
           </div>
         </>

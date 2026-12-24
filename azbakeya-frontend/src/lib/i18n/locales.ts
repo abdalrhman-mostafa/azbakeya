@@ -63,6 +63,7 @@ export const TRANSLATED_ROUTES = new Set([
   "/register",
   "/register/complete",
   "/sell/bulk",
+  "/sell/photo",
   "/exchanges",
   "/notifications",
   "/guide",
