@@ -267,6 +267,12 @@ export function SellForm({
   const [reached, setReached] = useState<Step>(1);
   // The rest of the book's information, behind one arrow on the first step.
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /**
+   * The primary button is the same button from step to step, so a double click on Continue would
+   * land its second click on Publish. It is disarmed for a moment after every step change, which
+   * is shorter than a person takes to read the new screen and longer than a double click.
+   */
+  const [armed, setArmed] = useState(true);
   // Which cover tool is open above that arrow. Both exist for one purpose: bringing in the cover.
   const [coverPanel, setCoverPanel] = useState<"none" | "search" | "isbn">("none");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -337,6 +343,12 @@ export function SellForm({
     }, 400);
     return () => window.clearTimeout(timer);
   }, [draftKey, form, published]);
+
+  useEffect(() => {
+    setArmed(false);
+    const timer = window.setTimeout(() => setArmed(true), 400);
+    return () => window.clearTimeout(timer);
+  }, [step]);
 
   const districts = districtsFor(form.governorate);
   const exchangeOnly = form.listingType === "Exchange";
@@ -877,7 +889,7 @@ export function SellForm({
           advance();
           return;
         }
-
+        if (!armed) return;
         save(existing ? (existing.status === "Draft" ? "publish" : "save") : "publish");
       }}
       className="space-y-4"
@@ -1698,7 +1710,26 @@ export function SellForm({
         </p>
       )}
 
+      {/*
+        Publish sits at the opposite end of the row from Continue, so a fast second click on the
+        step before it lands on empty space rather than on the button that puts the book on Browse.
+      */}
       <div className="flex flex-wrap items-center gap-2.5">
+        {step === 3 && (
+          <button
+            type="submit"
+            disabled={publishing || !armed}
+            className={cx(pillBase, pillSize.lg, pill.coral, "disabled:opacity-60")}
+          >
+            {publishing
+              ? (locale === "ar" ? tr("sell.saving") : "Saving…")
+              : existing
+                ? existing.status === "Draft"
+                  ? tr("sell.publish")
+                  : tr("sell.saveChanges")
+                : tr("sell.publish")}
+          </button>
+        )}
         {step > 1 && (
           <button
             type="button"
@@ -1722,26 +1753,13 @@ export function SellForm({
           </Link>
         )}
         <div className="flex-1" />
-        {step < 3 ? (
+        {step < 3 && (
           <button
             type="button"
+            disabled={!armed}
             onClick={advance}
-            className={cx(pillBase, pillSize.lg, pill.coral)}
-          >{tr("sell.continue")}</button>
-        ) : (
-          <button
-            type="submit"
-            disabled={publishing}
             className={cx(pillBase, pillSize.lg, pill.coral, "disabled:opacity-60")}
-          >
-            {publishing
-              ? (locale === "ar" ? tr("sell.saving") : "Saving…")
-              : existing
-                ? existing.status === "Draft"
-                  ? tr("sell.publish")
-                  : tr("sell.saveChanges")
-                : tr("sell.publish")}
-          </button>
+          >{tr("sell.continue")}</button>
         )}
       </div>
 
