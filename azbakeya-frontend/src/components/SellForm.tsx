@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { BookLookup } from "@/components/BookLookup";
+import type { BookCandidate } from "@/app/lookup/books/route";
 import { CheckIcon, ScanIcon, UploadIcon, XIcon } from "@/components/icons";
 import { ApiError, apiMutate } from "@/lib/api";
 import {
@@ -368,6 +370,25 @@ export function SellForm({
         message: tr("sell.isbnNoAnswer"),
       });
     }
+  }
+
+  /**
+   * What the seller picked from the lookup. Only the bibliographic fields are filled: their price,
+   * their condition, their photos and their own words stay exactly as they typed them. A description
+   * they have already written is never replaced by a publisher's blurb.
+   */
+  function applyCandidate(candidate: BookCandidate) {
+    setForm((current) => ({
+      ...current,
+      title: candidate.title || current.title,
+      author: candidate.author ?? current.author,
+      publisher: candidate.publisher ?? current.publisher,
+      isbn: candidate.isbn ?? current.isbn,
+      pageCount: candidate.pageCount ? String(candidate.pageCount) : current.pageCount,
+      coverUrl: candidate.coverUrl ?? current.coverUrl,
+      description: current.description.trim() ? current.description : candidate.description ?? "",
+    }));
+    setErrors((current) => ({ ...current, title: "" }));
   }
 
   function addPhotos(files: FileList | null) {
@@ -947,7 +968,12 @@ export function SellForm({
         </div>
 
         <div className="mt-4">
+          <BookLookup onPick={applyCandidate} />
+        </div>
+
+        <div className="mt-4">
           <Field id="sell-description" label={tr("sell.description")} error={errors.description}>
+            <p className="t-meta mb-2 text-muted">{tr("sell.detailNudge")}</p>
             <textarea
               id="sell-description"
               name="description"
