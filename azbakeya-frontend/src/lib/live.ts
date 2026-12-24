@@ -313,7 +313,10 @@ export async function liveSeller(id: string): Promise<Seller | null> {
       const district = branch.districtId === null ? undefined : places?.districts.get(branch.districtId);
       return {
         id: branch.id,
-        name: branch.label ?? "Branch",
+        // No label is not a missing name: it is a branch nobody named, and the page shows its own
+        // word for that in the reader's language. Inventing "Branch" here froze English into every
+        // Arabic store page.
+        name: branch.label ?? "",
         governorate:
           district === undefined ? "" : (places?.governorates.get(district.governorateId) ?? ""),
         district: district?.name ?? "",

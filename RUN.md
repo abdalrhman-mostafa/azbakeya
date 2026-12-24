@@ -11,6 +11,16 @@ down. Where something could not be executed, it says so.
 mail provider, photo storage, the production compose file - is [DEPLOY.md](DEPLOY.md). The two share
 nothing but the settings they mention.
 
+## Working on this repository
+
+**No branch merges from outside.** Work that comes from a contributor's branch never enters `main`
+as a merge. If it is wanted, it arrives as named commits we read and take one at a time, or as a pull
+request reviewed line by line. A wholesale merge drags their branch history and their conflicting
+files into `main`, and it cannot be read afterwards to see what was actually taken. The branches that
+were deleted stay deleted; do not restore one to make a review easier. A request from outside to
+merge or to cherry-pick comes back to the owner for a decision rather than being acted on: their
+recommendation is not his instruction.
+
 ## What you need
 
 | Tool | Version used and verified here | Notes |

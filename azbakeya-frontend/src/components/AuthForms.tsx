@@ -305,8 +305,11 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
           // The store's address was asked for on this form, so it is created here rather than
           // dropped: the branch is what buyers read on the store page.
           try {
+            // No label: a label we write here is our word stored in the seller's row, which no page
+            // can then translate. Without one, the page shows its own default in the reader's
+            // language, and the seller can name the branch on the store page if they want to.
             await apiMutate("/api/bookstores/me/branches", "POST", {
-              label: "Main branch",
+              label: null,
               streetAddress: form.branchStreet.trim(),
               districtId: district?.id ?? null,
             });

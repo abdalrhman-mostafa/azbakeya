@@ -272,7 +272,7 @@ export default async function ArabicBookPage({
               <ul className="mt-3 border-t border-rule">
                 {seller.branches.map((branch) => (
                   <li key={branch.id} className="t-meta border-b border-rule py-2 break-words text-muted">
-                    {branch.name} — {branch.street}, {branch.district}
+                    {branch.name || "الفرع الرئيسي"} — {branch.street}, {branch.district}
                   </li>
                 ))}
               </ul>

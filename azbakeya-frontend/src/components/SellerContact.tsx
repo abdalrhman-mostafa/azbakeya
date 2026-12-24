@@ -164,6 +164,7 @@ export function SellerBranches({
   sellerId: string;
   branches: { id: string; name: string; street: string; district: string; hours: string }[];
 }) {
+  const locale = useLocale();
   const { signedIn, contact } = useSellerContact(sellerId);
   const phoneOf = (branchId: string) =>
     signedIn ? contact?.branches.find((branch) => branch.id === branchId)?.phone ?? null : null;
@@ -174,7 +175,9 @@ export function SellerBranches({
         const phone = phoneOf(branch.id);
         return (
           <li key={branch.id} className="rounded-none bg-oatmeal p-4">
-            <p className="text-[13.5px] font-semibold text-charcoal">{branch.name}</p>
+            <p className="text-[13.5px] font-semibold text-charcoal">
+              {branch.name || t(locale, "store.mainBranch")}
+            </p>
             <p className="mt-1 text-[12.5px] text-taupe">
               {branch.street}, {branch.district}
             </p>

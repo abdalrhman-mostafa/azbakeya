@@ -328,7 +328,7 @@ export function StoreManager({
                 >
                   <div className="min-w-0">
                     <p className="text-[13.5px] font-semibold text-charcoal">
-                      {branch.label ?? tr("store.branch")}
+                      {branch.label || tr("store.mainBranch")}
                       {branchSaved === branch.id && (
                         <span className="ml-2 inline-flex items-center gap-1 text-[11.5px] font-medium text-sage-ink">
                           <CheckIcon size={12} />
