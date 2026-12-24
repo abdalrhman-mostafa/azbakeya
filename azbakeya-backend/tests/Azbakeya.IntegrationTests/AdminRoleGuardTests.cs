@@ -168,8 +168,14 @@ public class AdminRoleGuardTests : IClassFixture<ApiFactory>
             SetRoleAsync(first, secondId, "INDIVIDUAL", "demote the other"),
             SetRoleAsync(second, firstId, "INDIVIDUAL", "demote the other"));
 
-        Assert.Contains(results, r => r.StatusCode == HttpStatusCode.OK);
-        Assert.Contains(results, r => r.StatusCode == HttpStatusCode.Conflict);
+        // One of them goes through. The other is refused, and which refusal it gets depends on the
+        // order the two requests reach the server: if the other's demotion landed first, its own
+        // request is already unauthorised and the Admin policy answers 403 before the guard is
+        // reached; if both were authorised before either wrote, the last-administrator guard is what
+        // answers, with a 409. Both are the site refusing to lose its console, which is the point.
+        Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.Contains(results, r =>
+            r.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.Forbidden);
 
         await using var check = new NpgsqlConnection(ConnectionString);
         await check.OpenAsync();
