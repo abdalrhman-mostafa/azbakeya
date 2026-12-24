@@ -102,7 +102,7 @@ public static class EngagementEndpoints
             if (UserId(http) is not { } userId) return Results.Unauthorized();
 
             var listing = await listings.GetByIdAsync(request.ListingId, ct);
-            if (listing is null) return Results.NotFound();
+            if (listing is null || listing.Status != ListingStatus.ACTIVE) return Results.NotFound();
             if (listing.SellerId == userId)
                 return Results.Problem("You cannot open a conversation about your own listing.", statusCode: 400);
 
@@ -121,9 +121,8 @@ public static class EngagementEndpoints
             if (UserId(http) is not { } userId) return Results.Unauthorized();
 
             var conversation = await repo.GetConversationAsync(id, ct);
-            if (conversation is null) return Results.NotFound();
-            if (conversation.BuyerId != userId && conversation.SellerId != userId)
-                return Results.Problem("You are not part of this conversation.", statusCode: 403);
+            if (conversation is null || (conversation.BuyerId != userId && conversation.SellerId != userId))
+                return Results.NotFound();
 
             var take = Math.Clamp(limit ?? 50, 1, 100);
             var messages = await repo.GetMessagesAsync(id, before, take, ct);
@@ -145,9 +144,8 @@ public static class EngagementEndpoints
                 return Results.ValidationProblem(Problem("body", $"Keep messages under {MaxMessageLength} characters."));
 
             var conversation = await repo.GetConversationAsync(id, ct);
-            if (conversation is null) return Results.NotFound();
-            if (conversation.BuyerId != userId && conversation.SellerId != userId)
-                return Results.Problem("You are not part of this conversation.", statusCode: 403);
+            if (conversation is null || (conversation.BuyerId != userId && conversation.SellerId != userId))
+                return Results.NotFound();
 
             var recipientId = conversation.BuyerId == userId ? conversation.SellerId : conversation.BuyerId;
 
@@ -192,9 +190,8 @@ public static class EngagementEndpoints
             if (UserId(http) is not { } userId) return Results.Unauthorized();
 
             var conversation = await repo.GetConversationAsync(id, ct);
-            if (conversation is null) return Results.NotFound();
-            if (conversation.BuyerId != userId && conversation.SellerId != userId)
-                return Results.Problem("You are not part of this conversation.", statusCode: 403);
+            if (conversation is null || (conversation.BuyerId != userId && conversation.SellerId != userId))
+                return Results.NotFound();
 
             await repo.MarkReadAsync(id, userId, ct);
             return Results.NoContent();

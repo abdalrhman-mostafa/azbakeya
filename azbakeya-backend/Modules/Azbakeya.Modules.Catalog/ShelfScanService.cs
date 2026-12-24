@@ -21,8 +21,8 @@ public sealed class ShelfScanService
     /// <summary>One scan is one shelf. More photos than this belong in a second scan.</summary>
     public const int MaxImages = 5;
 
-    /// <summary>A phone photo is 2-6 MB. Eight is generous and still bounds one request.</summary>
-    public const int MaxImageBytes = 8 * 1024 * 1024;
+    /// <summary>A phone photo is 2-5 MB. Five matches Storage.MaxUploadBytes and bounds worst-case memory.</summary>
+    public const int MaxImageBytes = 5 * 1024 * 1024;
 
     /// <summary>One review table is already a lot of editing. Beyond this, photograph one shelf.</summary>
     public const int MaxCandidates = 40;
