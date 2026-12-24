@@ -37,17 +37,80 @@ function LocaleSwitch({ locale, current }: { locale: "ar" | "en"; current: "ar" 
   // home page: a reader who is browsing the catalogue switches the catalogue.
   const pathname = usePathname();
   const href = otherLocalePath(pathname);
+  const variant = useVariant();
+  const label = LOCALE_LABEL[locale];
+  const aria = t(current, locale === "ar" ? "switch.to.ar" : "switch.to.en");
+
+  if (variant === "2") {
+    // Two words, the live one carrying the nav's own underline, the other one a link.
+    return (
+      <span className="flex items-center gap-1.5 text-[10px] tracking-[0.18em] uppercase">
+        <span aria-current="true" className="border-b border-accent pb-0.5 text-brown">
+          {LOCALE_LABEL[current]}
+        </span>
+        <Link
+          href={href}
+          hrefLang={locale}
+          lang={locale}
+          aria-label={aria}
+          className="border-b border-transparent pb-0.5 text-muted transition-colors duration-[140ms] hover:border-brown hover:text-brown focus-visible:border-brown focus-visible:text-brown"
+        >
+          {label}
+        </Link>
+      </span>
+    );
+  }
+
+  if (variant === "3") {
+    // One square track with a brown knob: the language you would get is printed on the knob, so the
+    // control shows where it goes and the state at once.
+    return (
+      <Link
+        href={href}
+        hrefLang={locale}
+        lang={locale}
+        aria-label={aria}
+        className="flex items-center gap-0 border border-rule-2 bg-cream-2 p-[2px] transition-colors duration-[140ms] hover:border-brown"
+      >
+        <span
+          className="flex h-[22px] items-center bg-brown px-1.5 text-[9px] tracking-[0.14em] uppercase text-cream-2"
+        >
+          {label}
+        </span>
+        <span className="flex h-[22px] items-center px-1.5 text-[9px] tracking-[0.14em] uppercase text-rule-2">
+          ·
+        </span>
+      </Link>
+    );
+  }
+
+  // Variant 1: two square cells, the live one filled, the other one the door.
   return (
-    <Link
-      href={href}
-      hrefLang={locale}
-      lang={locale}
-      aria-label={t(current, locale === "ar" ? "switch.to.ar" : "switch.to.en")}
-      className="flex shrink-0 items-center border-b border-rule-2 ps-3 pb-0.5 text-[10px] tracking-[0.14em] text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown focus-visible:border-brown focus-visible:text-brown"
-    >
-      {LOCALE_LABEL[locale]}
-    </Link>
+    <span className="flex border border-rule-2 text-[9.5px] tracking-[0.16em] uppercase">
+      <span aria-current="true" className="flex h-[22px] items-center bg-brown px-2 text-cream-2">
+        {LOCALE_LABEL[current]}
+      </span>
+      <Link
+        href={href}
+        hrefLang={locale}
+        lang={locale}
+        aria-label={aria}
+        className="flex h-[22px] items-center px-2 text-brown-2 transition-colors duration-[140ms] hover:bg-oatmeal hover:text-brown focus-visible:bg-oatmeal"
+      >
+        {label}
+      </Link>
+    </span>
   );
+}
+
+/** Which of the three designs this build is showing: ?toggle=1|2|3, variant 1 unless asked. */
+function useVariant(): string {
+  const [variant, setVariant] = useState("1");
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("toggle");
+    if (asked === "2" || asked === "3") setVariant(asked);
+  }, []);
+  return variant;
 }
 
 const LINKS = [
@@ -114,22 +177,27 @@ export function SiteNav() {
 
   return (
     <>
-      <div className="border-b border-rule">
-        <div className="mx-auto flex h-[38px] max-w-[var(--shell)] items-center justify-between px-4 text-[9px] tracking-[0.24em] uppercase text-muted sm:px-6">
+      <div className="relative border-b border-rule">
+        {/* The strip leaves room on its physical left for the switch, in both languages, so the
+            control does not jump across the screen at the moment you use it. The site name still
+            starts at the reading edge; the room is taken from the far side. */}
+        <div className="mx-auto flex h-[38px] max-w-[var(--shell)] items-center justify-between ps-4 pe-4 text-[9px] tracking-[0.24em] uppercase text-muted sm:ps-6 sm:pe-6 [padding-left:5.5rem] sm:[padding-left:7rem]">
           <p className="truncate">
             {locale === "ar" ? "أزبكية — " : "Azbakeya — "}
             <span className="text-brown-2">
               {locale === "ar" ? "سوق الكتب المستعملة" : "Second-hand book archive"}
             </span>
           </p>
-          <div className="flex shrink-0 items-center gap-4">
-            <p className="hidden sm:block">
-              {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
-              <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
-            </p>
-            {switchLocale && <LocaleSwitch locale={switchLocale} current={locale} />}
-          </div>
+          <p className="hidden shrink-0 ps-4 sm:block">
+            {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
+            <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
+          </p>
         </div>
+        {switchLocale && (
+          <span className="absolute left-4 top-1/2 -translate-y-1/2 sm:left-6">
+            <LocaleSwitch locale={switchLocale} current={locale} />
+          </span>
+        )}
       </div>
 
       <header className="sticky top-0 z-50 border-b border-rule-2 bg-cream">
