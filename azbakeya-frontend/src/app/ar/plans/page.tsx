@@ -4,6 +4,8 @@ import { CheckIcon } from "@/components/icons";
 import { API_ORIGIN } from "@/lib/api";
 import { formatEgp } from "@/lib/format";
 import { cx, pageTitle, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
+import { has, t, type StringId } from "@/lib/i18n/dictionary";
+import { hrefFor } from "@/lib/i18n/locales";
 
 export const metadata: Metadata = {
   title: { absolute: "خطط المكتبات — أزبكية" },
@@ -26,14 +28,20 @@ interface Plan {
 }
 
 /**
- * The tier names are the shop's own product names; their Arabic is the name, not a new tier.
- * Anything the API sends that is not one of these three shows as the API spelled it.
+ * The tier's own name and the ceiling it sells come from the same response the prices come from.
+ * The three codes the configuration uses have Arabic names in the dictionary; anything else shows
+ * as the API spelled it rather than inventing a name for it.
  */
-const TIER_AR: Record<string, string> = {
-  Starter: "البداية",
-  Shop: "المتجر",
-  Featured: "المميّز",
-};
+function tierName(code: string, fallback: string): string {
+  const key = `plans.tier.${code}` as StringId;
+  return has("ar", key) ? t("ar", key) : fallback;
+}
+
+function ceiling(cap: number | null): string {
+  return cap === null
+    ? t("ar", "plans.ceilingNone")
+    : t("ar", "plans.ceiling").replace("{n}", String(cap));
+}
 
 function included(features: string): { shopPage: boolean; promoted: boolean } {
   try {
@@ -80,17 +88,18 @@ export default async function ArabicPlansPage() {
                 key={plan.id}
                 className="flex flex-col rounded-none bg-white p-5 border border-rule"
               >
-                <h2 className={sectionTitle}>{TIER_AR[plan.name] ?? plan.name}</h2>
-                <p className="mt-2 flex items-baseline gap-1.5">
-                  <span className="text-[26px] font-semibold text-charcoal tabular-nums">
-                    {plan.priceEgp === 0 ? "مجانًا" : `${formatEgp(plan.priceEgp)} ج.م`}
-                  </span>
-                  {plan.priceEgp > 0 && <span className="text-[12px] text-taupe">شهريًا</span>}
+                <h2 className={sectionTitle}>{tierName(plan.code, plan.name)}</h2>
+                {/* The number and the period are one string: a price that says "a month" in a
+                    separate element can drift away from the number it belongs to. */}
+                <p className="mt-2 text-[26px] font-semibold text-charcoal tabular-nums">
+                  {plan.priceEgp === 0
+                    ? "مجانًا"
+                    : t("ar", "plans.price").replace("{price}", `${formatEgp(plan.priceEgp)} ج.م`)}
                 </p>
                 <ul className="mt-5 flex-1 space-y-2.5">
                   <li className="flex items-start gap-2.5 text-[13.5px] text-charcoal/85">
                     <CheckIcon size={15} className="mt-0.5 shrink-0 text-sage-ink" />
-                    بلا حد لعدد الكتب التي تعرضها
+                    {ceiling(plan.listingCap)}
                   </li>
                   {features.shopPage && (
                     <li className="flex items-start gap-2.5 text-[13.5px] text-charcoal/85">
@@ -111,7 +120,7 @@ export default async function ArabicPlansPage() {
                 </ul>
 
                 <Link
-                  href="/register?type=bookstore"
+                  href={hrefFor("ar", "/register?type=bookstore")}
                   className={cx(
                     pillBase,
                     pillSize.md,

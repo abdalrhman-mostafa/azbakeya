@@ -68,11 +68,12 @@ export default async function PlansPage() {
                 className="flex flex-col rounded-none bg-white p-6 border border-rule"
               >
                 <h2 className={sectionTitle}>{plan.name}</h2>
-                <p className="mt-2 flex items-baseline gap-1.5">
-                  <span className="text-[26px] font-semibold text-charcoal tabular-nums">
-                    {plan.priceEgp === 0 ? "Free" : `${formatEgp(plan.priceEgp)} EGP`}
-                  </span>
-                  {plan.priceEgp > 0 && <span className="text-[12px] text-taupe">a month</span>}
+                {/* The number and the period are one string: a price that says "a month" in a
+                    separate element can drift away from the number it belongs to. */}
+                <p className="mt-2 text-[26px] font-semibold text-charcoal tabular-nums">
+                  {plan.priceEgp === 0
+                    ? "Free"
+                    : `${formatEgp(plan.priceEgp)} EGP a month`}
                 </p>
 
                 <ul className="mt-5 flex-1 space-y-2.5">
