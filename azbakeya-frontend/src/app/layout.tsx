@@ -11,7 +11,6 @@ import { LanguageSync } from "@/components/LanguageSync";
 import { FavoritesProvider } from "@/components/favorites-store";
 import { NotificationsProvider } from "@/components/notifications-store";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/seo";
-import { Alternates } from "@/components/Alternates";
 
 /** One card for every page that does not draw its own: a link to the site shows the shop, not a blank box. */
 const OG_IMAGE = "/og/azbakeya.png";
@@ -67,10 +66,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // the address alone no longer says which language a reader asked for.
   const locale: "ar" | "en" = requestHeaders.get("x-locale") === "en" ? "en" : "ar";
 
-  // The page's own address, without the /en prefix, so the pair it points at is the same page in the
-  // other language rather than a home page. The middleware puts it on the request.
-  const asked = requestHeaders.get("x-pathname") ?? "/";
-  const bare = asked === "/en" ? "/" : asked.startsWith("/en/") ? asked.slice(3) : asked;
 
   return (
     <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className="h-full">
@@ -83,7 +78,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           type="font/woff2"
           crossOrigin="anonymous"
         />
-        <Alternates path={bare} />
       </head>
       <body className="flex min-h-full flex-col bg-cream text-brown">
         {/* The site and the organisation behind it, on every page: a crawler that lands on a book
