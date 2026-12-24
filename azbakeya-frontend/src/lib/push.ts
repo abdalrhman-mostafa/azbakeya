@@ -26,12 +26,16 @@ export function permission(): PushPermission {
 
 /**
  * The public VAPID key arrives base64url encoded and the browser wants raw bytes.
+ *
+ * The bytes are built on an ArrayBuffer that is allocated here rather than on whatever buffer a
+ * view happened to come from, because `applicationServerKey` takes a `BufferSource` and TypeScript
+ * will not accept a `Uint8Array` backed by a possibly-shared buffer.
  */
-export function urlBase64ToUint8Array(base64Url: string): Uint8Array {
+export function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64Url.length % 4)) % 4);
   const base64 = (base64Url + padding).replace(/-/g, "+").replace(/_/g, "/");
   const raw = window.atob(base64);
-  const bytes = new Uint8Array(raw.length);
+  const bytes = new Uint8Array(new ArrayBuffer(raw.length));
   for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
   return bytes;
 }
