@@ -344,7 +344,10 @@ app.UseAuthorization();
 // After authentication, so a per-person budget can see whose budget it is.
 app.UseRateLimiter();
 
-app.MapOpenApi();
+if (isDevelopment)
+{
+    app.MapOpenApi();
+}
 // Which commit is serving. The deploy passes the commit it checked out into the container as
 // Build__Commit, so a plain curl answers the question the deploy log used to be the only witness
 // for. A local run has no deploy behind it and says so rather than inventing a commit.
@@ -352,9 +355,16 @@ var buildCommit = app.Configuration["Build:Commit"] is { Length: > 0 } sha ? sha
 app.MapGet("/health", () => Results.Ok(new { status = "ok", commit = buildCommit })).WithTags("Health");
 app.MapGet("/health/ready", async (IDbConnectionFactory factory, CancellationToken ct) =>
 {
-    using var db = await factory.OpenAsync(ct);
-    var ok = await db.ExecuteScalarAsync<bool>("select 1 = 1");
-    return ok ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503);
+    try
+    {
+        using var db = await factory.OpenAsync(ct);
+        var ok = await db.ExecuteScalarAsync<bool>("select 1 = 1");
+        return ok ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503);
+    }
+    catch
+    {
+        return Results.Json(new { status = "not_ready" }, statusCode: 503);
+    }
 }).WithTags("Health");
 
 // What a watchdog reads: is the database reachable, and has the site failed anybody recently. 503

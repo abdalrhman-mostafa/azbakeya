@@ -20,9 +20,41 @@
 ${domain} {
 	encode zstd gzip
 
+	# OpenAPI is for local development and internal inspection, not the public edge.
+	@openapi path /openapi /openapi/*
+	handle @openapi {
+		respond 404
+	}
+
+	@photo_scan path /api/listings/photo-scan
+	handle @photo_scan {
+		request_body {
+			max_size 27MB
+		}
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	@uploads path /api/uploads/*
+	handle @uploads {
+		request_body {
+			max_size 6MB
+		}
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	@api path /api/* /health /health/*
+	handle @api {
+		request_body {
+			max_size 2MB
+		}
+		reverse_proxy 127.0.0.1:3000
+	}
+
 	# The visitor's address is the one that connected, not one they claimed: Caddy replaces
 	# X-Forwarded-For with the real peer before proxying.
-	reverse_proxy 127.0.0.1:3000
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
 }
 
 www.${domain} {

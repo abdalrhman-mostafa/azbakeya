@@ -76,7 +76,13 @@ public static class AuthEndpoints
         group.MapPost("/logout", async (HttpContext http, AuthService auth, CancellationToken ct) =>
         {
             await auth.LogoutAsync(http.Request.Cookies[SessionCookie], ct);
-            http.Response.Cookies.Delete(SessionCookie, new CookieOptions { Path = "/" });
+            http.Response.Cookies.Delete(SessionCookie, new CookieOptions
+            {
+                Path = "/",
+                HttpOnly = true,
+                Secure = options.SecureCookies,
+                SameSite = SameSiteMode.Lax
+            });
             return Results.NoContent();
         }).WithName("Logout");
 

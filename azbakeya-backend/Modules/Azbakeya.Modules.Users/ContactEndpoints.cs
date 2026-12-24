@@ -29,7 +29,7 @@ public static class ContactEndpoints
             CancellationToken ct) =>
         {
             var listing = await listings.GetByIdAsync(id, ct);
-            if (listing is null) return Results.NotFound();
+            if (listing is null || listing.Status != Azbakeya.Domain.Catalog.ListingStatus.ACTIVE) return Results.NotFound();
 
             var profile = await users.FindPublicProfileAsync(listing.SellerId, ct);
             if (profile is null) return Results.NotFound();

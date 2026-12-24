@@ -63,7 +63,7 @@ public static class CatalogEndpoints
             return Results.Created($"/api/catalog/books/{book.Id}", new BookResponse(
                 book.Id, book.TitleAr, book.TitleEn, book.GenreId, edition?.Id, edition?.Isbn13,
                 edition?.Publisher, edition?.Language, edition?.PublicationYear));
-        }).RequireAuthorization().WithName("CreateCatalogBook");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("CreateCatalogBook");
 
         // The list a scraper walks to find every seller id. Rate limited per address, generously,
         // because server-rendered browse pages call this from the proxy's address.
@@ -231,8 +231,7 @@ public static class CatalogEndpoints
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
 
             var current = await repo.GetByIdAsync(id, ct);
-            if (current is null) return Results.NotFound();
-            if (current.SellerId != userId) return Results.Problem("This listing belongs to another seller.", statusCode: 403);
+            if (current is null || current.SellerId != userId) return Results.NotFound();
             if (ListingTransitions.IsClosed(current.Status))
                 return Results.Problem("A sold or exchanged listing can no longer be edited.", statusCode: 409);
 
@@ -326,8 +325,7 @@ public static class CatalogEndpoints
                 return Results.ValidationProblem(Problem("status", "A seller cannot set that status."));
 
             var current = await repo.GetByIdAsync(id, ct);
-            if (current is null) return Results.NotFound();
-            if (current.SellerId != userId) return Results.Problem("This listing belongs to another seller.", statusCode: 403);
+            if (current is null || current.SellerId != userId) return Results.NotFound();
 
             if (!ListingValidator.IsAllowedTransition(current.Status, target))
                 return Results.Problem($"A listing cannot move from {current.Status} to {target}.", statusCode: 409);
@@ -359,8 +357,7 @@ public static class CatalogEndpoints
                 return Results.Problem("Image storage is not configured on this server.", statusCode: 503);
 
             var listing = await repo.GetByIdAsync(id, ct);
-            if (listing is null) return Results.NotFound();
-            if (listing.SellerId != userId) return Results.Problem("This listing belongs to another seller.", statusCode: 403);
+            if (listing is null || listing.SellerId != userId) return Results.NotFound();
 
             var extension = ImageRules.ExtensionFor(request.ContentType);
             if (extension is null)
@@ -394,8 +391,7 @@ public static class CatalogEndpoints
                 return Results.Problem("Image storage is not configured on this server.", statusCode: 503);
 
             var listing = await repo.GetByIdAsync(id, ct);
-            if (listing is null) return Results.NotFound();
-            if (listing.SellerId != userId) return Results.Problem("This listing belongs to another seller.", statusCode: 403);
+            if (listing is null || listing.SellerId != userId) return Results.NotFound();
 
             var key = request.ObjectKey?.Trim();
             if (string.IsNullOrWhiteSpace(key) || !key.StartsWith($"listings/{id:N}/", StringComparison.Ordinal))
@@ -442,7 +438,7 @@ public static class CatalogEndpoints
                 return Results.ValidationProblem(Problem("channel", "Channel must be WHATSAPP or FACEBOOK."));
 
             var listing = await repo.GetByIdAsync(id, ct);
-            if (listing is null) return Results.NotFound();
+            if (listing is null || listing.Status != ListingStatus.ACTIVE) return Results.NotFound();
             if (listing.SellerId == userId)
                 return Results.Problem("This is your own listing.", statusCode: 400);
 
@@ -455,8 +451,7 @@ public static class CatalogEndpoints
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
             var listing = await repo.GetByIdAsync(id, ct);
-            if (listing is null) return Results.NotFound();
-            if (listing.SellerId != userId) return Results.Problem("This listing belongs to another seller.", statusCode: 403);
+            if (listing is null || listing.SellerId != userId) return Results.NotFound();
 
             var photo = (await repo.GetPhotosAsync(id, ct)).FirstOrDefault(item => item.Id == photoId);
             if (photo is null || !await repo.DeletePhotoAsync(id, photoId, ct)) return Results.NotFound();

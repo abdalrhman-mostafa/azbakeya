@@ -91,18 +91,21 @@ public static class AdsEndpoints
                 request.TargetGenreId, request.PricingModel!, request.BudgetEgp, request.StartsAt, request.EndsAt), ct);
 
             return Results.Created($"/api/ads/campaigns/{campaign.Id}", new { campaign });
-        }).WithName("CreateCampaign");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("CreateCampaign");
 
         campaigns.MapPatch("/{id:guid}", async (Guid id, UpdateCampaignRequest request, HttpContext http,
             IMonetizationRepository repo, CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
 
+            var campaign = await repo.GetCampaignAsync(id, ct);
+            if (campaign is null || campaign.BookstoreUserId != userId) return Results.NotFound();
+
             var updated = await repo.UpdateCampaignAsync(id, userId, request.AdType, request.ListingId,
                 request.BannerImageUrl, request.TargetGovernorateId, request.TargetDistrictId,
                 request.TargetGenreId, request.PricingModel, request.BudgetEgp, request.StartsAt, request.EndsAt, ct);
             return updated ? Results.NoContent() : Results.Problem("Only your own drafts can be edited.", statusCode: 409);
-        }).WithName("UpdateCampaign");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("UpdateCampaign");
 
         campaigns.MapPost("/{id:guid}/activate", async (Guid id, HttpContext http, IMonetizationRepository repo,
             CancellationToken ct) =>
@@ -121,15 +124,19 @@ public static class AdsEndpoints
 
             var activated = await repo.SetCampaignStatusAsync(id, userId, "DRAFT", "ACTIVE", ct);
             return activated ? Results.NoContent() : Results.Problem("Only a draft campaign can be activated.", statusCode: 409);
-        }).WithName("ActivateCampaign");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("ActivateCampaign");
 
         campaigns.MapPost("/{id:guid}/pause", async (Guid id, HttpContext http, IMonetizationRepository repo,
             CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
+
+            var campaign = await repo.GetCampaignAsync(id, ct);
+            if (campaign is null || campaign.BookstoreUserId != userId) return Results.NotFound();
+
             var paused = await repo.SetCampaignStatusAsync(id, userId, "ACTIVE", "PAUSED", ct);
             return paused ? Results.NoContent() : Results.Problem("Only an active campaign can be paused.", statusCode: 409);
-        }).WithName("PauseCampaign");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("PauseCampaign");
 
         return app;
     }

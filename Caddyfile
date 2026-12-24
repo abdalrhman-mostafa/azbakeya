@@ -17,7 +17,6 @@
 #   www.{$SITE_DOMAIN:azbakeya.com} {
 #       redir https://{$SITE_DOMAIN:azbakeya.com}{uri} permanent
 #   }
-
 {
 	# The address Let's Encrypt writes to when a certificate is close to expiry. It has a default
 	# because an empty value is a parse error, not a warning: with no address Caddy refuses to start,
@@ -34,11 +33,11 @@
 		respond 404
 	}
 
-	# Shelf scan accepts up to 5 photos of 8 MiB plus multipart overhead (41 MiB in ShelfScanEndpoints).
+	# Shelf scan accepts up to 5 photos of 5 MiB plus multipart overhead (26 MiB in ShelfScanEndpoints).
 	@photo_scan path /api/listings/photo-scan
 	handle @photo_scan {
 		request_body {
-			max_size 42MB
+			max_size 27MB
 		}
 		reverse_proxy api:8080
 	}
