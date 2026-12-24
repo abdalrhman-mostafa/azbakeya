@@ -165,18 +165,18 @@ export function SiteNav() {
                   : "text-[8.5px] tracking-[0.16em] uppercase sm:text-[9px] sm:tracking-[0.24em]",
               )}
             >
-              {locale === "ar" ? "أزبكية — " : "Azbakeya — "}
-              {/* The wordmark always stays. The descriptor is the part that goes when there is no
-                  room for it: Arabic is the more compact of the two and fits at 360px, the English
-                  one does not, so it is dropped below 480px rather than clipped mid-word. */}
-              <span
-                className={cx(
-                  "text-brown-2",
-                  locale === "en" && "hidden min-[480px]:inline",
-                )}
-              >
-                {locale === "ar" ? "سوق الكتب المستعملة" : "Second-hand book archive"}
+              {/* The wordmark always stays. The descriptor, and the dash that introduces it, are
+                  the part that goes when there is no room: Arabic is the more compact of the two
+                  and fits at 360px, the English one does not, so the pair is dropped below 480px
+                  rather than clipped mid-word. A dash left behind with nothing after it reads as a
+                  mistake, so it leaves with the words it introduces. */}
+              <span className={cx(locale === "en" && "hidden min-[480px]:inline")}>
+                <span>{locale === "ar" ? "أزبكية — " : "Azbakeya — "}</span>
+                <span className="text-brown-2">
+                  {locale === "ar" ? "سوق الكتب المستعملة" : "Second-hand book archive"}
+                </span>
               </span>
+              {locale === "en" && <span className="min-[480px]:hidden">Azbakeya</span>}
             </p>
             <p
               className={cx(
@@ -242,9 +242,9 @@ export function SiteNav() {
                     onClick={() => setAccountOpen((value) => !value)}
                     aria-expanded={accountOpen}
                     aria-controls="account-panel"
-                    className="flex h-11 items-center gap-2 border border-rule-2 px-2.5 text-[10px] tracking-[0.2em] uppercase text-brown-2 transition-colors duration-[140ms] ease-out hover:border-brown hover:text-brown"
+                    className="flex h-11 shrink-0 flex-nowrap items-center gap-2 whitespace-nowrap border border-rule-2 px-2.5 text-[10px] tracking-[0.2em] uppercase text-brown-2 transition-colors duration-[140ms] ease-out hover:border-brown hover:text-brown"
                   >
-                    <span className="flex size-6 items-center justify-center bg-brown text-[9px] tracking-normal text-cream-2">
+                    <span className="flex size-6 shrink-0 items-center justify-center bg-brown text-[9px] leading-none tracking-normal text-cream-2">
                       {initials}
                     </span>
                     <span
@@ -253,7 +253,9 @@ export function SiteNav() {
                     >
                       {user.name.split(" ")[0]}
                     </span>
-                    <ChevronDownIcon size={13} />
+                    <span className="flex shrink-0 items-center">
+                      <ChevronDownIcon size={13} />
+                    </span>
                   </button>
 
                   {account.mounted && (
