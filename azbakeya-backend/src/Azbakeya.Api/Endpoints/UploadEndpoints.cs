@@ -81,9 +81,20 @@ public static class UploadEndpoints
             // Never let a browser second-guess the type: an HTML file served as an image is then
             // an image that fails to load, not a page that runs.
             response.Headers["X-Content-Type-Options"] = "nosniff";
+            // Defense-in-depth: if an object in the bucket is ever not an allowed raster image,
+            // force download instead of inline rendering.
+            if (!IsAllowedInlineImage(found.ContentType))
+                response.Headers.ContentDisposition = "attachment";
             return Results.Stream(found.Stream, found.ContentType);
         }).AllowAnonymous().WithName("ReadUploadedPhoto");
 
         return app;
     }
+
+    private static bool IsAllowedInlineImage(string? contentType) =>
+        contentType is not null &&
+        (contentType.Equals("image/jpeg", StringComparison.OrdinalIgnoreCase)
+         || contentType.Equals("image/jpg", StringComparison.OrdinalIgnoreCase)
+         || contentType.Equals("image/png", StringComparison.OrdinalIgnoreCase)
+         || contentType.Equals("image/webp", StringComparison.OrdinalIgnoreCase));
 }

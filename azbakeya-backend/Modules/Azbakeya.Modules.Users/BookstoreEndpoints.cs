@@ -71,7 +71,7 @@ public static class BookstoreEndpoints
 
             var profile = await repo.UpsertProfileAsync(userId, request.StoreName.Trim(), request.Bio?.Trim(), ct);
             return Results.Ok(new { profile });
-        }).RequireAuthorization().WithName("SaveMyBookstore");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("SaveMyBookstore");
 
         stores.MapGet("/me/branches", async (HttpContext http, IBookstoreRepository repo, CancellationToken ct) =>
         {
@@ -95,7 +95,7 @@ public static class BookstoreEndpoints
                 request.WorkingHours?.GetRawText(), ct);
 
             return Results.Created($"/api/bookstores/me/branches/{branch.Id}", branch);
-        }).RequireAuthorization().WithName("AddBranch");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("AddBranch");
 
         stores.MapPatch("/me/branches/{id:guid}", async (Guid id, BranchRequest request, HttpContext http,
             IBookstoreRepository repo, ILocationRepository locations, CancellationToken ct) =>
@@ -107,14 +107,14 @@ public static class BookstoreEndpoints
             var updated = await repo.UpdateBranchAsync(userId, id, request.Label, request.StreetAddress,
                 request.DistrictId, request.Phone, request.WorkingHours?.GetRawText(), ct);
             return updated ? Results.NoContent() : Results.NotFound();
-        }).RequireAuthorization().WithName("UpdateBranch");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("UpdateBranch");
 
         stores.MapDelete("/me/branches/{id:guid}", async (Guid id, HttpContext http,
             IBookstoreRepository repo, CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             return await repo.DeleteBranchAsync(userId, id, ct) ? Results.NoContent() : Results.NotFound();
-        }).RequireAuthorization().WithName("DeleteBranch");
+        }).RequireAuthorization(Policies.VerifiedEmail).WithName("DeleteBranch");
 
         return app;
     }

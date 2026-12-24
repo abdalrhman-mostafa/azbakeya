@@ -20,9 +20,9 @@
 ${domain} {
 	encode zstd gzip
 
-	# OpenAPI is for local development and internal inspection, not the public edge.
-	@openapi path /openapi /openapi/*
-	handle @openapi {
+	# OpenAPI and internal health reports are not exposed at the public edge.
+	@internal path /openapi /openapi/* /health/report /health/report/*
+	handle @internal {
 		respond 404
 	}
 
