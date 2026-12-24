@@ -113,10 +113,17 @@ public static class CatalogEndpoints
             var listing = await repo.GetByIdAsync(id, ct);
             if (listing is null) return Results.NotFound();
 
-            // A draft, a listing under review, an expired or sold one is the seller's business. The
+            // A draft, a listing under review or an expired one is the seller's business. The
             // id alone does not open it: the seller still sees their own, and an admin reviewing it
             // still sees it, but nobody else can read a listing that is not on sale.
-            if (listing.Status != ListingStatus.ACTIVE && !CanSeeUnpublished(http, listing.SellerId))
+            //
+            // A reserved or sold book is different. It was on sale, so its link is out there: in a
+            // message, in a shop's printed code, in a search result. Its page stays open and says
+            // plainly that it is taken, because a 404 reads as "this book never existed" and sends
+            // the reader looking for something that is not the problem.
+            var taken = listing.Status is ListingStatus.RESERVED or ListingStatus.SOLD
+                or ListingStatus.EXCHANGED;
+            if (!taken && listing.Status != ListingStatus.ACTIVE && !CanSeeUnpublished(http, listing.SellerId))
                 return Results.NotFound();
 
             var photos = await repo.GetPhotosAsync(id, ct);
