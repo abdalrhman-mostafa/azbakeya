@@ -5,8 +5,14 @@ import { SearchBar } from "@/components/SearchBar";
 import { Shelf } from "@/components/Shelf";
 import { Wordmark } from "@/components/Wordmark";
 import { ArrowRightIcon } from "@/components/icons";
+import { hrefFor } from "@/lib/i18n/locales";
 import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
 import { languageAlternates } from "@/lib/seo";
+
+// This page is the English home. Every address it writes goes through hrefFor, so a path
+// cannot be written here without its language: hand-written ones sent English readers into the
+// Arabic pages.
+const en = (path: string) => hrefFor("en", path);
 
 const BAND_ITEMS = [
   { no: "01", title: "Free to list", body: "No listing fee" },
@@ -55,7 +61,7 @@ export default async function HomePage() {
 
             {/* the phone: one visible button under the search, and the catalogue's own numbers */}
             <Link
-              href="/sell"
+              href={en("/sell")}
               className="mt-2.5 flex h-[52px] items-center justify-between gap-3 border border-rule-2 bg-cream-2 px-3.5 sm:hidden"
             >
               <span className="text-[11px] tracking-[0.16em] uppercase text-brown">
@@ -70,11 +76,11 @@ export default async function HomePage() {
             </p>
 
             <div className="t-label mt-5 hidden flex-wrap gap-6 sm:flex">
-              <Link href="/browse" className="border-b border-brown pb-1 text-brown">
+              <Link href={en("/browse")} className="border-b border-brown pb-1 text-brown">
                 Browse the archive
               </Link>
               <Link
-                href="/sell"
+                href={en("/sell")}
                 className="border-b border-rule-2 pb-1 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown"
               >
                 Sell a book
@@ -121,7 +127,7 @@ export default async function HomePage() {
                 The catalogue is empty. List a book and it appears here and on Browse at once.
               </p>
               <Link
-                href="/sell"
+                href={en("/sell")}
                 className="t-label mt-4 inline-flex h-11 items-center gap-2.5 border border-brown px-5 text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2"
               >
                 Sell a book
@@ -166,7 +172,7 @@ export default async function HomePage() {
           <div className="section-head">
             <h2 className="t-h2 text-brown">Bookstores on Azbakeya</h2>
             <Link
-              href="/register?type=bookstore"
+              href={en("/register?type=bookstore")}
               className="t-label inline-flex h-11 items-center border border-brown px-4 text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2"
             >
               List your bookstore
@@ -178,7 +184,7 @@ export default async function HomePage() {
               set by the shop. A bookshop profile shows its branches and its catalogue.
             </p>
             <Link
-              href="/register?type=bookstore"
+              href={en("/register?type=bookstore")}
               className="t-label mt-4 inline-flex h-11 items-center gap-2.5 border border-brown px-5 text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2"
             >
               Open a bookshop account
@@ -197,7 +203,7 @@ export default async function HomePage() {
               yours to set.
             </p>
             <Link
-              href="/sell"
+              href={en("/sell")}
               className="t-label mt-4 inline-flex h-11 items-center gap-2.5 bg-cream px-5 text-brown transition-colors duration-[140ms] ease-out hover:bg-cream-2"
             >
               List a Book for Free
