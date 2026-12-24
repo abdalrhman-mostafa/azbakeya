@@ -43,8 +43,19 @@ function LocaleSwitch({ locale, current }: { locale: "ar" | "en"; current: "ar" 
   // belongs to the page rather than sitting on top of it. The accessible name of the clickable half
   // says what pressing it does, not what it says.
   return (
-    <span className="flex border border-rule-2 text-[9.5px] tracking-[0.16em] uppercase">
-      <span aria-current="true" className="flex h-[22px] items-center bg-brown px-2 text-cream-2">
+    <span className="flex w-[124px] shrink-0 border border-rule-2">
+      {/* Each cell carries the size its own script needs to look the same weight as the other one:
+          Arabic letterforms are drawn smaller than Latin capitals at the same pixel size, so the
+          Arabic cell is set larger. Neither is ever shrunk to match the other. */}
+      <span
+        aria-current="true"
+        className={cx(
+          "flex h-[22px] flex-1 items-center justify-center bg-brown px-1 text-cream-2",
+          current === "ar"
+            ? "text-[11px] tracking-[0.04em]"
+            : "text-[9.5px] tracking-[0.16em] uppercase",
+        )}
+      >
         {LOCALE_LABEL[current]}
       </span>
       <Link
@@ -52,7 +63,10 @@ function LocaleSwitch({ locale, current }: { locale: "ar" | "en"; current: "ar" 
         hrefLang={locale}
         lang={locale}
         aria-label={t(current, locale === "ar" ? "switch.to.ar" : "switch.to.en")}
-        className="flex h-[22px] items-center px-2 text-brown-2 transition-colors duration-[140ms] hover:bg-oatmeal hover:text-brown focus-visible:bg-oatmeal"
+        className={cx(
+          "flex h-[22px] flex-1 items-center justify-center px-1 text-brown-2 transition-colors duration-[140ms] hover:bg-oatmeal hover:text-brown focus-visible:bg-oatmeal",
+          locale === "ar" ? "text-[11px] tracking-[0.04em]" : "text-[9.5px] tracking-[0.16em] uppercase",
+        )}
       >
         {LOCALE_LABEL[locale]}
       </Link>
@@ -124,27 +138,59 @@ export function SiteNav() {
 
   return (
     <>
-      <div className="relative border-b border-rule">
-        {/* The strip leaves room on its physical left for the switch, in both languages, so the
-            control does not jump across the screen at the moment you use it. The site name still
-            starts at the reading edge; the room is taken from the far side. */}
-        <div className="mx-auto flex h-[38px] max-w-[var(--shell)] items-center justify-between ps-4 pe-4 text-[9px] tracking-[0.24em] uppercase text-muted sm:ps-6 sm:pe-6 [padding-left:5.5rem] sm:[padding-left:7rem]">
-          <p className="truncate">
-            {locale === "ar" ? "أزبكية — " : "Azbakeya — "}
-            <span className="text-brown-2">
-              {locale === "ar" ? "سوق الكتب المستعملة" : "Second-hand book archive"}
-            </span>
-          </p>
-          <p className="hidden shrink-0 ps-4 sm:block">
-            {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
-            <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
-          </p>
+      <div className="border-b border-rule">
+        {/* A flex row, not a control laid over the text: the switch takes its own width at the
+            physical left in both languages, and the tagline takes what is left. Laying the row out
+            left-to-right and giving the words their own direction is what pins the control to one
+            edge: in a right-to-left row the first child would sit on the right, and the control
+            would jump across the screen at the moment you used it. */}
+        <div
+          dir="ltr"
+          className="mx-auto flex h-[38px] max-w-[var(--shell)] items-center gap-2.5 px-4 sm:gap-4 sm:px-6"
+        >
+          {switchLocale && <LocaleSwitch locale={switchLocale} current={locale} />}
+          <div
+            dir={locale === "ar" ? "rtl" : "ltr"}
+            className="flex min-w-0 flex-1 items-center justify-between gap-2 sm:gap-4"
+          >
+            {/* Arabic is drawn smaller than Latin at the same pixel size, so it gets a size of its
+                own rather than being matched to the Latin one. Nothing here shrinks Arabic to fit:
+                if the line runs out of room it is the trailing descriptor that goes, never the
+                wordmark, and never below a size you can read. */}
+            <p
+              className={cx(
+                "min-w-0 truncate text-muted",
+                locale === "ar"
+                  ? "text-[10px] tracking-[0.06em] sm:text-[9.5px] sm:tracking-[0.14em]"
+                  : "text-[8.5px] tracking-[0.16em] uppercase sm:text-[9px] sm:tracking-[0.24em]",
+              )}
+            >
+              {locale === "ar" ? "أزبكية — " : "Azbakeya — "}
+              {/* The wordmark always stays. The descriptor is the part that goes when there is no
+                  room for it: Arabic is the more compact of the two and fits at 360px, the English
+                  one does not, so it is dropped below 480px rather than clipped mid-word. */}
+              <span
+                className={cx(
+                  "text-brown-2",
+                  locale === "en" && "hidden min-[480px]:inline",
+                )}
+              >
+                {locale === "ar" ? "سوق الكتب المستعملة" : "Second-hand book archive"}
+              </span>
+            </p>
+            <p
+              className={cx(
+                "hidden shrink-0 text-muted sm:block",
+                locale === "ar"
+                  ? "text-[9.5px] tracking-[0.14em]"
+                  : "text-[9px] tracking-[0.24em] uppercase",
+              )}
+            >
+              {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
+              <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
+            </p>
+          </div>
         </div>
-        {switchLocale && (
-          <span className="absolute left-4 top-1/2 -translate-y-1/2 sm:left-6">
-            <LocaleSwitch locale={switchLocale} current={locale} />
-          </span>
-        )}
       </div>
 
       <header className="sticky top-0 z-50 border-b border-rule-2 bg-cream">

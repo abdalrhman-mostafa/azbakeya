@@ -59,6 +59,9 @@ export function Shelf({
   // a drag must not turn into a tap on the cover it started on
   const dragStartX = useRef(0);
   const dragged = useRef(false);
+  // The right-to-left drag: where the pointer was last frame, and whether it is down.
+  const lastX = useRef(0);
+  const dragging = useRef(false);
   const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
   const [settled, setSettled] = useState(0);
@@ -245,9 +248,34 @@ export function Shelf({
         onPointerDown={(event) => {
           dragStartX.current = event.clientX;
           dragged.current = false;
+          // The drag engine above is English-only, and a native scroller does not follow a mouse:
+          // in Arabic a mouse drag moved nothing at all. This moves the track itself, in the
+          // direction the browser actually counts in.
+          if (rtl) {
+            dragging.current = true;
+            lastX.current = event.clientX;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }
         }}
         onPointerMove={(event) => {
           if (Math.abs(event.clientX - dragStartX.current) > 6) dragged.current = true;
+          if (!rtl || !dragging.current) return;
+          const dx = event.clientX - lastX.current;
+          lastX.current = event.clientX;
+          // In a right-to-left track scrollLeft runs from 0 at the right edge to negative numbers,
+          // so dragging right has to increase it. Dragging left still goes toward the next book.
+          const track = event.currentTarget;
+          track.scrollLeft += dx;
+        }}
+        onPointerUp={(event) => {
+          if (!rtl) return;
+          dragging.current = false;
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+          }
+        }}
+        onPointerCancel={() => {
+          dragging.current = false;
         }}
         onClickCapture={(event) => {
           if (!dragged.current) return;
