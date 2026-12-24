@@ -9,6 +9,7 @@ import { SwapText } from "@/components/SwapText";
 import type { BookListing } from "@/data/types";
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { joinPath, localePrefix } from "@/lib/paths";
 
 /**
  * The shelf: covers standing on one hairline rule, a spine set vertically between every third
@@ -26,7 +27,6 @@ export function Shelf({
   books,
   label,
   note,
-  base = "",
   captionOf = "of",
   captionSwap = "swap",
   captionCurrency = "EGP",
@@ -39,8 +39,6 @@ export function Shelf({
   books: BookListing[];
   label: string;
   note?: string;
-  /** The language's path prefix: "" for English, "/ar" for Arabic. */
-  base?: string;
   /** The words the caption under the rule is built from, in the reader's language. */
   captionOf?: string;
   captionSwap?: string;
@@ -53,6 +51,9 @@ export function Shelf({
   rtl?: boolean;
 }) {
   const locale = useLocale();
+  // The prefix comes from the language, never from a caller: a base passed in wrongly is what made
+  // every book on the Arabic homepage point at a host called "books".
+  const prefix = localePrefix(locale);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const sliderRef = useRef<Core | null>(null);
   // a drag must not turn into a tap on the cover it started on
@@ -262,7 +263,7 @@ export function Shelf({
               <div className="shelf-slide" data-spine={withSpine ? "true" : undefined}>
                 <div className="flex w-full items-end">
                   <Link
-                    href={`${base}/books/${book.id}`}
+                    href={joinPath(prefix, `/books/${book.id}`)}
                     draggable={false}
                     onDragStart={(event) => event.preventDefault()}
                     className="group min-w-0 flex-1"

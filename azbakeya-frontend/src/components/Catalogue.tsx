@@ -26,6 +26,7 @@ export function Catalogue({
   const { view } = useCatalogueView();
   const locale = useLocale();
   const base = locale === "en" ? "/en" : "";
+  const prefix = base.replace(/\/+$/, "");
   const swap = t(locale, "book.exchangeOnly");
   const conditionWord = (condition: string) =>
     has(locale, `cond.${condition}` as StringId)
@@ -59,7 +60,7 @@ export function Catalogue({
         <ul className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-4">
           {books.map((book, index) => (
             <li key={book.id} className="flex">
-              <Link href={`${base}/books/${book.id}`} className="group flex w-full flex-col">
+              <Link href={`${prefix}/books/${book.id}`} className="group flex w-full flex-col">
                 <div style={{ viewTransitionName: `cover-${book.id}` }}>
                   <BookCover
                     tone={book.plateTone}

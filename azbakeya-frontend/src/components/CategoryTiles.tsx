@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ApiGenre } from "@/lib/live";
 import { cx } from "@/lib/ui";
+import { joinPath, localePrefix, type Locale } from "@/lib/paths";
 
 /**
  * The index strip: the genres the database actually has, with the live count of active listings in
@@ -19,26 +20,28 @@ export function CategoryTiles({
   genres,
   counts,
   total,
-  base = "",
   ariaLabel = "Browse by category",
   allLabel = "All categories",
   moreTemplate = "+ {n} more",
   nameLang = "en",
+  locale,
 }: {
   active?: string;
   genres: ApiGenre[];
   counts?: Map<number, number>;
   /** The catalogue's total, for the phone row's leading chip. Omitted where it is not known. */
   total?: number;
-  /** The language's path prefix: "" for English, "/ar" for Arabic. */
-  base?: string;
   ariaLabel?: string;
   allLabel?: string;
   /** The "and N more" control, with {n} where the number goes. Arabic is a phrase, not a sign. */
   moreTemplate?: string;
   /** Which of the API's two names a genre is shown by. */
   nameLang?: "en" | "ar";
+  /** The language the strip is rendered in. It decides the link prefix, and it cannot be a path. */
+  locale: Locale;
 }) {
+  // Same rule as the shelf: the prefix comes from the language, not from a caller.
+  const prefix = localePrefix(locale);
   const shown = genres.slice(0, SHOWN);
   const hidden = genres.length - shown.length;
   const countOf = (genre: ApiGenre) => counts?.get(genre.id) ?? 0;
@@ -53,7 +56,7 @@ export function CategoryTiles({
       <ul className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3 [mask-image:linear-gradient(to_right,#000_90%,transparent_100%)] sm:hidden">
         <li className="shrink-0">
           <Link
-            href={`${base}/browse`}
+            href={joinPath(prefix, "/browse")}
             className="inline-flex h-8 items-center gap-2 border border-brown bg-brown px-2.5 text-[10px] tracking-[0.13em] uppercase text-cream-2"
           >
             {allLabel}
@@ -70,7 +73,7 @@ export function CategoryTiles({
             <li key={genre.id} className="shrink-0">
               <Link
                 href={
-                  isActive ? `${base}/browse` : `${base}/browse?genre=${encodeURIComponent(genre.nameEn)}`
+                  isActive ? `${joinPath(prefix, "/browse")}` : `${joinPath(prefix, "/browse")}?genre=${encodeURIComponent(genre.nameEn)}`
                 }
                 aria-current={isActive ? "true" : undefined}
                 className={cx(
@@ -113,7 +116,7 @@ export function CategoryTiles({
             <li key={genre.id} className="border-r border-b border-rule last:border-r-0">
               <Link
                 href={
-                  isActive ? `${base}/browse` : `${base}/browse?genre=${encodeURIComponent(genre.nameEn)}`
+                  isActive ? `${joinPath(prefix, "/browse")}` : `${joinPath(prefix, "/browse")}?genre=${encodeURIComponent(genre.nameEn)}`
                 }
                 aria-current={isActive ? "true" : undefined}
                 className={cx(
@@ -137,7 +140,7 @@ export function CategoryTiles({
         {hidden > 0 && (
           <li className="border-b border-rule">
             <Link
-              href={`${base}/browse`}
+              href={joinPath(prefix, "/browse")}
               className="flex h-11 items-center justify-between px-3.5 text-[10px] tracking-[0.14em] uppercase text-muted transition-colors duration-[140ms] ease-out hover:bg-cream-2 hover:text-brown"
             >
               <span className="truncate">{allLabel}</span>

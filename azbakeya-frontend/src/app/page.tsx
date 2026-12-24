@@ -102,7 +102,7 @@ export default async function HomePage() {
       </div>
 
       <div className="shell">
-        <CategoryTiles genres={genres} counts={genreCounts} total={live.total} />
+        <CategoryTiles locale="en" genres={genres} counts={genreCounts} total={live.total} />
       </div>
 
       <div className="shell">

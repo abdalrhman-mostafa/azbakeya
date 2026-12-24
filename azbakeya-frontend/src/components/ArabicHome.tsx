@@ -86,10 +86,10 @@ export function ArabicHome({
 
       <div className="shell">
         <CategoryTiles
+          locale="ar"
           genres={genres}
           counts={genreCounts}
           total={total}
-          base="/"
           ariaLabel="تصفّح حسب التصنيف"
           allLabel="كل التصنيفات"
           moreTemplate="و{n} غيرها"
@@ -123,8 +123,7 @@ export function ArabicHome({
           ) : (
             <Shelf
               books={books}
-              base="/"
-              label="كتب أُضيفت حديثاً"
+                  label="كتب أُضيفت حديثاً"
               note="اسحب الرف، أو استخدم مفاتيح الأسهم"
               arrowPrev="الكتب السابقة"
               arrowNext="كتب أخرى"
@@ -155,8 +154,7 @@ export function ArabicHome({
             </div>
             <Shelf
               books={exchanges}
-              base="/"
-              label="كتب متاحة للتبادل"
+                  label="كتب متاحة للتبادل"
               note="تبادل، بدون سعر. اسحب الرف أو استخدم مفاتيح الأسهم"
               arrowPrev="الكتب السابقة"
               arrowNext="كتب أخرى"
