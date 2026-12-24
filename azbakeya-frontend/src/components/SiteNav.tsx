@@ -27,10 +27,12 @@ import { usePresence } from "@/lib/motion";
 import { useSession } from "@/components/session";import { cx } from "@/lib/ui";
 
 /**
- * The language switch. It sits on the pages that exist in both languages and names the other one in
- * its own language, so nobody has to read a language name they cannot read.
+ * The language switch. It sits on the pages that exist in both languages and shows only the language
+ * the reader would switch to, named in that language, so nobody has to read a language name they
+ * cannot read. The current language is not shown: the page already says what it is, and two words
+ * with a bar between them read as a label rather than as something to press.
  */
-function LocaleSwitch({ locale }: { locale: "ar" | "en" }) {
+function LocaleSwitch({ locale, current }: { locale: "ar" | "en"; current: "ar" | "en" }) {
   // The switch names the other language, so it has to land on the same page in it rather than on a
   // home page: a reader who is browsing the catalogue switches the catalogue.
   const pathname = usePathname();
@@ -40,15 +42,10 @@ function LocaleSwitch({ locale }: { locale: "ar" | "en" }) {
       href={href}
       hrefLang={locale}
       lang={locale}
-      className="flex shrink-0 items-center gap-1 ps-3 text-[10px] tracking-[0.14em] text-brown-2 transition-colors duration-[140ms] hover:text-brown"
+      aria-label={t(current, locale === "ar" ? "switch.to.ar" : "switch.to.en")}
+      className="flex shrink-0 items-center border-b border-rule-2 ps-3 pb-0.5 text-[10px] tracking-[0.14em] text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown focus-visible:border-brown focus-visible:text-brown"
     >
-      <span aria-current="true" className="text-muted">
-        {LOCALE_LABEL[locale === "ar" ? "en" : "ar"]}
-      </span>
-      <span aria-hidden="true" className="text-rule-2">
-        |
-      </span>
-      <span>{LOCALE_LABEL[locale]}</span>
+      {LOCALE_LABEL[locale]}
     </Link>
   );
 }
@@ -130,7 +127,7 @@ export function SiteNav() {
               {locale === "ar" ? "القاهرة · مصر — " : "Cairo · Egypt — "}
               <span className="text-brown-2">{locale === "ar" ? "العرض مجاني" : "Free to list"}</span>
             </p>
-            {switchLocale && <LocaleSwitch locale={switchLocale} />}
+            {switchLocale && <LocaleSwitch locale={switchLocale} current={locale} />}
           </div>
         </div>
       </div>
