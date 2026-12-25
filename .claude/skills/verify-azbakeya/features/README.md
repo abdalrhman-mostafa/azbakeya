@@ -28,10 +28,10 @@ This directory is the maintained source for proving the user-facing behaviour of
 
 ## Features
 
-- [Home shelf](./home-shelf.md) — the recently-listed rail: drag, snap, arrows, caption.
-- [Browse, search and filters](./browse-search-filters.md) — the catalogue, a genre filter, a text search.
-- [Listing detail and contact](./listing-detail.md) — a book page and the way to reach its seller.
-- [Language and unknown routes](./language-and-404.md) — the switch between Arabic and English, and what a missing page does at both widths.
-- [Sell a book](./sell-a-book.md) — publishing a listing with a photo, and editing it afterwards (writes: local stack only).
-- [Reservations](./reservations.md) — holding a book for twelve hours, the seller's two answers, and the cap (writes: local stack only).
-- [Following a bookstore](./following-a-bookstore.md) — following a shop from its page, and the count in the shop's words (writes: local stack only).
+- [Home shelf](./home-shelf.md): the recently-listed rail: drag, snap, arrows, caption.
+- [Browse, search and filters](./browse-search-filters.md): the catalogue, a genre filter, a text search.
+- [Listing detail and contact](./listing-detail.md): a book page and the way to reach its seller.
+- [Language and unknown routes](./language-and-404.md): the switch between Arabic and English, and what a missing page does at both widths.
+- [Sell a book](./sell-a-book.md): publishing a listing with a photo, and editing it afterwards (writes: local stack only).
+- [Reservations](./reservations.md): holding a book for twelve hours, the seller's two answers, and the cap (writes: local stack only).
+- [Following a bookstore](./following-a-bookstore.md): following a shop from its page, and the count in the shop's words (writes: local stack only).

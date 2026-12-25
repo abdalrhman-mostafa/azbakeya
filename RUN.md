@@ -1,7 +1,7 @@
 # Running Azbakeya
 
 **The backend and the frontend are two separate folders and two separate processes.** Nothing is
-merged, nothing is bundled together. The API and the worker are .NET services; the site is a Next.js
+merged, nothing is bundled together. The API and the worker are .NET services. The site is a Next.js
 app that talks to the API over HTTP. You run three things: the API, the worker, and the site.
 
 Everything in this file was executed on the machine that built this project before it was written
@@ -118,8 +118,8 @@ of losing the photo.
 | `Google__RedirectUri` | `http://localhost:3000/api/auth/google/callback` for local work, `https://azbakeya.com/api/auth/google/callback` in production | Must match the console exactly, character for character; register each one you use. It is on the **site's** origin, not the API's |
 | `Google__FrontendOrigin` | `http://localhost:3000` for local work, `https://azbakeya.com` in production | Where the callback sends the browser afterwards |
 
-Leave any of the first three empty and the two Google routes answer 503 with a message saying so;
-nothing else changes. The exact console steps (consent screen, client, redirect URIs, scopes) are in
+Leave any of the first three empty and the two Google routes answer 503 with a message saying so.
+Nothing else changes. The exact console steps (consent screen, client, redirect URIs, scopes) are in
 `CHANGES-contact-auth-import-ci.md`.
 
 ### Email, for the verification and reset links
@@ -128,8 +128,8 @@ nothing else changes. The exact console steps (consent screen, client, redirect 
 message, link included, to the API's log, which is how the flows work on a fresh checkout with no
 account anywhere. **Outside Development it writes the envelope only.** The body carries single-use
 verification and reset links, so it is never logged there, and the API says so at startup with the
-settings it wants. For a real deployment set `Email__Provider=smtp` and fill in the SMTP rows below;
-until then nobody can confirm an address or reset a password.
+settings it wants. For a real deployment set `Email__Provider=smtp` and fill in the SMTP rows below.
+Until then nobody can confirm an address or reset a password.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -148,7 +148,7 @@ until then nobody can confirm an address or reset a password.
 ### Web Push
 
 Push is off until a VAPID pair is configured. The pair is configuration, not code: generate it once,
-put it in `.env`, and never commit it. The private key signs every push; the public key is the one the
+put it in `.env`, and never commit it. The private key signs every push. The public key is the one the
 browser subscribes with, so the frontend needs it too.
 
 | Key | Default | What it is |
@@ -415,9 +415,9 @@ All eight share one password: **`Azbakeya2026`**
 | `salma.ibrahim@azbakeya.test` | سلمى إبراهيم فؤاد | individual, Sidi Gaber, Alexandria |
 | `omar.tarek@azbakeya.test` | عمر طارق الجندي | individual, Mansoura, Dakahlia |
 | `yasmin.ashraf@azbakeya.test` | ياسمين أشرف سليم | individual, Maadi, Cairo |
-| `hello@azbakeya.test` | مكتبة الأزبكية | bookstore, Cairo — 3 branches |
-| `info@darelneel.test` | دار النيل للكتاب | bookstore, Giza — 2 branches |
-| `smouha@azbakeya.test` | مكتبة سموحة للكتاب | bookstore, Alexandria — 1 branch |
+| `hello@azbakeya.test` | مكتبة الأزبكية | bookstore, Cairo, 3 branches |
+| `info@darelneel.test` | دار النيل للكتاب | bookstore, Giza, 2 branches |
+| `smouha@azbakeya.test` | مكتبة سموحة للكتاب | bookstore, Alexandria, 1 branch |
 
 The addresses are on `.test`, which never resolves, so nothing can be sent to them. That is
 deliberate: the accounts are already email-verified, so no confirmation link is needed, and the seed

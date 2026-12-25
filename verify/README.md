@@ -1,4 +1,4 @@
-# verify/ — driving Azbakeya like a user
+# verify: driving Azbakeya like a user
 
 A small, checked-in way to prove the site works before a release. It is not a test suite:
 it launches the real app, drives it in real Chrome the way a buyer or seller would, and
@@ -23,8 +23,8 @@ RUN=mobile node verify.mjs      # 390x844 phone
 ```
 
 It prints one line per journey (`PASS`/`FAIL` plus notes), writes `results-<run>.json`,
-and puts a screenshot of every failed step in `shots/`. Evidence survives the run; the
-script never deletes it.
+and puts a screenshot of every failed step in `shots/`. Evidence survives the run. The script
+never deletes it.
 
 Exit code is 0 only when every journey passed with no console errors, no failed requests
 and no recorded issues.
@@ -33,7 +33,7 @@ and no recorded issues.
 
 `FEATURE-MAP.md` lists the product's user-facing features, how to reach each one, and what
 observable end state proves it works. `verify.mjs` drives the journeys listed there as
-"in the harness"; the rest are driven by hand from the map, which is the point of a map.
+"in the harness". The rest are driven by hand from the map, which is the point of a map.
 
 ## House rules the harness follows
 

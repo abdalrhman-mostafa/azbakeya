@@ -1,4 +1,4 @@
-# Authentication — sessions, CSRF, and what a request may do
+# Authentication: sessions, CSRF, and what a request may do
 
 How a request proves who it is, and how the API decides what that user may do. Written for an
 engineer who has not touched this area yet.
@@ -6,9 +6,9 @@ engineer who has not touched this area yet.
 ## The shape
 
 There are no JWTs. A request proves who it is with an HttpOnly cookie holding a random 256-bit
-token; the database stores only its SHA-256, so a dump cannot be replayed. Everything else — who may
-do what — is decided from claims rebuilt from the database on every request, not from anything the
-client carries.
+token. The database stores only the token's SHA-256, so a dump cannot be replayed. Who may do what is
+decided from claims rebuilt from the database on every request, not from anything the client
+carries.
 
 ## Signing in
 
@@ -29,13 +29,13 @@ app reads: user id, name, `account_type`, `account_status`, `email_verified`, `c
 
 ## CSRF
 
-A second cookie, `azb_csrf`, is readable by JavaScript; the same value must come back in
+A second cookie, `azb_csrf`, is readable by JavaScript. The same value must come back in
 `X-CSRF-Token` on every unsafe `/api` request, compared in constant time. The token is not tied to
 the session, so it is a double-submit guard against a cross-site form post, not a second credential.
 
 `/api/auth/login`, `/api/auth/register`, `/api/auth/csrf` and the two Google routes are exempt
 because they are how a visitor gets a token in the first place. The two upload routes are exempt for
-a different reason: they are authorised by a one-time token in the URL, the same shape as a
+a different reason. They are authorised by a one-time token in the URL, the same shape as a
 presigned S3 URL, so there is no cookie authority for CSRF to protect.
 
 ## What a request may do
@@ -47,7 +47,7 @@ presigned S3 URL, so there is no cookie authority for CSRF to protect.
   bulk import, and the routes that hand out a seller's phone.
 - **`Policies.Admin`** needs `account_type = ADMIN` and guards `/admin`.
 
-The verified-address rule is not a global gate on the app; it is applied where the risk is.
+The verified-address rule is not a global gate on the app. It is applied where the risk is.
 
 ## The browser side
 

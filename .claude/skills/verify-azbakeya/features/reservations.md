@@ -1,4 +1,4 @@
-# Reservations — holding a book for twelve hours
+# Reservations: holding a book for twelve hours
 
 A buyer holds one book, the seller answers, and the hold lapses on its own if nobody does. The rules
 are in `docs/reservations.md`; this file is how to prove them on the site.
@@ -42,11 +42,11 @@ Preconditions:
 
 ## Where it lives
 
-- `azbakeya-frontend/src/components/ReservationPanel.tsx` — the button, the two answers, the cap.
-- `azbakeya-backend/Modules/Azbakeya.Modules.Catalog/ReservationEndpoints.cs` — the four routes.
-- `azbakeya-backend/src/Azbakeya.Infrastructure/Database/ReservationRepository.cs` — the lock, the
+- `azbakeya-frontend/src/components/ReservationPanel.tsx`: the button, the two answers, the cap.
+- `azbakeya-backend/Modules/Azbakeya.Modules.Catalog/ReservationEndpoints.cs`: the four routes.
+- `azbakeya-backend/src/Azbakeya.Infrastructure/Database/ReservationRepository.cs`: the lock, the
   cap, the sweep.
-- `.claude/skills/verify-reservations` — the model check for the two rules a test cannot reach.
+- `.claude/skills/verify-reservations`: the model check for the two rules a test cannot reach.
 
 ## Gotchas
 

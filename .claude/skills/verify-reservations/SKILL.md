@@ -1,6 +1,6 @@
 ---
 name: verify-reservations
-description: "Model-check the reservation rules — one live hold per book, two per buyer — with TLA+ before changing the hold, confirm, release, expiry or cap path. Use when a change touches catalog.reservations, ReservationRepository.cs, ReservationEndpoints.cs, the expire-reservations job, or the lock and index those rules rest on."
+description: "Model-check the reservation rules with TLA+, one live hold per book and two per buyer, before changing the hold, confirm, release, expiry or cap path. Use when a change touches catalog.reservations, ReservationRepository.cs, ReservationEndpoints.cs, the expire-reservations job, or the lock and index those rules rest on."
 ---
 
 # Verify the reservation rules
@@ -47,7 +47,7 @@ why `run.sh` pins the same v1.7.4 jar.
   interleaving up to three listings and one buyer.
 - `Invariant NoBuyerOverTwo is violated` on the second run is expected: it is the code with the
   `for update` taken out, and it shows three holds for one buyer. The trace names the steps in the
-  model's words — `CheckCap(b1, l1)`, then `InsertHold(b1, l2)` — which is a buyer reading a count
+  model's words: `CheckCap(b1, l1)`, then `InsertHold(b1, l2)`. That is a buyer reading a count
   that is stale by the time the insert lands.
 - A pass on the second run is a modeling error, not good news. The model stopped separating the
   code from the code without its lock.

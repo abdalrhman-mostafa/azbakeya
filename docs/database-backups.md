@@ -1,8 +1,8 @@
 # Database backups
 
 A dump of the production database and an archive of the photo bucket, taken once a day, written to the
-site's own private S3 bucket under `backups/`, and — while this repository is private — copied again
-onto a GitHub release. `deploy/backup-db.sh` does the work; `.github/workflows/backup.yml` starts it
+site's own private S3 bucket under `backups/`, and, while this repository is private, copied again
+onto a GitHub release. `deploy/backup-db.sh` does the work. `.github/workflows/backup.yml` starts it
 over SSM, the same way a deploy is started: no SSH, no new port.
 
 ## What runs today
@@ -18,9 +18,10 @@ The script is the one at `a34fe89`, restored byte for byte by `77e427c`. It has 
 It runs nightly at 02:17 UTC (04:17 Cairo), and once more whenever the backup itself changes.
 
 **Where the copies live.** The dump and the photo archive go to the bucket the site already uploads
-photographs to, under `backups/`, server-side encrypted by the bucket (S3's default encryption, not a
-key the host cannot use). A second copy is written as an asset on a private GitHub release while the
-repository is private; while it is public no release is made, and the S3 copy is the only off-site
+photographs to, under `backups/`, encrypted by the bucket with S3's default encryption rather than a
+key the host would have to manage. A second copy is written as an asset on a private GitHub
+release while the repository is private. While it is public no release is made, and the S3 copy is
+the only off-site
 copy. Both files are written to a 0700 directory as 0600 files on the host before they leave it.
 
 **What protects them.** The bucket's own policy. It answers anonymous reads with `403`, which is the
@@ -47,10 +48,10 @@ git show 8138d8c:.github/workflows/backup.yml
 
 It assumes the server is the thing that gets compromised, and it makes three changes to that end:
 
-- **The dump leaves encrypted to a key the server does not hold.** An age public key in
-  `BACKUP_AGE_RECIPIENT`; the private half lives offline with the two people who run the site. The
+- **The dump leaves the server encrypted to a key the server does not hold.** An age public key in
+  `BACKUP_AGE_RECIPIENT`. The private half lives offline with the two people who run the site. The
   server can write a backup and cannot read one back. Lose the key and every backup on both
-  destinations is unreadable — there is no escrow and no recovery path.
+  destinations is unreadable. There is no escrow and no recovery path.
 - **Two destinations, neither of them the photo bucket.** Both credentials are `s3:PutObject` and
   nothing else, so a stolen host credential cannot read the backups or erase them. The script proves
   the delete half on every run by deleting a key that does not exist: `204` means the credential may

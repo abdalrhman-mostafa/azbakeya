@@ -34,9 +34,9 @@ Preconditions:
 
 ## Where it lives
 
-- `azbakeya-frontend/src/components/FollowStore.tsx` — the button, the pill and the count.
-- `azbakeya-frontend/src/components/Storefront.tsx` — the shop page that mounts it.
-- `azbakeya-backend` — `BookstoreFollowTests.cs` holds the API side.
+- `azbakeya-frontend/src/components/FollowStore.tsx`: the button, the pill and the count.
+- `azbakeya-frontend/src/components/Storefront.tsx`: the shop page that mounts it.
+- `azbakeya-backend`: `BookstoreFollowTests.cs` holds the API side.
 
 ## Gotchas
 
