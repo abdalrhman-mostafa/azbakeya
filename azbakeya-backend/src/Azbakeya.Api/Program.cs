@@ -33,6 +33,12 @@ var isDevelopment = builder.Environment.IsDevelopment();
 var connectionString = config.GetConnectionString("Postgres")
     ?? throw new InvalidOperationException("ConnectionStrings:Postgres is required.");
 
+// Errors reach Sentry when a DSN is configured, and nothing is sent when it is not. The settings
+// live in appsettings under `Sentry`, which the SDK reads itself: the project's own ingestion
+// address, no default PII, no request bodies, and a trace rate of one in ten in production and all
+// of them in Development. `SENTRY_DSN` in the environment overrides the address.
+builder.WebHost.UseSentry();
+
 builder.Services.AddSingleton<IDbConnectionFactory, NpgsqlConnectionFactory>();
 builder.Services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
 builder.Services.AddSingleton<ISessionTokenService, SessionTokenService>();
