@@ -118,7 +118,10 @@ export const SIZES = {
 type Upstream = "small" | "large";
 
 function upstreamOf(size: SizeKey): Upstream {
-  return size === "L" ? "large" : "small";
+  // A row draws 96 CSS px, so Open Library's 180px medium is already twice what it needs. A card
+  // draws 265, and its own render is 400, so it needs the largest image the source has: asking the
+  // medium there was the same size as before, which is not what a 400px card is for.
+  return size === "S" ? "small" : "large";
 }
 
 export type SizeKey = keyof typeof SIZES;
