@@ -1,8 +1,9 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ChevronDownIcon, XIcon } from "@/components/icons";
+import { closeFilters, openFilters, useFiltersPanel } from "@/components/filters-panel";
 import { districtsOf } from "@/components/use-locations";
 import type { Locations } from "@/lib/live-locations";
 import type { Condition, ListingType } from "@/data/types";
@@ -30,34 +31,13 @@ function placeName(locale: string, place: { name: string; nameAr?: string }): st
   return locale === "ar" && place.nameAr ? place.nameAr : place.name;
 }
 
-/**
- * What the phone's Price chip says once a bound is set. Arabic reads "from 100" and "up to 400"
- * because a bare "0–any" is English idiom; both forms are the deck's own.
- */
-function priceChip(
-  locale: string,
-  tr: (id: StringId) => string,
-  params: BrowseParams,
-): string | undefined {
-  if (!params.min && !params.max) return undefined;
-  if (locale === "ar") {
-    if (params.min && params.max) {
-      return tr("browse.priceChipRange")
-        .replace("{from}", params.min)
-        .replace("{to}", params.max);
-    }
-    if (params.min) return tr("browse.priceChipFrom").replace("{n}", params.min);
-    return tr("browse.priceChipUpTo").replace("{n}", params.max as string);
-  }
-  return `${params.min ?? "0"}\u2013${params.max ?? "any"} EGP`;
-}
-
 export function Filters({
   params,
   resultCount,
   locations,
   genres,
   genreCounts,
+  stockedGovernorates,
 }: {
   params: BrowseParams;
   resultCount: number;
@@ -65,27 +45,14 @@ export function Filters({
   /** The whole taxonomy, from GET /api/genres, already in the API's importance order. */
   genres: { id: number; nameEn: string; nameAr?: string }[];
   genreCounts?: Map<number, number>;
+  /** Governorates that hold at least one listing; null when the page could not find out. */
+  stockedGovernorates?: Set<number> | null;
 }) {
   const locale = useLocale();
   const tr = (id: StringId) => t(locale, id);
   const router = useRouter();
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
-  const [focusKey, setFocusKey] = useState<string | null>(null);
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-
-  function openAt(key: string) {
-    setFocusKey(key);
-    setOpen(true);
-  }
-
-  // The chip that opened the drawer brings its own section into view, so the tap lands where the
-  // label promised instead of at the top of the list.
-  useEffect(() => {
-    if (!open || !focusKey) return;
-    const target = scrollerRef.current?.querySelector<HTMLElement>(`[data-filter="${focusKey}"]`);
-    target?.scrollIntoView({ block: "start" });
-  }, [open, focusKey]);
+  const { open } = useFiltersPanel();
 
   function update(patch: Partial<BrowseParams>) {
     const next: BrowseParams = { ...params, ...patch, page: undefined };
@@ -110,56 +77,12 @@ export function Filters({
       locations={locations}
       genres={genres}
       genreCounts={genreCounts}
+      stockedGovernorates={stockedGovernorates}
     />
   );
 
-  // The phone's way in: one chip per filter family, showing what is set on each, and every chip
-  // opens the same drawer at its own section. One button called Filters hid the whole set behind a
-  // word, and the count of what is set behind a second tap.
-  const entries = [
-    { key: "genre", label: tr("browse.genre"), value: params.genre },
-    { key: "condition", label: tr("browse.condition"), value: params.condition },
-    { key: "price", label: tr("browse.price"), value: priceChip(locale, tr, params) },
-    {
-      key: "area",
-      label: tr("browse.area"),
-      value: params.district ?? params.governorate,
-    },
-    { key: "language", label: tr("browse.language"), value: params.language },
-  ];
-
   return (
     <>
-      <div className="min-w-0 lg:hidden">
-        <ul className="no-scrollbar flex snap-x gap-2 overflow-x-auto pr-10 [mask-image:linear-gradient(to_right,#000_72%,transparent_100%)]">
-          {entries.map((entry) => (
-            <li key={entry.key} className="shrink-0">
-              <button
-                type="button"
-                onClick={() => openAt(entry.key)}
-                aria-label={
-                  entry.value
-                    ? `${entry.label}: ${entry.value}. ${tr("browse.openFilters")}.`
-                    : `${entry.label}. ${tr("browse.openFilters")}.`
-                }
-                className={cx(
-                  "inline-flex h-[38px] items-center gap-2 border px-3 text-[10px] tracking-[0.14em] uppercase whitespace-nowrap transition-colors duration-[140ms] ease-out",
-                  entry.value
-                    ? "border-brown bg-brown text-cream-2"
-                    : "border-rule-2 bg-cream-2 text-brown-2",
-                )}
-              >
-                {entry.value ? `${entry.label}: ${entry.value}` : entry.label}
-                <ChevronDownIcon
-                  size={12}
-                  className={entry.value ? "text-rule" : "text-muted"}
-                />
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-
       <aside className="hidden lg:block" aria-label={tr("browse.filters")}>
         <div className="sticky top-24 rounded-none bg-white p-5 border border-rule">
           {controls}
@@ -174,7 +97,7 @@ export function Filters({
         aria-hidden={!open}
       >
         <div
-          onClick={() => setOpen(false)}
+          onClick={() => closeFilters()}
           className={cx(
             "absolute inset-0 bg-charcoal/25 transition-opacity duration-[140ms] ease-out",
             open ? "opacity-100" : "opacity-0",
@@ -193,20 +116,20 @@ export function Filters({
               <p className="text-[15px] font-bold text-charcoal">{tr("browse.filters")}</p>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={() => closeFilters()}
                 aria-label={tr("browse.closeFilters")}
                 className="flex size-10 items-center justify-center rounded-none bg-oatmeal text-charcoal"
               >
                 <XIcon size={18} />
               </button>
             </div>
-            <div ref={scrollerRef} className="flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
               {controls}
             </div>
             <div className="border-t border-sand/60 p-4">
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={() => closeFilters()}
                 className={cx(pillBase, pillSize.lg, pill.lavender, "w-full")}
               >
                 {countLabel(resultCount, {
@@ -230,6 +153,7 @@ function FilterControls({
   locations,
   genres,
   genreCounts,
+  stockedGovernorates,
 }: {
   params: BrowseParams;
   update: (patch: Partial<BrowseParams>) => void;
@@ -237,6 +161,7 @@ function FilterControls({
   locations: Locations;
   genres: { id: number; nameEn: string; nameAr?: string }[];
   genreCounts?: Map<number, number>;
+  stockedGovernorates?: Set<number> | null;
 }) {
   const locale = useLocale();
   const tr = (id: StringId) => t(locale, id);
@@ -308,11 +233,20 @@ function FilterControls({
           className="h-11 w-full rounded-none bg-oatmeal px-3 text-[16px] sm:text-[13.5px] text-charcoal"
         >
           <option value="">{tr("browse.allGovernorates")}</option>
-          {locations.governorates.map((g) => (
-            <option key={g.id} value={g.name}>
-              {placeName(locale, g)}
-            </option>
-          ))}
+          {/* Only the governorates that hold a listing, plus the one already chosen: a select of
+              27 options, 24 of them empty, is a filter that mostly leads nowhere. */}
+          {locations.governorates
+            .filter(
+              (g) =>
+                !stockedGovernorates ||
+                stockedGovernorates.has(g.id) ||
+                g.name === params.governorate,
+            )
+            .map((g) => (
+              <option key={g.id} value={g.name}>
+                {placeName(locale, g)}
+              </option>
+            ))}
         </select>
       </Field>
 
@@ -615,4 +549,53 @@ function countLabel(
 ): string {
   const form = n === 1 ? forms.one : n >= 3 && n <= 10 ? forms.few : forms.many;
   return form.replace("{n}", String(n));
+}
+
+/**
+ * The phone's way into the filters: one button, in the row with the sort control, the same size and
+ * the same shape as it.
+ *
+ * It replaces five chips that each opened the same panel at a different section. One button hides
+ * which families are set, so the button itself says how many are: a filled state and a count, and
+ * the chips row above the results still lists them by name with their own clear links.
+ */
+export function FiltersButton({
+  activeCount,
+  className,
+}: {
+  /** How many filters are applied, from the same chips row the page already builds. */
+  activeCount: number;
+  className?: string;
+}) {
+  const locale = useLocale();
+  const tr = (id: StringId) => t(locale, id);
+  const { open } = useFiltersPanel();
+  const active = activeCount > 0;
+
+  return (
+    <button
+      type="button"
+      onClick={() => openFilters()}
+      aria-expanded={open}
+      aria-haspopup="dialog"
+      aria-label={
+        active
+          ? `${tr("browse.filtersButton")}: ${activeCount}. ${tr("browse.openFilters")}.`
+          : `${tr("browse.filtersButton")}. ${tr("browse.openFilters")}.`
+      }
+      className={cx(
+        "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-none px-2.5 text-[13px] font-semibold whitespace-nowrap transition-colors duration-[140ms] sm:gap-2 sm:px-3.5",
+        active ? "bg-brown text-cream-2 hover:bg-brown-2" : "bg-oatmeal text-charcoal hover:bg-sand",
+        className,
+      )}
+    >
+      {tr("browse.filtersButton")}
+      {active && (
+        <span className="inline-flex size-[18px] items-center justify-center rounded-full bg-cream-2 text-[11px] font-semibold text-brown tabular-nums">
+          {activeCount}
+        </span>
+      )}
+      <ChevronDownIcon size={12} className={active ? "text-rule" : "text-taupe"} />
+    </button>
+  );
 }

@@ -13,6 +13,18 @@ export interface Locations {
   districts: LocationOption[];
 }
 
+/**
+ * A district's name as a page prints it.
+ *
+ * The catalogue stores the administrative name, "قسم عين شمس", because that is what the list it was
+ * imported from calls it. On a card or a row the word is noise: a reader scanning prices wants the
+ * place, not the police district. The stored value is untouched; only the printed one loses the
+ * prefix, so a filter, a link or a saved address still matches what the API holds.
+ */
+function printedDistrictName(nameAr: string | undefined): string | undefined {
+  return nameAr?.replace(/^قسم\s+/, "");
+}
+
 /** The governorate and district lists the API actually stores, ids included. */
 export async function liveLocations(): Promise<Locations> {
   const [governorates, districts] = await Promise.all([
@@ -33,7 +45,7 @@ export async function liveLocations(): Promise<Locations> {
     districts: (districts?.items ?? []).map((item) => ({
       id: item.id,
       name: item.nameEn,
-      nameAr: item.nameAr,
+      nameAr: printedDistrictName(item.nameAr),
       governorateId: item.governorateId,
     })),
   };

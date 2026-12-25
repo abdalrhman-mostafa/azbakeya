@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { Modal } from "@/components/Modal";
 import { FacebookMark, WhatsAppMark } from "@/components/brand-icons";
-import { ArrowRightIcon, CheckIcon, FlagIcon, MessageIcon, SwapIcon } from "@/components/icons";
+import { ArrowForwardIcon, CheckIcon, FlagIcon, MessageIcon, SwapIcon } from "@/components/icons";
 import { useSession } from "@/components/session";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
@@ -42,7 +42,7 @@ export function ListingActions({
         className={cx(pillBase, pillSize.lg, pill.accent, "w-full")}
       >
         {tr("listing.contactSeller")}
-        <ArrowRightIcon size={17} className="rtl:-scale-x-100" />
+        <ArrowForwardIcon size={17} />
       </button>
 
       {book.listingType !== "For Sale" && !ownListing && (
@@ -173,6 +173,35 @@ function ContactDialog({
     }
   }
 
+  // Signed out: the panel is a gate, not a list of half-visible channels. One line says why the
+  // account is needed, and the way in carries this listing, so the reader lands back on the book
+  // they were reading instead of the home page.
+  if (hydrated && !user && !ownListing) {
+    return (
+      <Modal
+        open={open}
+        onClose={onClose}
+        title={tr("listing.contactTitle").replace("{seller}", seller.name)}
+      >
+        <p className="t-body-sm text-brown-2">{tr("listing.signInWhy")}</p>
+        <Link
+          href={hrefFor(locale, `/login?next=${hrefFor(locale, `/books/${book.id}`)}`)}
+          className={cx(pillBase, pillSize.lg, pill.accent, "mt-4 w-full")}
+        >
+          {tr("auth.signInButton")}
+          <ArrowForwardIcon size={17} />
+        </Link>
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-2 h-11 w-full text-[10px] font-medium tracking-[0.2em] uppercase text-brown-2 transition-colors duration-[140ms] hover:text-brown"
+        >
+          {tr("listing.notNow")}
+        </button>
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       open={open}
@@ -208,7 +237,7 @@ function ContactDialog({
                   {contact?.whatsappNumber}
                 </span>
               </span>
-              <ArrowRightIcon size={17} className="ml-auto text-muted rtl:-scale-x-100" />
+              <ArrowForwardIcon size={17} className="ml-auto text-muted" />
             </a>
           </li>
         )}
@@ -233,7 +262,7 @@ function ContactDialog({
                   </span>
                   <span className="block truncate text-[12.5px] text-muted">{book.title}</span>
                 </span>
-                <ArrowRightIcon size={17} className="ml-auto text-muted rtl:-scale-x-100" />
+                <ArrowForwardIcon size={17} className="ml-auto text-muted" />
               </button>
             ) : (
               <Link
@@ -251,7 +280,7 @@ function ContactDialog({
                     {tr("listing.signInReturn")}
                   </span>
                 </span>
-                <ArrowRightIcon size={17} className="ml-auto text-muted rtl:-scale-x-100" />
+                <ArrowForwardIcon size={17} className="ml-auto text-muted" />
               </Link>
             )}
           </li>
@@ -276,7 +305,7 @@ function ContactDialog({
                   {seller.facebook?.replace(/^https:\/\/(www\.)?facebook\.com\//, "facebook.com/")}
                 </span>
               </span>
-              <ArrowRightIcon size={17} className="ml-auto text-muted rtl:-scale-x-100" />
+              <ArrowForwardIcon size={17} className="ml-auto text-muted" />
             </a>
           </li>
         )}

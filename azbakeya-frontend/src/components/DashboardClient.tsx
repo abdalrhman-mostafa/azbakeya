@@ -6,7 +6,7 @@ import { Modal } from "@/components/Modal";
 import { StatusBadge } from "@/components/Badges";
 import { BookCover } from "@/components/BookCover";
 import {
-  ArrowRightIcon,
+  ArrowForwardIcon,
   BookIcon,
   EyeIcon,
   HeartIcon,
@@ -288,7 +288,7 @@ export function DashboardClient({
                     className={cx(pillBase, pillSize.sm, pill.ghost)}
                   >
                     {tr("dash.view")}
-                    <ArrowRightIcon size={14} />
+                    <ArrowForwardIcon size={14} />
                   </Link>
 
                   {canDelete && (

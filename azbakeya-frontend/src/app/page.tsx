@@ -5,7 +5,7 @@ import { GetToTheMarket } from "@/components/GetToTheMarket";
 import { SearchBar } from "@/components/SearchBar";
 import { Shelf } from "@/components/Shelf";
 import { Wordmark } from "@/components/Wordmark";
-import { ArrowRightIcon } from "@/components/icons";
+import { ArrowForwardIcon } from "@/components/icons";
 import { hrefFor } from "@/lib/i18n/locales";
 import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
 import { languageAlternates } from "@/lib/seo";
@@ -46,7 +46,10 @@ export default async function HomePage() {
       <div className="shell">
         <section className="section phone-hero grid-12 border-b border-rule-2">
           <div className="lg:col-span-7 lg:border-r lg:border-rule lg:pr-12">
-            <h1 className="t-display text-brown">
+            <p className="t-label text-muted" style={{ textTransform: "none" }}>
+              The second-hand book market of Cairo, online
+            </p>
+            <h1 className="t-display mt-4 text-brown">
               Give Books a
               <br />
               <em className="font-normal italic">Second Life.</em>
@@ -72,7 +75,7 @@ export default async function HomePage() {
               </span>
             </Link>
             <p className="t-label mt-4 text-[10px] tracking-[0.18em] text-muted sm:hidden">
-              {live.total} books listed · {genres.length} categories · Cairo
+              {live.total} books listed · {genres.length} categories · Egypt
             </p>
 
             <div className="t-label mt-5 hidden flex-wrap gap-6 sm:flex">
@@ -131,7 +134,7 @@ export default async function HomePage() {
                 className="t-label mt-4 inline-flex h-11 items-center gap-2.5 border border-brown px-5 text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2"
               >
                 Sell a book
-                <ArrowRightIcon size={14} />
+                <ArrowForwardIcon size={14} />
               </Link>
             </div>
           ) : (
@@ -142,16 +145,6 @@ export default async function HomePage() {
             />
           )}
 
-          {/* the phone: the plate becomes a band under the shelf, so the identity still lands on
-              the first screen without spending a whole screen on it */}
-          <div className="mt-7 flex items-center justify-between gap-3 border border-rule-2 bg-cream-2 px-3.5 py-3 sm:hidden">
-            <Wordmark size="band" />
-            <p className="text-right text-[9px] leading-[1.7] tracking-[0.16em] uppercase text-muted">
-              Cairo
-              <br />
-              Free to list · no commission
-            </p>
-          </div>
         </section>
 
         {popular.length > 0 && (
@@ -188,7 +181,7 @@ export default async function HomePage() {
               className="t-label mt-4 inline-flex h-11 items-center gap-2.5 border border-brown px-5 text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2"
             >
               Open a bookshop account
-              <ArrowRightIcon size={14} />
+              <ArrowForwardIcon size={14} />
             </Link>
           </div>
         </section>
@@ -210,7 +203,7 @@ export default async function HomePage() {
               className="t-label mt-4 inline-flex h-11 items-center gap-2.5 bg-cream px-5 text-brown transition-colors duration-[140ms] ease-out hover:bg-cream-2"
             >
               List a Book for Free
-              <ArrowRightIcon size={14} />
+              <ArrowForwardIcon size={14} />
             </Link>
           </div>
           <div className="grid gap-5 sm:grid-cols-3">

@@ -4,12 +4,17 @@ import Link from "next/link";
 import { Catalogue } from "@/components/Catalogue";
 import { CatalogueViewToggle } from "@/components/CatalogueView";
 import { EmptyState } from "@/components/EmptyState";
-import { Filters } from "@/components/Filters";
+import { Filters, FiltersButton } from "@/components/Filters";
 import { Pagination } from "@/components/Pagination";
 import { SearchBar } from "@/components/SearchBar";
 import { SortMenu } from "@/components/SortMenu";
 import { XIcon } from "@/components/icons";
-import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
+import {
+  liveGenreCounts,
+  liveGenres,
+  liveListings,
+  liveStockedGovernorates,
+} from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
 import { toApiQuery } from "@/lib/live-query";
 import {
@@ -66,7 +71,7 @@ export async function generateMetadata({
   };
   const policy = browseMetadataPolicy("/browse", params);
   const title = "تصفّح الكتب — أزبكية";
-  const description = "كتب مستعملة معروضة في القاهرة، من أصحابها والمكتبات. صفِّ بحسب التصنيف والحالة والسعر.";
+  const description = "كتب مستعملة معروضة في مصر، من أصحابها والمكتبات. صفِّ بحسب التصنيف والحالة والسعر.";
   return {
     title: { absolute: title },
     description,
@@ -108,10 +113,11 @@ export default async function ArabicBrowsePage({
     page: readParam(sp.page),
   };
 
-  const [locations, genres, genreCounts] = await Promise.all([
+  const [locations, genres, genreCounts, stockedGovernorates] = await Promise.all([
     liveLocations(),
     liveGenres(),
     liveGenreCounts(),
+    liveStockedGovernorates(),
   ]);
   const genreIds = new Map(genres.map((genre) => [genre.nameEn, genre.id]));
   // Places and genres carry their own Arabic name in the catalogue; the chip shows that one.
@@ -167,7 +173,7 @@ export default async function ArabicBrowsePage({
       <div className="max-w-[600px]">
         <h1 className="t-h1 text-brown">تصفّح الكتب</h1>
         <p className="t-prose mt-3 text-brown-2">
-          كتب مستعملة معروضة في القاهرة، من أصحابها والمكتبات. صفِّ بحسب التصنيف والحالة والسعر.
+          كتب مستعملة معروضة في مصر، من أصحابها والمكتبات. صفِّ بحسب التصنيف والحالة والسعر.
         </p>
       </div>
 
@@ -209,21 +215,35 @@ export default async function ArabicBrowsePage({
           locations={locations}
           genres={genres}
           genreCounts={genreCounts}
+          stockedGovernorates={stockedGovernorates}
         />
 
         <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
-            <p className="t-label whitespace-nowrap text-muted">
-              <span className="text-brown">{live.total}</span>{" "}
-              {live.total === 1 ? "كتاب واحد" : "كتابًا"}
-              {live.total > 0 && rangeFrom <= rangeTo && (
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+            {/* Arabic counts the noun three ways, and the number is already inside the words for
+                one and two: "1 كتاب واحد" counted the same book twice. One result is also the whole
+                list, so "عرض 1–1" only repeated what the line already said. */}
+            <p className="t-label order-last whitespace-nowrap text-muted sm:order-first">
+              {live.total === 1 ? (
+                "كتاب واحد"
+              ) : live.total === 2 ? (
+                "كتابان"
+              ) : (
+                <>
+                  <span className="text-brown">{live.total}</span>
+                  {live.total <= 10 ? " كتب" : " كتابًا"}
+                </>
+              )}
+              {live.total > 1 && rangeFrom <= rangeTo && (
                 <span className="hidden sm:inline">
                   {" "}
                   · عرض {rangeFrom}–{rangeTo}
                 </span>
               )}
             </p>
-            <div className="flex shrink-0 items-center gap-3">
+            <div className="flex min-w-0 shrink-0 items-center gap-2">
+              {/* One way into the filters, beside the sort control and the same shape as it. */}
+              <FiltersButton activeCount={chips.length} className="lg:hidden" />
               <SortMenu params={filters} />
               {/* the phone: the view control rides the count line instead of a row of its own */}
               <CatalogueViewToggle size="sm" className="lg:hidden" />

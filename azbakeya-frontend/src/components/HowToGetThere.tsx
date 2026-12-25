@@ -1,4 +1,4 @@
-import { ArrowRightIcon, ClockIcon, MapPinIcon } from "@/components/icons";
+import { ArrowForwardIcon, ClockIcon, MapPinIcon } from "@/components/icons";
 import type { Branch } from "@/data/types";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import type { Locale } from "@/lib/i18n/locales";
@@ -115,7 +115,7 @@ export function HowToGetThere({
                     className="t-label mt-3 inline-flex items-center gap-1.5 border-b border-rule pb-0.5 text-brown-2 transition-colors duration-[140ms] hover:border-brown hover:text-brown"
                   >
                     {tr("place.map")}
-                    <ArrowRightIcon size={12} />
+                    <ArrowForwardIcon size={12} />
                   </a>
                 )}
               </li>

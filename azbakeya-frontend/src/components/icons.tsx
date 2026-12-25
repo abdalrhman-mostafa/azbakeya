@@ -235,6 +235,20 @@ export function ArrowDownIcon(p: P) {
   );
 }
 
+/**
+ * The same arrow, pointing the way the reader reads: right in English, left in Arabic. Forward is a
+ * direction, not a shape, so every surface that means "forward" takes this one and no button has to
+ * decide for itself which way that is.
+ */
+export function ArrowForwardIcon({ className, ...p }: P) {
+  return (
+    <ArrowRightIcon
+      {...p}
+      className={className ? `rtl:-scale-x-100 ${className}` : "rtl:-scale-x-100"}
+    />
+  );
+}
+
 export function UploadIcon(p: P) {
   return (
     <Svg {...p}>

@@ -5,12 +5,17 @@ import Link from "next/link";
 import { Catalogue } from "@/components/Catalogue";
 import { CatalogueViewToggle } from "@/components/CatalogueView";
 import { EmptyState } from "@/components/EmptyState";
-import { Filters } from "@/components/Filters";
+import { Filters, FiltersButton } from "@/components/Filters";
 import { Pagination } from "@/components/Pagination";
 import { SearchBar } from "@/components/SearchBar";
 import { SortMenu } from "@/components/SortMenu";
 import { XIcon } from "@/components/icons";
-import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
+import {
+  liveGenreCounts,
+  liveGenres,
+  liveListings,
+  liveStockedGovernorates,
+} from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
 import { toApiQuery } from "@/lib/live-query";
 import {
@@ -44,7 +49,7 @@ export const metadata: Metadata = {
         url: "/og/azbakeya.png",
         width: 1200,
         height: 630,
-        alt: "Azbakeya, the second-hand book market in Cairo",
+        alt: "Azbakeya, the second-hand book market in Egypt",
       },
     ],
   },
@@ -70,10 +75,11 @@ export default async function BrowsePage({
     page: readParam(sp.page),
   };
 
-  const [locations, genres, genreCounts] = await Promise.all([
+  const [locations, genres, genreCounts, stockedGovernorates] = await Promise.all([
     liveLocations(),
     liveGenres(),
     liveGenreCounts(),
+    liveStockedGovernorates(),
   ]);
   const genreIds = new Map(genres.map((genre) => [genre.nameEn, genre.id]));
 
@@ -164,21 +170,25 @@ export default async function BrowsePage({
           locations={locations}
           genres={genres}
           genreCounts={genreCounts}
+          stockedGovernorates={stockedGovernorates}
         />
 
         <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
-            <p className="t-label whitespace-nowrap text-muted">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+            <p className="t-label order-last whitespace-nowrap text-muted sm:order-first">
               <span className="text-brown">{live.total}</span>{" "}
               {live.total === 1 ? "book" : "books"}
-              {live.total > 0 && rangeFrom <= rangeTo && (
+              {/* One result is the whole list, so "showing 1–1" only repeats the count. */}
+              {live.total > 1 && rangeFrom <= rangeTo && (
                 <span className="hidden sm:inline">
                   {" "}
                   · showing {rangeFrom}–{rangeTo}
                 </span>
               )}
             </p>
-            <div className="flex shrink-0 items-center gap-3">
+            <div className="flex min-w-0 shrink-0 items-center gap-2">
+              {/* One way into the filters, beside the sort control and the same shape as it. */}
+              <FiltersButton activeCount={chips.length} className="lg:hidden" />
               <SortMenu params={filters} />
               {/* the phone: the view control rides the count line instead of a row of its own */}
               <CatalogueViewToggle size="sm" className="lg:hidden" />
