@@ -234,6 +234,7 @@ function FilterControls({
   locations,
   genres,
   genreCounts,
+  stockedGovernorates,
 }: {
   params: BrowseParams;
   update: (patch: Partial<BrowseParams>) => void;
