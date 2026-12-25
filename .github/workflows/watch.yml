@@ -20,6 +20,14 @@ on:
     # GitHub was dropping most of them and the alert sat open for five hours. Thirty minutes asks
     # for less and the staleness guard below makes the gaps visible instead of invisible.
     - cron: "*/30 * * * *"
+  # Every deploy, right after it lands. A push fires before the deploy has even started, so this
+  # waits for CI to finish on main and then probes whatever is actually serving - the moment
+  # production most often breaks. Free, no credential, and it does not depend on the scheduler that
+  # keeps dropping the cron.
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
