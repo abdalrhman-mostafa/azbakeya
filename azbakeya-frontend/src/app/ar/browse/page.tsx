@@ -242,7 +242,7 @@ export default async function ArabicBrowsePage({
 
           {resolved.dropped.length > 0 && (
             <p className="t-body-sm mt-4 border border-rule bg-cream-2 px-4 py-3 text-brown-2">
-              لم يُطبَّق فلتر لا يعرفه الموقع: {describeDropped(resolved.dropped)}.
+              فلتر غير معروف تم تجاهله: {describeDropped(resolved.dropped)}.
             </p>
           )}
 
