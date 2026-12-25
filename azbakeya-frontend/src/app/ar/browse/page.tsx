@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Catalogue } from "@/components/Catalogue";
 import { CatalogueViewToggle } from "@/components/CatalogueView";
 import { EmptyState } from "@/components/EmptyState";
-import { Filters } from "@/components/Filters";
+import { Filters, FiltersButton } from "@/components/Filters";
 import { Pagination } from "@/components/Pagination";
 import { SearchBar } from "@/components/SearchBar";
 import { SortSelect } from "@/components/SortSelect";
@@ -222,11 +222,11 @@ export default async function ArabicBrowsePage({
         />
 
         <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
             {/* Arabic counts the noun three ways, and the number is already inside the words for
                 one and two: "1 كتاب واحد" counted the same book twice. One result is also the whole
                 list, so "عرض 1–1" only repeated what the line already said. */}
-            <p className="t-label whitespace-nowrap text-muted">
+            <p className="t-label order-last whitespace-nowrap text-muted sm:order-first">
               {live.total === 1 ? (
                 "كتاب واحد"
               ) : live.total === 2 ? (
@@ -244,7 +244,9 @@ export default async function ArabicBrowsePage({
                 </span>
               )}
             </p>
-            <div className="flex shrink-0 items-center gap-3">
+            <div className="flex min-w-0 shrink-0 items-center gap-2">
+              {/* One way into the filters, beside the sort control and the same shape as it. */}
+              <FiltersButton activeCount={chips.length} className="lg:hidden" />
               <SortSelect params={filters} />
               {/* the phone: the view control rides the count line instead of a row of its own */}
               <CatalogueViewToggle size="sm" className="lg:hidden" />

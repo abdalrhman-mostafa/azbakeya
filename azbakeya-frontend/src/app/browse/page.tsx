@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Catalogue } from "@/components/Catalogue";
 import { CatalogueViewToggle } from "@/components/CatalogueView";
 import { EmptyState } from "@/components/EmptyState";
-import { Filters } from "@/components/Filters";
+import { Filters, FiltersButton } from "@/components/Filters";
 import { Pagination } from "@/components/Pagination";
 import { SearchBar } from "@/components/SearchBar";
 import { SortSelect } from "@/components/SortSelect";
@@ -177,8 +177,8 @@ export default async function BrowsePage({
         />
 
         <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
-            <p className="t-label whitespace-nowrap text-muted">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+            <p className="t-label order-last whitespace-nowrap text-muted sm:order-first">
               <span className="text-brown">{live.total}</span>{" "}
               {live.total === 1 ? "book" : "books"}
               {/* One result is the whole list, so "showing 1–1" only repeats the count. */}
@@ -189,7 +189,9 @@ export default async function BrowsePage({
                 </span>
               )}
             </p>
-            <div className="flex shrink-0 items-center gap-3">
+            <div className="flex min-w-0 shrink-0 items-center gap-2">
+              {/* One way into the filters, beside the sort control and the same shape as it. */}
+              <FiltersButton activeCount={chips.length} className="lg:hidden" />
               <SortSelect params={filters} />
               {/* the phone: the view control rides the count line instead of a row of its own */}
               <CatalogueViewToggle size="sm" className="lg:hidden" />

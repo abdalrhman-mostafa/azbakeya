@@ -39,7 +39,7 @@ export function SortSelect({ params }: { params: BrowseParams }) {
             { scroll: false },
           )
         }
-        className="h-10 rounded-none bg-oatmeal px-3.5 text-[16px] sm:text-[13px] font-semibold text-charcoal"
+        className="h-10 rounded-none bg-oatmeal px-2.5 text-[13px] font-semibold text-charcoal sm:px-3.5"
       >
         {SORT_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
