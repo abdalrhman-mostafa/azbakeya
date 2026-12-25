@@ -46,15 +46,14 @@ export default async function HomePage() {
       <div className="shell">
         <section className="section phone-hero grid-12 border-b border-rule-2">
           <div className="lg:col-span-7 lg:border-r lg:border-rule lg:pr-12">
-            <p className="t-label text-muted">The second-hand book market of Cairo, online</p>
-            <h1 className="t-display mt-4 text-brown">
+            <h1 className="t-display text-brown">
               Give Books a
               <br />
               <em className="font-normal italic">Second Life.</em>
             </h1>
             <div className="mt-5 h-px w-full bg-rule-2" />
-            <p className="t-prose mt-5 max-w-[430px] text-brown-2">
-              Discover pre-loved books, find hidden gems, and give your old favorites a new home.
+            <p className="t-label mt-5 max-w-[430px] text-muted">
+              Free to list, no commission, and you talk to the owner directly.
             </p>
             <div className="mt-5 max-w-[540px]">
               <SearchBar label="Search the archive" />
