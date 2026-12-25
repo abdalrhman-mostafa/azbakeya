@@ -115,7 +115,12 @@ export function CategoryTiles({
       </ul>
 
       {/* the desk: the ruled table, unchanged */}
-      <ul className="hidden sm:grid sm:grid-cols-3 lg:grid-cols-5">
+      {/* The desk table takes the width of what it shows. It used to be a fixed five columns, which
+          left a hole and stretched every cell once the strip began offering only genres with stock. */}
+      <ul
+        className="hidden sm:grid"
+        style={{ gridTemplateColumns: `repeat(${Math.min(Math.max(shown.length, 1), 5)}, minmax(0, 1fr))` }}
+      >
         {shown.map((genre) => {
           const isActive = active === genre.nameEn;
           return (

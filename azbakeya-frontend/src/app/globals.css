@@ -446,9 +446,9 @@
   display: none;
 }
 
-/* the gap lives in the slide's own width, because the drag engine measures slides edge to edge.
-   A slide that carries a spine is wider by exactly the spine and its gap, so every cover keeps
-   the same 168px width (208px from 640 up) and every cover stands at the same height. */
+/* The gap lives in the slide's own width: 168px of cover and a 20px gap (208 and 20 from 640 up).
+   The card is a flex item, so it has to be told to fill that content box; without it the plate's
+   width: 100% resolves against a shrink-to-fit box and the cover collapses inside its frame. */
 .shelf-slide {
   display: flex;
   flex: 0 0 auto;
@@ -458,18 +458,15 @@
   will-change: transform;
 }
 
-.shelf-slide[data-spine="true"] {
-  width: 268px;
-  padding-right: 100px;
+.shelf-slide > a {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
 }
 
 @media (min-width: 640px) {
   .shelf-slide {
     width: 228px;
-  }
-
-  .shelf-slide[data-spine="true"] {
-    width: 308px;
   }
 }
 
@@ -480,61 +477,10 @@
   padding-left: 20px;
 }
 
-[dir="rtl"] .shelf-slide[data-spine="true"] {
-  padding-right: 0;
-  padding-left: 100px;
-}
-
-[dir="rtl"] .shelf-spine {
-  left: auto;
-  right: 100%;
-  margin-left: 0;
-  margin-right: 12px;
-}
-
-[dir="rtl"] .shelf-spine + .shelf-spine {
-  margin-left: 0;
-  margin-right: 50px;
-}
-
 /* every cover stands on the one hairline rule that runs under the shelf */
 .shelf-stand {
   position: relative;
   border-bottom: 1px solid var(--color-rule-2);
-}
-
-/* two spines set vertically in the gap after a cover, standing on the same rule */
-.shelf-spine {
-  position: absolute;
-  left: 100%;
-  bottom: 0;
-  margin-left: 12px;
-  width: 30px;
-  height: 100%;
-  border: 1px solid var(--color-rule-2);
-  border-bottom: 0;
-  background-color: var(--color-plate);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-
-.shelf-spine + .shelf-spine {
-  margin-left: 50px;
-}
-
-.shelf-spine span {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  font-family: var(--font-display);
-  font-size: 11px;
-  line-height: 1;
-  letter-spacing: 0.04em;
-  color: var(--color-brown-2);
-  white-space: nowrap;
-  max-height: 86%;
-  overflow: hidden;
 }
 
 /* the caption under the rule, in small caps */
@@ -544,34 +490,6 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--color-muted);
-}
-
-/* The spines are gone. Two 30px plates of vertical text between every third cover read as empty
-   cards at phone size, and the owner circled them at desktop size for the same reason: the title
-   sitting sideways inside a plate the colour of a cover looks like a card that failed to load.
-   A shelf is covers with horizontal captions, evenly spaced, so every slide takes the same width
-   and the two extra slots go with the plates they were standing in. */
-.shelf-spine {
-  display: none;
-}
-
-.shelf-slide[data-spine="true"],
-[dir="rtl"] .shelf-slide[data-spine="true"] {
-  width: 188px;
-  padding-right: 20px;
-  padding-left: 0;
-}
-
-@media (min-width: 640px) {
-  .shelf-slide[data-spine="true"],
-  [dir="rtl"] .shelf-slide[data-spine="true"] {
-    width: 228px;
-  }
-}
-
-[dir="rtl"] .shelf-slide[data-spine="true"] {
-  padding-right: 0;
-  padding-left: 20px;
 }
 
 /* ---------------------------------------------------- the cover, and its plate */
