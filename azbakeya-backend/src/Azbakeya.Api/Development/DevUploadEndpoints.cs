@@ -73,8 +73,8 @@ public static class DevUploadEndpoints
             return Results.NoContent();
         }).AllowAnonymous().WithName("DevUploadPhoto");
 
-        app.MapGet($"{LocalObjectStorage.UploadPath}/{{**key}}", (string key, HttpResponse response,
-            IObjectStorage storage) =>
+        app.MapGet($"{LocalObjectStorage.UploadPath}/{{**key}}", async (string key, int? w,
+            HttpResponse response, IObjectStorage storage, CancellationToken ct) =>
         {
             if (storage is not LocalObjectStorage local) return Results.NotFound();
 
@@ -85,6 +85,20 @@ public static class DevUploadEndpoints
             // The bytes never change for a key (a new upload gets a new key), so the browser may keep
             // them; the sell form shows the photo immediately after the confirm step.
             response.Headers.CacheControl = "public, max-age=300";
+
+            // The same widths the deployed route renders, so a card draws the same bytes on a
+            // developer's machine as it does on the site.
+            if (w is int asked)
+            {
+                if (!PhotoMaster.Widths.Contains(asked))
+                    return Results.BadRequest(new { title = "That width is not one the site draws." });
+
+                var master = await File.ReadAllBytesAsync(path, ct);
+                if (await PhotoMaster.RenderAsync(key, asked, master, ct) is { } smaller)
+                    return Results.Bytes(smaller, PhotoMaster.ContentType);
+                return Results.File(path, contentType);
+            }
+
             return Results.File(path, contentType);
         }).AllowAnonymous().WithName("DevReadPhoto");
 

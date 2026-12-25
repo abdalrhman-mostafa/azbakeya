@@ -209,7 +209,7 @@ export function Shelf({
   const title = current?.title ?? "";
 
   // One card, drawn twice: in the rail on a desk, in the two-column grid on a phone.
-  const card = (book: BookListing) => {
+  const card = (book: BookListing, priority = false) => {
     // The same two facts the catalogue rows carry, in the same order and the same words: a reader
     // deciding from the shelf needs to know where the copy is and what shape it is in.
     const condition = t(locale, CONDITION_WORD[book.condition]);
@@ -232,6 +232,7 @@ export function Shelf({
             isbn={book.isbn}
             size="md"
             action
+            priority={priority}
           />
         </div>
         <p className="shelf-caption mt-2.5 line-clamp-2 min-h-[2.6em]">{book.title}</p>
@@ -276,9 +277,11 @@ export function Shelf({
             dragged.current = false;
           }}
         >
-          {books.map((book) => (
+          {books.map((book, index) => (
             <div key={book.id} className="shelf-slide">
-              <div className="flex w-full items-end">{card(book)}</div>
+              {/* The first three are what a reader sees without scrolling, so they are fetched
+                  at once; the rest wait for the lazy margin like every other cover. */}
+              <div className="flex w-full items-end">{card(book, index < 3)}</div>
             </div>
           ))}
         </div>

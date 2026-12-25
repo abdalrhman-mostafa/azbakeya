@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using SkiaSharp;
 
 namespace Azbakeya.Infrastructure.Storage;
@@ -23,6 +24,13 @@ public static class PhotoMaster
 {
     /// <summary>The width the detail page renders at, so nothing larger is ever downloaded.</summary>
     public const int Width = 800;
+
+    /// <summary>
+    /// The widths a page draws a photo at: 160 in a catalogue row, 200 on a shelf card, 400 on a
+    /// listing page. The master above is what a listing page used to get; these are what a card
+    /// asks for instead, so a card downloads a card's worth of bytes.
+    /// </summary>
+    public static readonly int[] Widths = { 160, 200, 400 };
 
     /// <summary>WebP at 80 is visually indistinguishable from the original at a tenth of the bytes.</summary>
     public const int Quality = 80;
@@ -80,7 +88,53 @@ public static class PhotoMaster
         }
     }
 
-    private static byte[]? Build(byte[] source)
+    /// <summary>
+    /// One render per photo and width, kept for the life of the process. A key's bytes never
+    /// change, so a render can never go stale, and every visitor after the first is answered from
+    /// here instead of decoding the master again.
+    /// </summary>
+    private static readonly ConcurrentDictionary<(string Key, int Width), byte[]> Renders = new();
+
+    /// <summary>Small enough to stay well inside the host's memory: 500 cards is a few megabytes.</summary>
+    private const int RenderLimit = 500;
+
+    /// <summary>
+    /// The bytes a card draws, or null when this photo cannot be rendered smaller than the master.
+    /// A null answer is not an error: the caller serves the master, which is what the site did
+    /// before a card could ask for its own size.
+    /// </summary>
+    public static async Task<byte[]?> RenderAsync(string key, int width, byte[] master, CancellationToken ct)
+    {
+        if (!Widths.Contains(width) || master.Length == 0) return null;
+        if (Renders.TryGetValue((key, width), out var kept)) return kept;
+
+        var rendered = await TryResizeAsync(master, width, ct);
+        if (rendered is null) return null;
+
+        // A flat clear rather than a policy: this is a cache, the next request renders again.
+        if (Renders.Count >= RenderLimit) Renders.Clear();
+        Renders[(key, width)] = rendered;
+        return rendered;
+    }
+
+    private static async Task<byte[]?> TryResizeAsync(byte[] source, int width, CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+        try
+        {
+            return Build(source, width);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    private static byte[]? Build(byte[] source, int maxWidth = Width)
     {
         // A phone writes the picture the way its sensor reads it and records in the Exif block which
         // way up the phone was held. The metadata strip drops that block for privacy, and the tag
@@ -106,7 +160,7 @@ public static class PhotoMaster
 
         // Never enlarge: a cover already smaller than the target is left at its own size, and only
         // the re-encode is kept, because that is where most of a heavy file's bytes are.
-        var width = Math.Min(Width, original.Width);
+        var width = Math.Min(maxWidth, original.Width);
         var height = (int)Math.Round(original.Height * (width / (double)original.Width));
         if (height <= 0) return null;
 

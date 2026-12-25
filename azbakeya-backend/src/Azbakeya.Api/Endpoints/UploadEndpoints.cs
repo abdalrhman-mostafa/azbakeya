@@ -69,10 +69,16 @@ public static class UploadEndpoints
         }).AllowAnonymous().WithName("UploadPhoto");
 
         app.MapGet($"{S3ObjectStorage.UploadPath}/{{**key}}", async (
-            string key, HttpResponse response, IObjectStorage storage, CancellationToken ct) =>
+            string key, int? w, HttpResponse response, IObjectStorage storage, CancellationToken ct) =>
         {
             if (storage is not S3ObjectStorage remote) return Results.NotFound();
             if (await remote.OpenReadAsync(key, ct) is not { } found) return Results.NotFound();
+
+            // Only the widths a page draws: 160 in a row, 200 on a card, 400 on a listing page.
+            // Any other number is refused rather than rendered, so nothing can fill the render
+            // cache with sizes no page asks for.
+            if (w is int width && !PhotoMaster.Widths.Contains(width))
+                return Results.BadRequest(new { title = "That width is not one the site draws." });
 
             // A key's bytes never change (a new upload gets a new key), so the browser may keep them
             // for as long as it likes: a cover that comes back from the cache is a cover the phone
@@ -81,6 +87,28 @@ public static class UploadEndpoints
             // Never let a browser second-guess the type: an HTML file served as an image is then
             // an image that fails to load, not a page that runs.
             response.Headers["X-Content-Type-Options"] = "nosniff";
+            if (w is int asked)
+            {
+                // The master is 800px wide and a card draws 200, so a card used to download four
+                // times the pixels it shows. This renders it once and keeps the bytes.
+                byte[] master;
+                await using (found.Stream)
+                using (var buffer = new MemoryStream())
+                {
+                    await found.Stream.CopyToAsync(buffer, ct);
+                    master = buffer.ToArray();
+                }
+
+                if (await PhotoMaster.RenderAsync(key, asked, master, ct) is { } smaller)
+                    return Results.Bytes(smaller, PhotoMaster.ContentType);
+
+                // A render that could not be made is not an error: the master is what the site
+                // served before a card could ask for its own size.
+                if (!IsAllowedInlineImage(found.ContentType))
+                    response.Headers.ContentDisposition = "attachment";
+                return Results.Bytes(master, found.ContentType);
+            }
+
             // Defense-in-depth: if an object in the bucket is ever not an allowed raster image,
             // force download instead of inline rendering.
             if (!IsAllowedInlineImage(found.ContentType))

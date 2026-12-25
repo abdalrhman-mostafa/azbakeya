@@ -52,6 +52,13 @@ const FRAME = {
  * with an ISBN whose cover cannot be fetched now shows the plate, which prints the title the seller
  * gave.
  */
+/**
+ * The width an uploaded photo is asked for, by size. The listing page draws its cover at most 264
+ * CSS px wide, so 400 is already more than a 1.5x screen needs; the API refuses any width that is
+ * not one of these three.
+ */
+const UPLOAD_WIDTH: Record<SizeKey, number> = { S: 160, M: 200, L: 400 };
+
 export function coverSources({
   coverUrl,
   isbn,
@@ -74,7 +81,10 @@ export function coverSources({
   // our bucket and streamed by our own upload route, so its address is drawn exactly as it is. Only
   // an address on someone else's host needs the remote proxy, and only that proxy can fetch it.
   const ownUpload = coverUrl?.startsWith("/") ? coverUrl : null;
-  if (ownUpload) sources.push(ownUpload);
+  // A card draws 200px of a photo the API keeps at 800: asking for the width it draws is the
+  // difference between a 12 KB cover and a 190 KB one. An address with no width still works and
+  // still gets the master, which is what every listing saved before this carries.
+  if (ownUpload) sources.push(`${ownUpload}${ownUpload.includes("?") ? "&" : "?"}w=${UPLOAD_WIDTH[scale]}`);
 
   const clean = isbn?.replace(/[^0-9Xx]/g, "");
   const hasIsbn = Boolean(clean && (clean.length === 10 || clean.length === 13));
@@ -109,6 +119,7 @@ const PIXELS: Record<SizeKey, { width: number; height: number }> = {
   L: { width: 640, height: 960 },
 };
 
+
 /**
  * Every cover is 2:3, the shape of a book, contained with a 24px inset on a warm plate whose
  * tone comes from the copy's condition. No radius, no shadow. A real cover image is drawn whole
@@ -125,6 +136,7 @@ export function BookCover({
   size = "md",
   className,
   action,
+  priority = false,
 }: {
   tone: PlateTone;
   title: string;
@@ -137,6 +149,8 @@ export function BookCover({
   className?: string;
   /** The overlay shown on hover over the cover, in the reader's language. */
   action?: boolean;
+  /** The first cards on a page: fetched at once instead of waiting for the lazy margin. */
+  priority?: boolean;
 }) {
   // The overlay is a word, so it comes from the dictionary: it was a hardcoded "View listing" and
   // showed in English on every Arabic page.
@@ -173,7 +187,8 @@ export function BookCover({
               alt=""
               width={PIXELS[scaleKey].width}
               height={PIXELS[scaleKey].height}
-              loading="lazy"
+              loading={priority ? "eager" : "lazy"}
+              fetchPriority={priority ? "high" : undefined}
               decoding="async"
               draggable={false}
               onError={() => setAttempt((current) => current + 1)}

@@ -36,6 +36,33 @@ public sealed class PhotoMasterTests
     }
 
     [Fact]
+    public async Task A_Card_Size_Render_Is_The_Width_The_Card_Draws_And_Smaller_Than_The_Master()
+    {
+        var master = await PhotoMaster.TryBuildAsync(Jpeg(2400, 1600), CancellationToken.None);
+        Assert.NotNull(master);
+
+        var card = await PhotoMaster.RenderAsync("listings/x/y.webp", 200, master, CancellationToken.None);
+
+        Assert.NotNull(card);
+        using var decoded = SKBitmap.Decode(card);
+        Assert.Equal(200, decoded.Width);
+        Assert.Equal(133, decoded.Height);
+        Assert.True(card.Length < master.Length,
+            $"the card render is {card.Length} bytes against a master of {master.Length}");
+        // The same bytes on the next ask: a card is asked for on every visit.
+        Assert.Same(card, await PhotoMaster.RenderAsync("listings/x/y.webp", 200, master, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_Width_The_Site_Does_Not_Draw_Is_Refused()
+    {
+        var master = await PhotoMaster.TryBuildAsync(Jpeg(800, 1200), CancellationToken.None);
+        Assert.NotNull(master);
+
+        Assert.Null(await PhotoMaster.RenderAsync("listings/x/z.webp", 333, master, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task A_Small_Photo_Is_Never_Enlarged()
     {
         var source = Jpeg(320, 480);
