@@ -218,20 +218,24 @@ reload_caddy() {
     log "the Caddyfile is unchanged since it was last loaded; caddy keeps running"
     return 0
   fi
-  log "the Caddyfile changed; asking caddy to load it"
-  if "${COMPOSE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1 | sed 's/^/  /'; then
-    printf '%s\n' "$want" > .caddyfile.sha
-    log "caddy reloaded: the edge is running the Caddyfile from this deploy"
-    return 0
-  fi
-  # A reload can be refused for a reason a restart would not (a syntax error is both, but a busy
-  # admin endpoint is only the former). A restart of one container is cheap and keeps the certs in
-  # the volume, so it is the fallback rather than a reason to leave the edge stale.
-  log "caddy could not reload; recreating it instead"
+  # Recreate, not reload. compose.prod.yml mounts the Caddyfile as a single file
+  # (./Caddyfile:/etc/caddy/Caddyfile), and a bind mount of one file is bound to the inode it was
+  # created with: a deploy that rewrites the file leaves the container reading the old bytes, so a
+  # reload reloads the same stale config and reports success. Recreating the container is what
+  # re-resolves the mount. It costs a second or two of TLS downtime, the certificates live in a
+  # volume, and it is the only thing that actually picks up a changed file.
+  log "the Caddyfile changed; recreating caddy so it mounts the new file"
   if "${COMPOSE[@]}" up -d --no-build --force-recreate caddy; then
     printf '%s\n' "$want" > .caddyfile.sha
     log "caddy recreated: the edge is running the Caddyfile from this deploy"
     return 0
+  fi
+  # If the recreate itself fails, a reload is still worth trying: it cannot pick up a rewritten
+  # file, but it does prove the process is alive and can load what it has.
+  log "caddy did not come back from the recreate; asking it to reload what it has"
+  if "${COMPOSE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1 | sed 's/^/  /'; then
+    log "caddy reloaded, but it may still be reading the file it was started with"
+    return 1
   fi
   return 1
 }
