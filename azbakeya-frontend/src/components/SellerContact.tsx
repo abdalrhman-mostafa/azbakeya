@@ -118,10 +118,16 @@ export function SellerContact({
   }
 
   if (!waHref && !fbHref) {
+    // The shop's name sits inside the sentence, and it can be in the other script from the one the
+    // reader is in: an Arabic page naming a shop in Latin letters, or the reverse. The name is
+    // isolated so the sentence's own direction decides where the full stop lands, instead of the
+    // name's direction dragging it to the front of the line.
+    const [before, after] = t(locale, "contact.noChannel").split("{name}");
     return (
       <p className="t-meta max-w-[260px] text-muted">
-        {sellerName} has not added a contact channel yet. Open one of the listings below to message
-        them here.
+        {before}
+        <bdi>{sellerName}</bdi>
+        {after}
       </p>
     );
   }

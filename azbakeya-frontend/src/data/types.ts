@@ -70,6 +70,8 @@ export interface Seller {
   planEndsAt?: string | null;
   /** The shop's own short address, /s/{slug}. Assigned once and never changed. */
   slug?: string | null;
+  /** How many readers follow this shop. Public: the shop's page shows it to anyone. */
+  followers?: number;
 }
 
 /**

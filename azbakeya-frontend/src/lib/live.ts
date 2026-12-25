@@ -321,6 +321,7 @@ export async function liveSeller(id: string): Promise<Seller | null> {
       planName?: string | null;
       planEndsAt?: string | null;
       slug?: string | null;
+      followerCount?: number;
       branches: {
         id: string;
         label: string | null;
@@ -363,6 +364,10 @@ export async function liveSeller(id: string): Promise<Seller | null> {
     planName: store?.planName ?? null,
     planEndsAt: store?.planEndsAt ?? null,
     slug: store?.slug ?? null,
+    // The follower count is public, like the stock count beside it. Whether *this* reader follows
+    // the shop is not known here: the storefront page is server-rendered for everyone, and the
+    // button asks the API as the reader once the page is in the browser.
+    followers: store?.followerCount ?? 0,
     branches: branches.map((branch) => {
       const district = branch.districtId === null ? undefined : places?.districts.get(branch.districtId);
       return {
