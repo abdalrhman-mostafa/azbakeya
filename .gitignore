@@ -95,3 +95,7 @@ azbakeya-frontend/src/app/ar/preview-store/
 # Evidence a verification run leaves behind: read it, do not commit it.
 verify/artifacts/
 verify/shots/
+
+# TLC writes a trace file next to the model every time an invariant is violated, which the unlocked
+# run does on purpose. It is output, not source.
+.claude/skills/verify-reservations/*_TTrace_*
