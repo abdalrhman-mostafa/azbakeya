@@ -27,10 +27,20 @@ export async function generateMetadata({
   };
 }
 
+
+/** The window a shop asks for, from the address: `?page=2` is the second one. */
+function wantedPage(value: string | string[] | undefined): number {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const parsed = Number.parseInt(raw ?? "1", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
 export default async function SellerPage({
   params,
-}: PageProps<"/sellers/[id]">) {
+  searchParams,
+}: PageProps<"/sellers/[id]"> & { searchParams: Promise<{ page?: string | string[] }> }) {
   const { id } = await params;
+  const { page } = await searchParams;
   const seller = await liveSeller(id);
   if (!seller) notFound();
 
@@ -38,12 +48,12 @@ export default async function SellerPage({
   // there permanently instead of serving the same shop at two addresses.
   if (seller.type === "Bookstore" && seller.slug) permanentRedirect(`/en/s/${encodeURIComponent(seller.slug)}`);
 
-  const listings = await liveListingsBySeller(seller.id);
+  const stock = await liveListingsBySeller(seller.id, wantedPage(page));
 
   // A bookshop is not a person with a profile: it gets its own storefront, and the split is the
   // point. Everything below this line is the individual seller's page.
   if (seller.type === "Bookstore") {
-    return <Storefront seller={seller} listings={listings} locale="en" />;
+    return <Storefront seller={seller} stock={stock} locale="en" />;
   }
 
   return (
@@ -93,20 +103,20 @@ export default async function SellerPage({
       <section className="mt-10">
         <div className="flex items-end justify-between gap-4">
           <h2 className={sectionTitle}>
-            {listings.length} {listings.length === 1 ? "listing" : "listings"}
+            {stock.listings.length} {stock.listings.length === 1 ? "listing" : "listings"}
           </h2>
           <Link href="/en/browse" className={cx(pillBase, pillSize.sm, pill.oatmeal)}>
             Browse all books
           </Link>
         </div>
 
-        {listings.length === 0 ? (
+        {stock.listings.length === 0 ? (
           <p className="mt-4 rounded-none bg-oatmeal px-5 py-8 text-center text-[13.5px] text-taupe">
             This seller has nothing listed right now.
           </p>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {listings.map((book) => (
+            {stock.listings.map((book) => (
               <BookCard key={book.id} book={book} />
             ))}
           </div>

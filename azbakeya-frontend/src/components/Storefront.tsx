@@ -5,6 +5,7 @@ import { SellerBranches, SellerContact } from "@/components/SellerContact";
 import { VerifiedPill } from "@/components/Badges";
 import { JsonLd } from "@/components/JsonLd";
 import type { BookListing, Seller } from "@/data/types";
+import type { SellerStock } from "@/lib/live";
 import { count } from "@/lib/i18n/plural";
 import { t } from "@/lib/i18n/dictionary";
 import { hrefFor, localePath, type Locale } from "@/lib/i18n/locales";
@@ -25,26 +26,29 @@ import { card, cx, pill, pillBase, pillSize } from "@/lib/ui";
  */
 export function Storefront({
   seller,
-  listings,
+  stock,
   locale,
   placeNames,
 }: {
   seller: Seller;
-  listings: BookListing[];
+  stock: SellerStock;
   locale: Locale;
   placeNames?: Map<string, string>;
 }) {
+  const { listings, total, page, totalPages } = stock;
   const ar = locale === "ar";
   const tr = (id: Parameters<typeof t>[1]) => t(locale, id);
 
-  const stock = ar
-    ? count(listings.length, {
+  // The shop's whole stock, not the window on it: a page that said "24 books" for a shop with 63
+  // would be describing a smaller shop than the one the reader is looking at.
+  const stockLine = ar
+    ? count(total, {
         one: "كتاب واحد معروض",
         two: "كتابان معروضان",
         few: "{n} كتب معروضة",
         many: "{n} كتابًا معروضًا",
       })
-    : `${listings.length} ${listings.length === 1 ? "book" : "books"} in stock`;
+    : `${total} ${total === 1 ? "book" : "books"} in stock`;
 
   // The API stores English place names; the Arabic page knows the Arabic ones and hands them over.
   const placeName = (name: string) => placeNames?.get(name) ?? name;
@@ -101,7 +105,7 @@ export function Storefront({
           <p className="t-meta text-muted">
             {place}
             <span className="mx-1.5">·</span>
-            {stock}
+            {stockLine}
           </p>
           {/* Following the shop: the number sits beside the button, and both come from the same
               rows, so the page never shows a count the button disagrees with. */}
@@ -156,7 +160,7 @@ export function Storefront({
       <section className="mt-14 border-t border-rule-2 pt-8">
         <div className="section-head">
           <h2 className="t-h2 text-brown">{tr("store.stock")}</h2>
-          <span className="t-label text-muted">{stock}</span>
+          <span className="t-label text-muted">{stockLine}</span>
         </div>
 
         {listings.length === 0 ? (
@@ -167,6 +171,38 @@ export function Storefront({
               <BookCard key={book.id} book={book} placeNames={placeNames} />
             ))}
           </div>
+        )}
+
+        {/* A plain link, not a button: the next window is a page of its own, so it works with no
+            JavaScript, can be shared, and is one more thing a crawler can follow. */}
+        {totalPages > 1 && (
+          <nav className="mt-10 flex items-center justify-between gap-4 border-t border-rule pt-5" aria-label={tr("store.pages")}>
+            {page > 1 ? (
+              <Link
+                href={`${hrefFor(locale, shopPath)}?page=${page - 1}`}
+                rel="prev"
+                className="flex min-h-11 items-center text-[13px] text-brown-2 underline decoration-rule underline-offset-4 hover:text-brown"
+              >
+                {tr("store.previous")}
+              </Link>
+            ) : (
+              <span />
+            )}
+            <span className="t-meta text-muted">
+              {tr("store.pageOf").replace("{page}", String(page)).replace("{pages}", String(totalPages))}
+            </span>
+            {page < totalPages ? (
+              <Link
+                href={`${hrefFor(locale, shopPath)}?page=${page + 1}`}
+                rel="next"
+                className="flex min-h-11 items-center text-[13px] font-medium text-brown underline decoration-rule underline-offset-4 hover:text-brown-2"
+              >
+                {tr("store.moreBooks")}
+              </Link>
+            ) : (
+              <span />
+            )}
+          </nav>
         )}
       </section>
 

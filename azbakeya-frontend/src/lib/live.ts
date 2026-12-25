@@ -498,12 +498,31 @@ export async function liveProposals(): Promise<ApiProposal[]> {
   return body?.items ?? [];
 }
 
-/** A seller's public catalogue. */
-export async function liveListingsBySeller(sellerId: string): Promise<BookListing[]> {
-  const page = await apiGet<PagedResponse<ApiListing>>(`/api/listings?sellerId=${sellerId}&pageSize=60`);
-  if (!page) return [];
+/** The window a shop's stock is shown in: four rows of four on a desktop, two columns on a phone. */
+export const STORE_PAGE_SIZE = 24;
+
+export interface SellerStock {
+  listings: BookListing[];
+  /** Everything the shop has, not only this window, so the page can say the real number. */
+  total: number;
+  page: number;
+  totalPages: number;
+}
+
+/** One page of a seller's public catalogue. */
+export async function liveListingsBySeller(sellerId: string, page = 1): Promise<SellerStock> {
+  const wanted = Math.max(1, Math.floor(page) || 1);
+  const body = await apiGet<PagedResponse<ApiListing>>(
+    `/api/listings?sellerId=${sellerId}&pageSize=${STORE_PAGE_SIZE}&page=${wanted}`,
+  );
+  if (!body) return { listings: [], total: 0, page: wanted, totalPages: 1 };
   const names = await referenceData();
-  return page.items.map((item) => toBookListing(item, names));
+  return {
+    listings: body.items.map((item) => toBookListing(item, names)),
+    total: body.total,
+    page: body.page,
+    totalPages: Math.max(1, body.totalPages),
+  };
 }
 
 export async function liveFavoriteIds(): Promise<string[]> {

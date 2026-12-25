@@ -40,15 +40,30 @@ function listingCount(n: number): string {
   return `${n} عرض`;
 }
 
-export default async function ArabicSellerPage({ params }: { params: Promise<{ id: string }> }) {
+
+/** The window a shop asks for, from the address: `?page=2` is the second one. */
+function wantedPage(value: string | string[] | undefined): number {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const parsed = Number.parseInt(raw ?? "1", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
+export default async function ArabicSellerPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ page?: string | string[] }>;
+}) {
   const { id } = await params;
+  const { page } = await searchParams;
   const seller = await liveSeller(id);
   if (!seller) notFound();
 
   // للمتجر عنوان قصير الآن، وهو العنوان المطبوع على ملصقه: هذه الصفحة تحوّل إليه تحويلًا دائمًا.
   if (seller.type === "Bookstore" && seller.slug) permanentRedirect(`/s/${encodeURIComponent(seller.slug)}`);
 
-  const listings = await liveListingsBySeller(seller.id);
+  const stock = await liveListingsBySeller(seller.id, wantedPage(page));
   const places = await liveLocations();
   // The API stores the English name; the reference knows the Arabic one. Same rule as the book page.
   const place = (name: string | null | undefined) => {
@@ -66,7 +81,7 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
   for (const governorate of places.governorates) placeNames.set(governorate.name, governorate.nameAr || governorate.name);
   // A bookshop gets the storefront, in Arabic, with the same Arabic place names the profile uses.
   if (seller.type === "Bookstore") {
-    return <Storefront seller={seller} listings={listings} locale="ar" placeNames={placeNames} />;
+    return <Storefront seller={seller} stock={stock} locale="ar" placeNames={placeNames} />;
   }
 
   const joined = seller.joinedAt
@@ -111,19 +126,19 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
 
       <section className="mt-10">
         <div className="flex items-end justify-between gap-4">
-          <h2 className={sectionTitle}>{listingCount(listings.length)}</h2>
+          <h2 className={sectionTitle}>{listingCount(stock.listings.length)}</h2>
           <Link href="/browse" className={cx(pillBase, pillSize.sm, pill.oatmeal)}>
             {t("ar", "seller.browseAll")}
           </Link>
         </div>
 
-        {listings.length === 0 ? (
+        {stock.listings.length === 0 ? (
           <p className="mt-4 rounded-none bg-oatmeal px-5 py-8 text-center text-[13.5px] text-taupe">
             {t("ar", "seller.emptySeller")}
           </p>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {listings.map((book) => (
+            {stock.listings.map((book) => (
               <BookCard key={book.id} book={book} placeNames={placeNames} />
             ))}
           </div>

@@ -27,8 +27,23 @@ export async function generateMetadata({
   };
 }
 
-export default async function ShopPage({ params }: { params: Promise<{ slug: string }> }) {
+
+/** The window a shop asks for, from the address: `?page=2` is the second one. */
+function wantedPage(value: string | string[] | undefined): number {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const parsed = Number.parseInt(raw ?? "1", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
+export default async function ShopPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ page?: string | string[] }>;
+}) {
   const { slug } = await params;
+  const { page } = await searchParams;
   const seller = await liveSellerBySlug(slug);
   if (!seller) notFound();
 
@@ -36,6 +51,6 @@ export default async function ShopPage({ params }: { params: Promise<{ slug: str
   // belong, and it is the only place that has one.
   if (!seller.slug) permanentRedirect(`/en/sellers/${seller.id}`);
 
-  const listings = await liveListingsBySeller(seller.id);
-  return <Storefront seller={seller} listings={listings} locale="en" />;
+  const stock = await liveListingsBySeller(seller.id, wantedPage(page));
+  return <Storefront seller={seller} stock={stock} locale="en" />;
 }
