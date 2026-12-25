@@ -1,4 +1,4 @@
-import type { BrowseParams } from "@/lib/browse";
+import { parseSort, type BrowseParams, type SortChoice } from "@/lib/browse";
 
 const CONDITION_IDS: Record<string, string> = {
   New: "NEW",
@@ -20,11 +20,23 @@ const LANGUAGE_IDS: Record<string, string> = {
   German: "de",
 };
 
-const SORTS: Record<string, string> = {
-  newest: "newest",
-  "price-asc": "price_asc",
-  "price-desc": "price_desc",
-};
+/**
+ * The order name the API is asked for: one name per choice, so the button and the list can never
+ * disagree.
+ *
+ * All eight are sent now, because the API answers all eight. It used to answer only newest,
+ * price_asc and price_desc, and this function quietly asked for newest whenever the reader picked
+ * page count, publication date or oldest first: the button said one order and the list showed
+ * another. That fallback is gone, and a key the API has not heard of is a bug to fix rather than
+ * something to paper over.
+ *
+ * What has not changed is the layer that keeps a reader on the page: an unreadable ?sort= in the
+ * address bar is still the default order (see parseSort in lib/browse.ts), never an error.
+ */
+export function apiSort(choice: SortChoice): string {
+  if (choice.key === "recent") return choice.direction === "desc" ? "newest" : "oldest";
+  return `${choice.key}_${choice.direction}`;
+}
 
 export interface ApiQueryOptions {
   page?: number;
@@ -53,7 +65,7 @@ export function toApiQuery(params: BrowseParams, options: ApiQueryOptions = {}):
   set("sellerType", params.sellerType?.toUpperCase());
   set("minPrice", params.min);
   set("maxPrice", params.max);
-  set("sort", params.sort ? SORTS[params.sort] : undefined);
+  set("sort", params.sort ? apiSort(parseSort(params.sort)) : undefined);
   set("genreId", params.genre ? options.genreIds?.get(params.genre) : undefined);
   set("governorateId", options.governorateId);
   set("districtId", options.districtId);

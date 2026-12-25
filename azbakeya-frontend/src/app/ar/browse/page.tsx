@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { Filters } from "@/components/Filters";
 import { Pagination } from "@/components/Pagination";
 import { SearchBar } from "@/components/SearchBar";
-import { SortSelect } from "@/components/SortSelect";
+import { SortMenu } from "@/components/SortMenu";
 import { XIcon } from "@/components/icons";
 import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
@@ -16,10 +16,10 @@ import {
 
   PAGE_SIZE,
   activeFilterChips,
-  buildQuery,
   describeDropped,
-  readParam,
   resolveBrowseParams,
+  buildQuery,
+  readParam,
   type BrowseParams,
 } from "@/lib/browse";
 
@@ -125,10 +125,7 @@ export default async function ArabicBrowsePage({
 
   // Every filter value is resolved before anything reads it: what the page draws a chip from and
   // what it asks the API for are the same object, so the count and the chips cannot disagree.
-  const resolved = resolveBrowseParams(params, {
-    genres,
-    governorates: locations.governorates,
-  });
+  const resolved = resolveBrowseParams(params, { genres, governorates: locations.governorates });
   const filters = resolved.params;
   const governorate = filters.governorate
     ? locations.governorates.find((g) => g.name === filters.governorate)
@@ -152,8 +149,7 @@ export default async function ArabicBrowsePage({
   );
 
   const totalPages = Math.max(1, Math.ceil(live.total / PAGE_SIZE));
-  // A page past the end is not an empty catalogue. Send the reader to the last real page, filters
-  // and all, instead of telling them nothing matched while the header says how many books there are.
+  // A page past the end is not an empty catalogue. Send the reader to the last real page.
   if (page > totalPages) {
     redirect(`/browse${buildQuery(filters, { page: totalPages > 1 ? String(totalPages) : undefined })}`);
   }
@@ -164,6 +160,7 @@ export default async function ArabicBrowsePage({
   const rangeFrom = Math.min((page - 1) * PAGE_SIZE + 1, live.total);
   const rangeTo = Math.min(page * PAGE_SIZE, live.total);
   const chips = activeFilterChips(filters);
+
 
   return (
     <div className="shell section phone-section pb-16">
@@ -183,7 +180,7 @@ export default async function ArabicBrowsePage({
           {chips.map((chip) => (
             <li key={chip.key}>
               <Link
-                href={`/browse${buildQuery(params, {
+                href={`/browse${buildQuery(filters, {
                   [chip.key]: undefined,
                   page: undefined,
                 })}`}
@@ -227,7 +224,7 @@ export default async function ArabicBrowsePage({
               )}
             </p>
             <div className="flex shrink-0 items-center gap-3">
-              <SortSelect params={filters} />
+              <SortMenu params={filters} />
               {/* the phone: the view control rides the count line instead of a row of its own */}
               <CatalogueViewToggle size="sm" className="lg:hidden" />
             </div>

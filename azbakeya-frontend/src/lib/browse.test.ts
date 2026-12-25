@@ -63,7 +63,11 @@ test("a page that is not a page number is dropped, so the catalogue shows page o
   assert.equal(resolveBrowseParams({ page: "abc" }, refs).params.page, undefined);
 });
 
-test("an unknown sort falls back to the default rather than being sent to the API", () => {
-  assert.equal(resolveBrowseParams({ sort: "nonsense" }, refs).params.sort, undefined);
+// Sort is not the resolver's job any more: the sort control parses its own value and an unreadable
+// one is the default order, never an error page (parseSort in this file). The resolver leaves it
+// alone so the two cannot disagree about what a value means.
+test("the resolver leaves sort to the sort control", () => {
+  assert.equal(resolveBrowseParams({ sort: "nonsense" }, refs).params.sort, "nonsense");
   assert.equal(resolveBrowseParams({ sort: "price-asc" }, refs).params.sort, "price-asc");
+  assert.deepEqual(resolveBrowseParams({ sort: "nonsense" }, refs).dropped, []);
 });
