@@ -34,7 +34,7 @@ function isSessionOnly(pathname: string): boolean {
  * - /ar and /ar/* -> 301 permanent redirect to / and /* (preserves query string & SEO equity).
  * - /en and /en/* -> internally rewritten to the English bare route tree with x-locale="en".
  * - Translated bare paths (/, /browse, /books/[id], ...) -> internally rewritten to /ar... with x-locale="ar".
- * - English-only paths (/admin, /dashboard/store, /sell/photo) -> pass through with x-locale="en".
+ * - English-only paths (/admin) -> pass through with x-locale="en".
  */
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

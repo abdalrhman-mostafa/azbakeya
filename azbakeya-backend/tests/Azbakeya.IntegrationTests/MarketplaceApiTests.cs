@@ -214,6 +214,16 @@ public class MarketplaceApiTests : IClassFixture<ApiFactory>
         var byText = await client.GetFromJsonAsync<JsonElement>($"/api/listings?q={Uri.EscapeDataString(marker)}");
         Assert.True(byText.GetProperty("total").GetInt32() >= 1);
 
+        // A reader who types a word from the middle of a title is looking for the book, not for a
+        // word that starts the title. Prefix matching alone found nothing here.
+        var middle = marker[6..];
+        var byMiddle = await client.GetFromJsonAsync<JsonElement>($"/api/listings?q={Uri.EscapeDataString(middle)}");
+        Assert.True(byMiddle.GetProperty("total").GetInt32() >= 1);
+
+        // And a wildcard character is a character, not an instruction to return the catalogue.
+        var wildcard = await client.GetFromJsonAsync<JsonElement>("/api/listings?q=%25");
+        Assert.Equal(0, wildcard.GetProperty("total").GetInt32());
+
         var tooCheap = await client.GetFromJsonAsync<JsonElement>("/api/listings?minPrice=999999");
         Assert.Equal(0, tooCheap.GetProperty("total").GetInt32());
 

@@ -414,9 +414,11 @@ public sealed class ListingRepository : IListingRepository
             // catalogue is small enough to scan; a pg_trgm index on core.normalize_ar(title) is the
             // follow-up if it ever is not.
             clauses.Add("(l.search_vector @@ core.to_prefix_tsquery(@text)"
-                + " or core.normalize_ar(l.title) like '%' || core.normalize_ar(@text) || '%'"
-                + " or core.normalize_ar(coalesce(l.author_text, '')) like '%' || core.normalize_ar(@text) || '%')");
+                + " or core.normalize_ar(l.title) like '%' || core.normalize_ar(@contains) || '%' escape '\\'"
+                + " or core.normalize_ar(coalesce(l.author_text, '')) like '%' || core.normalize_ar(@contains) || '%' escape '\\')");
             p.Add("text", query.Text);
+            // A reader who types % or _ is looking for that character, not asking for every row.
+            p.Add("contains", query.Text.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_"));
         }
 
         if (query.SellerId is { } sellerId) { clauses.Add("l.seller_id = @sellerId"); p.Add("sellerId", sellerId); }
