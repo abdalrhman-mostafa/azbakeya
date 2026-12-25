@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import sharp from "sharp";
 import { isAllowedCoverUrl } from "@/lib/covers";
 
 /**
@@ -18,6 +19,14 @@ const TIMEOUT_MS = 5000;
 const CACHE_SECONDS = 60 * 60 * 24 * 30;
 const MISS_SECONDS = 60 * 60;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"]);
+/** The widths a page draws a cover at: a row, a card, and the detail page. */
+const WIDTHS = new Set([160, 400, 640]);
+
+/** The width a page asked for, or the original when it asked for none. */
+function wantedWidth(value: string | null): number | null {
+  const width = Number.parseInt(value ?? "", 10);
+  return WIDTHS.has(width) ? width : null;
+}
 
 export async function GET(request: NextRequest) {
   const raw = request.nextUrl.searchParams.get("u");
@@ -56,6 +65,27 @@ export async function GET(request: NextRequest) {
       status: 404,
       headers: { "cache-control": `public, max-age=${MISS_SECONDS}` },
     });
+  }
+
+  // A card asks for 400px of an original that is often 800, which is the whole point of the width:
+  // the reader gets the picture the card draws, not the master behind it. A failed resize falls
+  // back to the original rather than to no cover.
+  const width = wantedWidth(request.nextUrl.searchParams.get("w"));
+  if (width) {
+    try {
+      const resized = await sharp(Buffer.from(bytes))
+        .resize({ width, withoutEnlargement: true })
+        .webp({ quality: 68 })
+        .toBuffer();
+      return new Response(new Uint8Array(resized), {
+        headers: {
+          "content-type": "image/webp",
+          "cache-control": `public, max-age=${CACHE_SECONDS}, immutable`,
+        },
+      });
+    } catch {
+      // serve the original below
+    }
   }
 
   return new Response(bytes, {

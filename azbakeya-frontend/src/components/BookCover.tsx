@@ -57,7 +57,7 @@ const FRAME = {
  * CSS px wide, so 400 is already more than a 1.5x screen needs; the API refuses any width that is
  * not one of these three.
  */
-const UPLOAD_WIDTH: Record<SizeKey, number> = { S: 160, M: 200, L: 400 };
+const UPLOAD_WIDTH: Record<SizeKey, number> = { S: 160, M: 400, L: 400 };
 
 export function coverSources({
   coverUrl,
@@ -95,8 +95,9 @@ export function coverSources({
     sources.push(`/covers/${clean}?s=${scale}`);
   } else if (coverUrl) {
     // No ISBN to resolve by, but we know the address: fetch it once through our own route rather
-    // than pointing the browser and every crawler at the image host.
-    sources.push(`/covers/remote?u=${encodeURIComponent(coverUrl)}`);
+    // than pointing the browser and every crawler at the image host. The width is the width the
+    // card draws, so a 400px card is not sent the 800px original.
+    sources.push(`/covers/remote?u=${encodeURIComponent(coverUrl)}&w=${UPLOAD_WIDTH[scale]}`);
   } else {
     const named = title?.trim();
     if (named) {
@@ -115,7 +116,7 @@ export function coverSources({
  */
 const PIXELS: Record<SizeKey, { width: number; height: number }> = {
   S: { width: 160, height: 240 },
-  M: { width: 200, height: 300 },
+  M: { width: 400, height: 600 },
   L: { width: 640, height: 960 },
 };
 

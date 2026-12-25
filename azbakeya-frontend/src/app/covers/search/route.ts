@@ -5,7 +5,7 @@ import {
   isKnown,
   resolveTitleCover,
   sizeOf,
-  titleKey,
+  titleCacheKey,
   titleWords,
 } from "@/lib/covers";
 
@@ -34,10 +34,10 @@ export async function GET(request: NextRequest) {
   }
 
   const size = sizeOf(request.nextUrl.searchParams.get("s"));
-  const key = titleKey(title, author);
+  const key = titleCacheKey(title, author, size);
 
   // Same rule as the ISBN route: only a lookup that will reach an upstream spends the budget.
   if (!(await isKnown(key)) && !allow("covers", request, COVER_MISS_BUDGET)) return tooManyRequests();
 
-  return coverResponse(await resolveTitleCover(title, author), size, key);
+  return coverResponse(await resolveTitleCover(title, author, size), size, key);
 }

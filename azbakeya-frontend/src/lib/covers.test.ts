@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { authorMatches, firstCover, normaliseTitle, titleMatches, titleWords } from "./covers.ts";
+import { authorMatches, firstCover, isbnCacheKey, normaliseTitle, sizeOf, titleCacheKey, titleMatches, titleWords } from "./covers.ts";
 
 /**
  * The title matcher is the only thing standing between a listing and someone else's cover, so it is
@@ -83,4 +83,22 @@ test("a source that failed still ends the chain without an answer", async () => 
     { source: "google-books", run: async () => ({ kind: "unknown" as const }) },
   ]);
   assert.deepEqual(answer, { cover: null, definite: false });
+});
+
+/**
+ * The cache key carries the size class, so the small image a card resolves is never handed to the
+ * detail page, which draws its cover three times as wide.
+ */
+test("a card's cover and a detail page's cover are separate cache entries", () => {
+  assert.notEqual(isbnCacheKey("9789953874630", "M"), isbnCacheKey("9789953874630", "L"));
+  assert.notEqual(
+    titleCacheKey("بين القصرين", "نجيب محفوظ", "S"),
+    titleCacheKey("بين القصرين", "نجيب محفوظ", "L"),
+  );
+  // The same size class shares one entry: a row and a card ask upstream for the same image.
+  assert.equal(isbnCacheKey("9789953874630", "S"), isbnCacheKey("9789953874630", "M"));
+  assert.equal(sizeOf("M"), "M");
+  assert.equal(sizeOf("L"), "L");
+  assert.equal(sizeOf(null), "L");
+  assert.equal(sizeOf("nonsense"), "L");
 });

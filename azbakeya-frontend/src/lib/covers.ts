@@ -101,9 +101,25 @@ const QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
  */
 export const SIZES = {
   S: { width: 160, quality: 60 },
-  M: { width: 200, quality: 60 },
+  // A grid card is drawn between 170 and 265 CSS px wide, so 200 was a soft image even on a plain
+  // screen and worse on a phone: 400 is the width a card asks for now, and the upstream is asked
+  // for a smaller image than the large master it used to download for every card.
+  M: { width: 400, quality: 68 },
   L: { width: 640, quality: 72 },
 } as const;
+
+/**
+ * Which upstream rendering a size needs. `small` is the thumbnail a row or a card draws; `large` is
+ * the detail page's cover, the only one that needs the biggest image an upstream has.
+ *
+ * It is part of the cache key, because the bytes differ: without it a card's small image would be
+ * served to the detail page, which would then show a 180px cover at 264px.
+ */
+type Upstream = "small" | "large";
+
+function upstreamOf(size: SizeKey): Upstream {
+  return size === "L" ? "large" : "small";
+}
 
 export type SizeKey = keyof typeof SIZES;
 
@@ -111,8 +127,8 @@ export type { CoverSource };
 
 export type Cover = { bytes: Buffer; source: CoverSource };
 
-/** What the chain decided, and whether that decision is a fact or a failure to find out. */
-export type CoverAnswer = { cover: Cover | null; definite: boolean };
+/** What the chain decided, whether that decision is a fact or a failure, and whether it was remembered. */
+export type CoverAnswer = { cover: Cover | null; definite: boolean; cached?: boolean };
 
 /**
  * What one upstream said. The difference between the last two is the whole point: a book with no
@@ -325,7 +341,13 @@ export async function firstCover(sources: Source[]): Promise<CoverAnswer> {
 /** Runs one lookup per key, sharing an in-flight request and remembering the answer on disk. */
 async function resolve(key: string, sources: () => Source[]): Promise<CoverAnswer> {
   const stored = await readCover(key);
-  if (stored) return { cover: stored.bytes ? { bytes: stored.bytes, source: stored.source ?? "open-library" } : null, definite: true };
+  if (stored) {
+    return {
+      cover: stored.bytes ? { bytes: stored.bytes, source: stored.source ?? "open-library" } : null,
+      definite: true,
+      cached: true,
+    };
+  }
 
   const held = failedUntil.get(key);
   if (held !== undefined && held > Date.now()) return { cover: null, definite: false };
@@ -356,9 +378,17 @@ async function resolve(key: string, sources: () => Source[]): Promise<CoverAnswe
   return work;
 }
 
-async function fromOpenLibraryIsbn(isbn: string): Promise<Attempt> {
+async function fromOpenLibraryIsbn(isbn: string, size: SizeKey): Promise<Attempt> {
   if (!isValidIsbn(isbn)) return { kind: "none" };
-  return fetchImage(`https://covers.openlibrary.org/b/isbn/${encodeURIComponent(isbn)}-L.jpg?default=false`);
+  const at = (letter: string) =>
+    `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(isbn)}-${letter}.jpg?default=false`;
+  // The same cover at another resolution is still the same cover, so asking small first and large
+  // second cannot put a different book's picture on the listing. A card asks for -M; the detail
+  // page, which draws 264px, asks for -L.
+  const [first, second] = upstreamOf(size) === "small" ? ["M", "L"] : ["L", "M"];
+  const small = await fetchImage(at(first));
+  if (small.kind !== "none") return small;
+  return fetchImage(at(second));
 }
 
 interface GoogleVolume {
@@ -370,16 +400,21 @@ interface GoogleVolume {
   };
 }
 
-/** Ask for the largest rendering of the same image, and over https. */
-function largestThumbnail(thumbnail: string): string {
+/**
+ * The same image over https, at the zoom the page needs. Google's own thumbnail is a small one; a
+ * card asks for that rather than for the largest rendering, and only the detail page asks for
+ * zoom=0, which is the biggest picture Google will give.
+ */
+function sizedThumbnail(thumbnail: string, size: SizeKey): string {
   return thumbnail
     .replace(/^http:\/\//i, "https://")
-    .replace(/&zoom=\d/, "&zoom=0")
+    .replace(/&zoom=\d/, upstreamOf(size) === "small" ? "&zoom=1" : "&zoom=0")
     .replace(/&edge=curl/, "");
 }
 
 async function googleVolumes(
   query: string,
+  size: SizeKey,
 ): Promise<{ items: GoogleVolume[] | null; failed: boolean; skipped: boolean }> {
   // A spent quota is not this book's answer. Saying so lets the other source's "no cover" stand,
   // and a miss that is a fact is one the browser and the disk are allowed to remember.
@@ -424,9 +459,9 @@ async function googleVolumes(
   }
 }
 
-async function fromGoogleBooksIsbn(isbn: string): Promise<Attempt> {
+async function fromGoogleBooksIsbn(isbn: string, size: SizeKey): Promise<Attempt> {
   if (!isValidIsbn(isbn)) return { kind: "none" };
-  const { items, failed, skipped } = await googleVolumes(`isbn:${isbn}`);
+  const { items, failed, skipped } = await googleVolumes(`isbn:${isbn}`, size);
   if (!items) return skipped ? { kind: "silent" } : failed ? { kind: "unknown" } : { kind: "none" };
 
   for (const item of items) {
@@ -443,7 +478,7 @@ async function fromGoogleBooksIsbn(isbn: string): Promise<Attempt> {
     const thumbnail = info.imageLinks?.thumbnail ?? info.imageLinks?.smallThumbnail;
     if (!thumbnail) continue;
 
-    const attempt = await fetchImage(largestThumbnail(thumbnail));
+    const attempt = await fetchImage(sizedThumbnail(thumbnail, size));
     if (attempt.kind === "cover") return attempt;
   }
 
@@ -554,7 +589,7 @@ interface OpenLibraryDoc {
   cover_i?: number;
 }
 
-async function fromOpenLibrarySearch(title: string, author: string | null): Promise<Attempt> {
+async function fromOpenLibrarySearch(title: string, author: string | null, size: SizeKey): Promise<Attempt> {
   const term = author ? `${title} ${author}` : title;
   try {
     const response = await fetch(
@@ -587,10 +622,14 @@ async function fromOpenLibrarySearch(title: string, author: string | null): Prom
       if (!titleMatches(title, doc.title)) continue;
       if (!authorMatches(author, doc.author_name?.[0])) continue;
 
-      const attempt = await fetchImage(
-        `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg?default=false`,
-      );
-      if (attempt.kind === "cover") return attempt;
+      const [first, second] = upstreamOf(size) === "small" ? ["M", "L"] : ["L", "M"];
+      for (const letter of [first, second]) {
+        const attempt = await fetchImage(
+          `https://covers.openlibrary.org/b/id/${doc.cover_i}-${letter}.jpg?default=false`,
+        );
+        if (attempt.kind === "cover") return attempt;
+        if (attempt.kind === "unknown") return attempt;
+      }
     }
     return { kind: "none" };
   } catch {
@@ -598,11 +637,11 @@ async function fromOpenLibrarySearch(title: string, author: string | null): Prom
   }
 }
 
-async function fromGoogleBooksSearch(title: string, author: string | null): Promise<Attempt> {
+async function fromGoogleBooksSearch(title: string, author: string | null, size: SizeKey): Promise<Attempt> {
   const safeTitle = title.replace(/["\r\n]/g, " ").trim();
   const safeAuthor = author?.replace(/["\r\n]/g, " ").trim() || null;
   const query = safeAuthor ? `intitle:"${safeTitle}" inauthor:"${safeAuthor}"` : `intitle:"${safeTitle}"`;
-  const { items, failed, skipped } = await googleVolumes(query);
+  const { items, failed, skipped } = await googleVolumes(query, size);
   if (!items) return skipped ? { kind: "silent" } : failed ? { kind: "unknown" } : { kind: "none" };
 
   for (const item of items) {
@@ -614,7 +653,7 @@ async function fromGoogleBooksSearch(title: string, author: string | null): Prom
     const thumbnail = info.imageLinks?.thumbnail ?? info.imageLinks?.smallThumbnail;
     if (!thumbnail) continue;
 
-    const attempt = await fetchImage(largestThumbnail(thumbnail));
+    const attempt = await fetchImage(sizedThumbnail(thumbnail, size));
     if (attempt.kind === "cover") return attempt;
   }
 
@@ -622,18 +661,18 @@ async function fromGoogleBooksSearch(title: string, author: string | null): Prom
 }
 
 /** Open Library by ISBN, Google Books by ISBN. */
-export function resolveIsbnCover(isbn: string): Promise<CoverAnswer> {
-  return resolve(isbnKey(isbn), () => [
-    { source: "open-library", run: () => fromOpenLibraryIsbn(isbn) },
-    { source: "google-books", run: () => fromGoogleBooksIsbn(isbn) },
+export function resolveIsbnCover(isbn: string, size: SizeKey = "L"): Promise<CoverAnswer> {
+  return resolve(isbnCacheKey(isbn, size), () => [
+    { source: "open-library", run: () => fromOpenLibraryIsbn(isbn, size) },
+    { source: "google-books", run: () => fromGoogleBooksIsbn(isbn, size) },
   ]);
 }
 
 /** Open Library by title and author, Google Books by title and author. */
-export function resolveTitleCover(title: string, author: string | null): Promise<CoverAnswer> {
-  return resolve(titleKey(title, author), () => [
-    { source: "open-library", run: () => fromOpenLibrarySearch(title, author) },
-    { source: "google-books", run: () => fromGoogleBooksSearch(title, author) },
+export function resolveTitleCover(title: string, author: string | null, size: SizeKey = "L"): Promise<CoverAnswer> {
+  return resolve(titleCacheKey(title, author, size), () => [
+    { source: "open-library", run: () => fromOpenLibrarySearch(title, author, size) },
+    { source: "google-books", run: () => fromGoogleBooksSearch(title, author, size) },
   ]);
 }
 
@@ -662,6 +701,9 @@ export async function coverResponse(
   size: SizeKey,
   key: string,
 ): Promise<Response> {
+  // Which side of the cache answered, so a cache that has quietly stopped working can be seen from
+  // outside with one request instead of guessed at.
+  const state = answer.cached ? "hit" : "miss";
   if (!answer.cover) {
     // A miss that an upstream confirmed is worth remembering in the browser; one that comes from a
     // timeout is not, or the browser would keep the plate after a single slow second.
@@ -669,6 +711,7 @@ export async function coverResponse(
       status: 404,
       headers: {
         "cache-control": answer.definite ? `public, max-age=${MISS_SECONDS}` : "no-store",
+        "x-cover-cache": state,
       },
     });
   }
@@ -693,12 +736,23 @@ export async function coverResponse(
     headers: {
       "content-type": "image/webp",
       "cache-control": `public, max-age=${CACHE_SECONDS}, immutable`,
+      "x-cover-cache": state,
     },
   });
 }
 
 export function isbnKey(isbn: string): string {
   return `isbn:${isbn}`;
+}
+
+/** The cache key of one book's cover at the size class a page asked for. */
+export function isbnCacheKey(isbn: string, size: SizeKey): string {
+  return `${isbnKey(isbn)}:${upstreamOf(size)}`;
+}
+
+/** The cache key of one title's cover at the size class a page asked for. */
+export function titleCacheKey(title: string, author: string | null, size: SizeKey): string {
+  return `${titleKey(title, author)}:${upstreamOf(size)}`;
 }
 
 export function titleKey(title: string, author: string | null): string {

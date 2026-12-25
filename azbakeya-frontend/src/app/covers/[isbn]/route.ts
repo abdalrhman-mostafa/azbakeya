@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { COVER_MISS_BUDGET, allow, tooManyRequests } from "@/lib/rate-limit";
-import { coverResponse, isKnown, isbnKey, resolveIsbnCover, sizeOf } from "@/lib/covers";
+import { coverResponse, isbnCacheKey, isKnown, resolveIsbnCover, sizeOf } from "@/lib/covers";
 
 /**
  * Cover images by ISBN.
@@ -43,11 +43,11 @@ export async function GET(
   }
 
   const size = sizeOf(request.nextUrl.searchParams.get("s"));
-  const key = isbnKey(clean);
+  const key = isbnCacheKey(clean, size);
 
   // Before any upstream call: an ISBN this instance has never seen costs two requests to Google
   // Books and Open Library, and their quota is not ours to spend on a loop.
   if (!(await isKnown(key)) && !allow("covers", request, COVER_MISS_BUDGET)) return tooManyRequests();
 
-  return coverResponse(await resolveIsbnCover(clean), size, key);
+  return coverResponse(await resolveIsbnCover(clean, size), size, key);
 }

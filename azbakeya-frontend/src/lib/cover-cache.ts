@@ -57,16 +57,47 @@ function defaultDir(): string {
   return process.env.COVER_CACHE_DIR?.trim() || path.join(os.tmpdir(), "azbakeya-covers");
 }
 
+/**
+ * Whether this directory can actually be written, which `mkdir` alone does not answer.
+ *
+ * A Docker named volume is created root-owned, and the container runs as `node`, so
+ * `/var/cache/azbakeya-covers` exists, `mkdir` succeeds, and every write inside it fails. That was
+ * the whole cache, switched off in production and on in development, with nothing in the log to say
+ * so: the shop asked Open Library for the same covers on every page view. So the directory is
+ * proved with a real write before it is trusted.
+ */
+async function writable(place: string): Promise<boolean> {
+  try {
+    await fs.mkdir(place, { recursive: true });
+    const probe = path.join(place, `.probe-${process.pid}-${Math.random().toString(16).slice(2)}`);
+    await fs.writeFile(probe, "ok");
+    await fs.rm(probe, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function dir(): Promise<string> {
   if (root !== null) return root;
   const wanted = defaultDir();
-  try {
-    await fs.mkdir(wanted, { recursive: true });
+  if (await writable(wanted)) {
     root = wanted;
-  } catch {
-    // A read-only or full filesystem: covers still resolve, they are just not remembered.
-    root = "";
+    return root;
   }
+  // The configured place is not ours to write. A cache that lives only as long as the container is
+  // worth much more than no cache, and saying so once is how a misconfigured volume gets noticed.
+  const fallback = path.join(os.tmpdir(), "azbakeya-covers");
+  if (fallback !== wanted && (await writable(fallback))) {
+    console.warn(
+      `[covers] ${wanted} is not writable; resolved covers are cached in ${fallback} instead, ` +
+        "which a redeploy does not keep.",
+    );
+    root = fallback;
+    return root;
+  }
+  console.warn("[covers] no writable cover cache: every cover is resolved from upstream on every request.");
+  root = "";
   return root;
 }
 

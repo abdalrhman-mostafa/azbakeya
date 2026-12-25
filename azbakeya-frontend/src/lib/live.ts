@@ -512,10 +512,18 @@ export interface SellerStock {
 /** One page of a seller's public catalogue. */
 export async function liveListingsBySeller(sellerId: string, page = 1): Promise<SellerStock> {
   const wanted = Math.max(1, Math.floor(page) || 1);
-  const body = await apiGet<PagedResponse<ApiListing>>(
-    `/api/listings?sellerId=${sellerId}&pageSize=${STORE_PAGE_SIZE}&page=${wanted}`,
-  );
+  const at = (which: number) =>
+    `/api/listings?sellerId=${sellerId}&pageSize=${STORE_PAGE_SIZE}&page=${which}`;
+  let body = await apiGet<PagedResponse<ApiListing>>(at(wanted));
   if (!body) return { listings: [], total: 0, page: wanted, totalPages: 1 };
+
+  // `?page=9` on a three-page shop is the last page, not an empty grid that calls itself page nine.
+  const totalPages = Math.max(1, body.totalPages);
+  if (wanted > totalPages) {
+    const last = await apiGet<PagedResponse<ApiListing>>(at(totalPages));
+    if (last) body = last;
+  }
+
   const names = await referenceData();
   return {
     listings: body.items.map((item) => toBookListing(item, names)),

@@ -42,6 +42,11 @@ COPY --from=build /app/public ./public
 # next start reads the config for the rewrites and headers at boot.
 COPY --from=build /app/next.config.ts ./next.config.ts
 
+# The cover cache directory, owned by the user the site runs as. A named volume is created
+# root-owned, and a directory this user cannot write is a cache that silently remembers nothing:
+# the shop went back to Open Library for the same covers on every page view.
+RUN mkdir -p /var/cache/azbakeya-covers && chown -R node:node /var/cache/azbakeya-covers
+
 # The same rule as the API image: never root.
 USER node
 EXPOSE 3000
