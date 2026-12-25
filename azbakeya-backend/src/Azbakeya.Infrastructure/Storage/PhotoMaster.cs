@@ -27,6 +27,14 @@ public static class PhotoMaster
     /// <summary>WebP at 80 is visually indistinguishable from the original at a tenth of the bytes.</summary>
     public const int Quality = 80;
 
+    /// <summary>
+    /// The most pixels a photo may declare: 40 megapixels, above every phone camera that photographs
+    /// books and far below what would hurt the host. The size comes out of the file, and a 5 MiB file
+    /// can declare 20000x20000 — a 1.6 GB bitmap at the moment of allocation, before any resize.
+    /// A file that declares more is served as it arrived, like one the decoder cannot read.
+    /// </summary>
+    private const long MaxPixels = 40_000_000;
+
     public const string ContentType = "image/webp";
     public const string Extension = ".webp";
 
@@ -81,6 +89,13 @@ public static class PhotoMaster
         // phone is usually portrait.
         using var codec = SKCodec.Create(new SKMemoryStream(source));
         if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0) return null;
+
+        // The dimensions come out of the file, and a file is only bounded by the upload cap: a 5 MiB
+        // PNG can declare 20000x20000, which is a 1.6 GB bitmap the moment it is allocated, before
+        // any resize. Three of those under the semaphore is a dead API on a host with no memory
+        // limit. A photograph of a book has no business being larger than this, so the declared size
+        // is refused before anything is allocated rather than after the host has fallen over.
+        if ((long)codec.Info.Width * codec.Info.Height > MaxPixels) return null;
 
         using var decoded = new SKBitmap(codec.Info);
         var read = codec.GetPixels(decoded.Info, decoded.GetPixels());

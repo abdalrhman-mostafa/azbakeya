@@ -209,6 +209,33 @@ for svc in "${SERVICES[@]}"; do
   fi
 done
 
+# Caddy's config is a file it reads at boot, so "did this deploy change it" is a question about the
+# bytes, not about the image. The hash of the file that was last loaded lives beside the image set.
+reload_caddy() {
+  local want
+  want="$(sha256sum Caddyfile | cut -d' ' -f1)"
+  if [ "$want" = "$(cat .caddyfile.sha 2>/dev/null || true)" ]; then
+    log "the Caddyfile is unchanged since it was last loaded; caddy keeps running"
+    return 0
+  fi
+  log "the Caddyfile changed; asking caddy to load it"
+  if "${COMPOSE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1 | sed 's/^/  /'; then
+    printf '%s\n' "$want" > .caddyfile.sha
+    log "caddy reloaded: the edge is running the Caddyfile from this deploy"
+    return 0
+  fi
+  # A reload can be refused for a reason a restart would not (a syntax error is both, but a busy
+  # admin endpoint is only the former). A restart of one container is cheap and keeps the certs in
+  # the volume, so it is the fallback rather than a reason to leave the edge stale.
+  log "caddy could not reload; recreating it instead"
+  if "${COMPOSE[@]}" up -d --no-build --force-recreate caddy; then
+    printf '%s\n' "$want" > .caddyfile.sha
+    log "caddy recreated: the edge is running the Caddyfile from this deploy"
+    return 0
+  fi
+  return 1
+}
+
 api_restarted=0
 for svc in "${changed[@]+"${changed[@]}"}"; do
   if [ "$svc" = api ]; then api_restarted=1; fi
@@ -226,6 +253,13 @@ else
   log "every service is already running the images for $DEPLOY_SHA; nothing to restart"
   started=1
 fi
+
+# 5. The edge. Caddy reads its Caddyfile once, when its container starts, and a deploy never touches
+# that container: it recreates api, worker and frontend only. Every change to the edge config since
+# caddy last started was therefore inert - /health/report went on answering from Kestrel long after
+# the file began refusing it, and the request_body caps in the same file were not in force either.
+# The hash is kept beside the images so a deploy that did not change the file leaves the proxy alone.
+reload_caddy || log "the edge config is stale; the site is still serving, so this does not fail the deploy"
 
 if [ "$started" -eq 1 ] && wait_for_health; then
   log "healthy: $DEPLOY_SHA is serving"

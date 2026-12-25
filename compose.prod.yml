@@ -67,6 +67,12 @@ services:
 
   api:
     logging: *default-logging
+    # The API decodes photographs, and the size of a bitmap is decided by the file rather than by the
+    # upload cap. PhotoMaster now refuses anything that declares more than 40 megapixels, but the
+    # limit belongs here as well: without one, a decoder that goes wrong takes the whole instance with
+    # it, and the other containers on it. 1.5 GB is room for the stack, the cache and three decodes at
+    # once with slack, and small enough that the kernel kills this container rather than the host.
+    mem_limit: 1536m
     # See the note at the top: set by the deploy, empty for a local build.
     image: ${API_IMAGE:-azbakeya-api:local}
     build:
