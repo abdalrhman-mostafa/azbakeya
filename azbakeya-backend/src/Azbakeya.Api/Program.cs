@@ -105,15 +105,20 @@ builder.Services.AddSingleton<IObjectStorage>(services =>
 {
     var r2 = new S3ObjectStorage(config);
 
-    // Photos are read through this API, never from the bucket: the bucket is private, so a cover
-    // URL pointing at it answers 403 for every card in the catalogue. A deployment that still sets
-    // Storage__PublicBaseUrl is ignored, and one line at boot is cheaper than a broken image per
-    // listing. Remove the variable when the next deploy touches that environment file.
+    // Photos are read through this API, never from the bucket, so the bucket's permissions cannot
+    // break a card in the catalogue. A deployment that still sets Storage__PublicBaseUrl is ignored,
+    // and one line at boot is cheaper than a broken image per listing. Remove the variable when the
+    // next deploy touches that environment file.
+    //
+    // Reading through the API is not the same as the bucket being private. On 2026-12-25 this bucket
+    // answered anonymous GetObject for every object it held, listing photos and database dumps
+    // alike, and this comment used to claim otherwise. What keeps photos off the open internet is
+    // the bucket's own policy and Block Public Access settings, and nothing in this application.
     var ignoredBase = config["Storage:PublicBaseUrl"];
     if (!string.IsNullOrWhiteSpace(ignoredBase))
         services.GetRequiredService<ILoggerFactory>().CreateLogger("Storage").LogWarning(
-            "Storage__PublicBaseUrl is set to {Base} and is ignored: photos are served from {Path} " +
-            "so the bucket can stay private. Remove it from the environment.",
+            "Storage__PublicBaseUrl is set to {Base} and is ignored: photos are served from {Path}. " +
+            "Remove it from the environment.",
             ignoredBase, S3ObjectStorage.UploadPath);
 
     if (r2.IsConfigured || !isDevelopment) return r2;

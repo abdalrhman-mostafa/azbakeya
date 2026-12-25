@@ -239,11 +239,12 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
     /// <summary>
     /// Where the browser reads the photo from: this site's own read route, never the bucket.
     ///
-    /// The bucket is private, and an object-store URL only serves bytes when the bucket is open to
-    /// the world. Pointing covers at it put a 403 on every card in the catalogue; the API already
-    /// holds credentials, so it reads the object and streams it back, and the browser only ever
-    /// sees this site. <c>Storage:PublicBaseUrl</c> is therefore ignored, and Program.cs says so
-    /// once at startup when a deployment still sets it.
+    /// An object-store URL only serves bytes when the bucket's permissions allow it, and that is
+    /// the bucket's business, not this application's: on 2026-12-25 this bucket answered anonymous
+    /// GetObject for every object it held. The API already holds credentials, so it reads the object
+    /// and streams it back, and the browser only ever sees this site whatever the bucket allows.
+    /// <c>Storage:PublicBaseUrl</c> is therefore ignored, and Program.cs says so once at startup
+    /// when a deployment still sets it.
     /// </summary>
     public string PublicUrl(string objectKey) => $"{UploadPath}/{objectKey}";
 

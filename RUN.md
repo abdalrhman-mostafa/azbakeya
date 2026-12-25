@@ -103,7 +103,7 @@ of losing the photo.
 | `Storage__AccessKey` | your R2 access key id |
 | `Storage__SecretKey` | your R2 secret |
 | `Storage__Region` | `auto` |
-| `Storage__PublicBaseUrl` | empty. Ignored: photos are read through `GET /api/uploads/...` so the bucket stays private |
+| `Storage__PublicBaseUrl` | empty. Ignored: photos are read through `GET /api/uploads/...`. The bucket's own policy decides whether its objects are public; the app does not assume they are private |
 | `Storage__MaxUploadBytes` | `5242880` |
 | `Storage__MaxPhotosPerListing` | `8` |
 | `Storage__LocalRoot` | `App_Data/uploads` under the API's build output | Development only: where the local stand-in for R2 keeps uploaded photos when no bucket is configured |
