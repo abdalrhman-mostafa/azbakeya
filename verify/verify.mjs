@@ -673,8 +673,12 @@ await flow('exchange-accept-and-reject', async (page, rec, bag) => {
 await flow('home-shelf-moves-and-comes-back', async (page, rec, bag) => {
   // The user's report: after swiping a home shelf it jammed and would not come back, and the
   // Previous/More arrows did not follow where the rail actually was. This drags the first shelf
-  // with a pointer, checks the caption and the arrows followed it, then brings it back with the
-  // Previous button and checks the rail is where it started.
+  // with a pointer, checks the rail actually travelled in the direction of the drag, checks the
+  // caption and the arrows followed it, and brings it back with the Previous button.
+  //
+  // It reads scrollLeft, not a transform. The rail is a native scroller in both languages now; the
+  // English rail used to be driven by a drag engine that never moved it, and this journey was the
+  // only thing saying so.
   bag.anon = true;
   // The arrows are found by their English names, so this walks the English home.
   await page.goto(BASE + '/en', { waitUntil: 'domcontentloaded' });
@@ -684,49 +688,70 @@ await flow('home-shelf-moves-and-comes-back', async (page, rec, bag) => {
   await track.scrollIntoViewIfNeeded();
   await page.waitForTimeout(700);
 
-  const caption = () => page.evaluate(() => {
+  const rail = () => page.evaluate(() => {
     const t = document.querySelector('.shelf-track');
-    const cap = t && t.parentElement.querySelector('[data-shelf-caption]');
-    return cap ? cap.textContent.trim() : '';
+    if (!t) return null;
+    const first = t.firstElementChild;
+    const cap = t.parentElement.querySelector('[data-shelf-caption]');
+    return {
+      left: Math.round(t.scrollLeft),
+      slide: first ? Math.round(first.getBoundingClientRect().width) : 0,
+      caption: cap ? cap.textContent.trim() : '',
+      rtl: getComputedStyle(t).direction === 'rtl',
+    };
   });
-  const offset = () => page.evaluate(() => {
-    const t = document.querySelector('.shelf-track');
-    const first = t && t.firstElementChild;
-    return first ? Math.round(new DOMMatrixReadOnly(getComputedStyle(first).transform).m41) : 0;
-  });
+  // A drag settles: the rail animates and then snaps. Read until two reads 250 ms apart agree, so
+  // the assertion is on where the rail stopped rather than on where it happened to be passing.
+  const settled = async () => {
+    let last = await rail();
+    for (let i = 0; i < 20; i++) {
+      await page.waitForTimeout(250);
+      const now = await rail();
+      if (now && last && now.left === last.left) return now;
+      last = now;
+    }
+    return last;
+  };
+
+  const start = await rail();
+  if (!start) fail('the home page has no shelf to drag');
   const prev = page.getByRole('button', { name: /Previous books/ }).first();
   const next = page.getByRole('button', { name: /More books/ }).first();
-
-  const startCaption = await caption();
   if (!(await prev.isDisabled())) rec.issues.push('Previous is enabled before the shelf has moved');
   if (await next.isDisabled()) rec.issues.push('More books is disabled on a shelf with more than a screenful');
 
   const box = await track.boundingBox();
   if (!box) fail('the shelf has no box to drag');
   const y = box.y + Math.min(box.height / 2, 90);
-  await page.mouse.move(box.x + box.width * 0.75, y);
+  const from = box.x + box.width * 0.7;
+  await page.mouse.move(from, y);
   await page.mouse.down();
   for (let i = 1; i <= 12; i++) {
-    await page.mouse.move(box.x + box.width * 0.75 - i * 26, y);
-    await page.waitForTimeout(25);
+    await page.mouse.move(from - i * 26, y);
+    await page.waitForTimeout(30);
   }
   await page.mouse.up();
-  await page.waitForTimeout(1400);
 
-  const movedCaption = await caption();
-  const movedOffset = await offset();
-  if (movedOffset === 0) fail('dragging the shelf did not move it at all');
-  if (movedCaption === startCaption) fail('the caption under the shelf did not follow the drag');
+  const moved = await settled();
+  // Dragging leftward is forward: positive scrollLeft in English, negative in Arabic.
+  const travelled = start.rtl ? start.left - moved.left : moved.left - start.left;
+  if (travelled <= 0) fail('dragging the shelf did not move it forward (scrollLeft went from ' + start.left + ' to ' + moved.left + ')');
+  if (travelled < Math.max(start.slide * 0.5, 20)) fail('dragging the shelf moved it less than half a slide');
+  if (moved.caption === start.caption) fail('the caption under the shelf did not follow the drag');
+  // The snap must land on a slide, not between two.
+  if (start.slide > 0) {
+    const off = Math.abs(moved.left) % start.slide;
+    if (off > 4 && Math.abs(off - start.slide) > 4) rec.issues.push('the shelf settled between two slides: ' + off + 'px off');
+  }
   if (await prev.isDisabled()) rec.issues.push('Previous stays disabled after the shelf moved: the rail cannot be brought back');
 
   await prev.click();
-  await page.waitForTimeout(1500);
-  const backOffset = await offset();
-  const backCaption = await caption();
-  if (backOffset === movedOffset) fail('Previous did not move the shelf');
-  if (await prev.isDisabled() && backOffset !== 0) rec.issues.push('Previous is disabled while the shelf is not at its start');
+  const back = await settled();
+  const returned = start.rtl ? start.left - back.left : back.left - start.left;
+  if (returned >= travelled) fail('Previous did not bring the shelf back');
+  if (Math.abs(back.left - start.left) <= 4 && !(await prev.isDisabled())) rec.issues.push('Previous stays enabled with the shelf back at its start');
 
-  rec.notes.push('dragged to "' + movedCaption.slice(0, 24) + '" and came back to "' + backCaption.slice(0, 24) + '"');
+  rec.notes.push('dragged from ' + start.left + ' to ' + moved.left + ' (' + moved.caption.slice(0, 18) + '), back to ' + back.left);
 });
 
 

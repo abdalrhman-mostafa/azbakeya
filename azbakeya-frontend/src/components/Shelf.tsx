@@ -2,7 +2,6 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Core from "smooothy";
 import { BookCover } from "@/components/BookCover";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { SwapText } from "@/components/SwapText";
@@ -55,7 +54,6 @@ export function Shelf({
   // every book on the Arabic homepage point at a host called "books".
   const prefix = localePrefix(locale);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const sliderRef = useRef<Core | null>(null);
   // a drag must not turn into a tap on the cover it started on
   const dragStartX = useRef(0);
   const dragged = useRef(false);
@@ -63,100 +61,13 @@ export function Shelf({
   const [atEnd, setAtEnd] = useState(false);
   const [settled, setSettled] = useState(0);
 
-  useEffect(() => {
-    const track = trackRef.current;
-    if (!track || books.length < 2) return;
-    // The drag engine is written for a left-to-right track: it scrolls the element and translates
-    // every slide by the same amount, and in a right-to-left track those two cancel out - the
-    // caption advanced while the shelf stood still. In Arabic the native scroller already speaks
-    // RTL: it starts at the right edge, a leftward swipe moves toward the next book, and the arrows
-    // below are mirrored to match. So the engine stays for English only.
-    if (rtl) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // There is one drag path, for both languages: the native scroller, driven by the pointer handler
+  // below and snapped by CSS. It used to be two - a drag engine for English and the native scroller
+  // for Arabic - and the engine one was inert on the live site: the rail did not move on a drag, and
+  // on a desktop the drag landed as a tap on the cover it started on and opened the book. The
+  // Arabic path was the one measured working at both widths, so it is the one that stayed.
 
-    // The engine counts in slides, not pixels, so one pixel of drag has to equal one slide width.
-    const first = track.firstElementChild as HTMLElement | null;
-    const slideWidth = first ? first.getBoundingClientRect().width : 200;
-
-    let slider: Core;
-    try {
-      slider = new Core(track, {
-        infinite: false,
-        snap: true,
-        // damped: a fraction of the remaining distance per frame is what makes the drag feel heavy
-        lerpFactor: 0.12,
-        dragSensitivity: 1 / slideWidth,
-        snapStrength: 0.14,
-        speedDecay: 0.88,
-        // The page keeps its own vertical scroll. A horizontal trackpad gesture is handled below,
-        // by us: the engine's own wheel mode swallowed vertical scrolling over a shelf.
-        scrollInput: false,
-        // the slide settled: swap the caption under the rule
-        onSlideChange: (current) => setSettled(Math.max(0, Math.min(current, books.length - 1))),
-      });
-    } catch {
-      return; // the native scroller stays in charge
-    }
-
-    sliderRef.current = slider;
-    track.dataset.drag = "on";
-
-    // A trackpad's horizontal gesture over a shelf belongs to the shelf; a vertical one belongs to
-    // the page. Smooothy's own scrollInput mode took both, which trapped the page, so the shelf only
-    // claims the clearly horizontal gesture and steps one slide per gesture.
-    let wheelAt = 0;
-    const onWheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
-      event.preventDefault();
-      const now = performance.now();
-      if (now - wheelAt < 320) return;
-      wheelAt = now;
-      if (event.deltaX > 0) slider.goToNext();
-      else slider.goToPrev();
-    };
-    track.addEventListener("wheel", onWheel, { passive: false });
-
-    let frame = 0;
-    let visible = true;
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      if (visible && !frame) frame = requestAnimationFrame(loop);
-    });
-    observer.observe(track);
-
-    const edges = () => {
-      // maxScroll counts backwards from zero, in slides
-      setAtStart(slider.current >= -0.5);
-      setAtEnd(slider.current <= slider.maxScroll + 0.5);
-    };
-
-    let last = -1;
-    const loop = () => {
-      if (!visible) {
-        frame = 0;
-        return;
-      }
-      slider.update();
-      if (Math.abs(slider.current - last) > 0.5) {
-        last = slider.current;
-        edges();
-      }
-      frame = requestAnimationFrame(loop);
-    };
-    frame = requestAnimationFrame(loop);
-    edges();
-
-    return () => {
-      track.removeEventListener("wheel", onWheel);
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      slider.destroy();
-      sliderRef.current = null;
-      delete track.dataset.drag;
-    };
-  }, [books.length, rtl]);
-
-  // The right-to-left drag, attached to the element itself.
+  // The drag, attached to the element itself.
   //
   // Measured on the live page before writing this: the track is dir=rtl with overflow-x auto, its
   // scrollLeft runs from 0 at the right edge to -1898 at the left, and setting it by hand works
@@ -165,7 +76,7 @@ export function Shelf({
   // element do, which is also how the arrows already move the rail.
   useEffect(() => {
     const track = trackRef.current;
-    if (!track || !rtl) return;
+    if (!track) return;
 
     let down = false;
     let lastX = 0;
@@ -197,9 +108,9 @@ export function Shelf({
       }
       const dx = event.clientX - lastX;
       lastX = event.clientX;
-      // In a right-to-left track the rail starts at 0 on the right and counts backwards, so the
-      // movement is added rather than subtracted: dragging right goes back toward the start.
-      track.scrollLeft += dx;
+      // In a right-to-left track the rail starts at 0 on the right and counts backwards, so a
+      // leftward drag is a negative scrollLeft: the movement is added there and subtracted here.
+      track.scrollLeft += rtl ? dx : -dx;
     };
     const onUp = (event: PointerEvent) => {
       down = false;
@@ -225,10 +136,10 @@ export function Shelf({
     };
   }, [rtl]);
 
-  // Without the drag engine the track is a native scroller: the caption follows scrollLeft.
+  // The track is a native scroller: the caption and the arrows follow scrollLeft.
   const onScroll = useCallback(() => {
     const track = trackRef.current;
-    if (!track || sliderRef.current) return;
+    if (!track) return;
     const slide = track.firstElementChild as HTMLElement | null;
     if (!slide) return;
     // A right-to-left scroller starts at 0 on the right edge and counts backwards, so the distance
@@ -243,7 +154,7 @@ export function Shelf({
     setAtEnd(travelled >= max - 1);
   }, [books.length, rtl]);
 
-  // The native path has no engine loop to tell the arrows where they are, so the position is read
+  // There is no engine loop to tell the arrows where they are, so the position is read
   // once on mount as well as on every scroll.
   useEffect(() => {
     if (books.length < 2) return;
@@ -256,12 +167,6 @@ export function Shelf({
   }, [books.length, rtl]);
 
   const step = useCallback((direction: -1 | 1) => {
-    const slider = sliderRef.current;
-    if (slider) {
-      if (direction === 1) slider.goToNext();
-      else slider.goToPrev();
-      return;
-    }
     const track = trackRef.current;
     const slide = track?.firstElementChild as HTMLElement | null;
     if (!track || !slide) return;
@@ -284,12 +189,10 @@ export function Shelf({
       step(-1);
     } else if (event.key === "Home") {
       event.preventDefault();
-      sliderRef.current?.goToIndex(0);
       // Home is the first book: the right edge in Arabic, which is scrollLeft 0 there too.
       trackRef.current?.scrollTo({ left: 0, behavior: "smooth" });
     } else if (event.key === "End") {
       event.preventDefault();
-      sliderRef.current?.goToIndex(books.length - 1);
       const track = trackRef.current;
       if (track) track.scrollTo({ left: rtl ? -track.scrollWidth : track.scrollWidth, behavior: "smooth" });
     }
