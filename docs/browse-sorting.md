@@ -1,11 +1,15 @@
 # Ordering the catalogue: the contract
 
+**DRAFT FOR SCOPE REVIEW. Not an agreed contract.** The API ownership below is not yet confirmed by
+the other side, and the ranking rule is Eyad's decision that Abdalrhman still has to agree to
+implement. Nothing here should be read as settled with them.
+
 The browse page's sort control, the values it writes to the address bar, and what the API has to do
 for those values to mean anything. Written 25 December 2026 for whoever implements the API half.
 
-**Ownership, settled by Eyad on 25 December 2026:** Abdalrhman's side owns the sort API. Our side
-owns the in-page control and stops at the address bar. Nothing in this document is a request to
-change the frontend; the frontend is done and is on `feat/browse-sort-list`.
+**What Eyad settled on 25 December 2026:** Abdalrhman's side owns the sort ordering. Our side owns the
+in-page control, and the publication year on a listing and its write path. Nothing in this document
+is a request to change the frontend; the control is done and is on `feat/browse-sort-list`.
 
 ---
 
@@ -118,17 +122,51 @@ A listing that carries its details comes **before** one that carries only a titl
 photo. The reader's key and direction order **each group**; nothing the reader picks reorders across
 the partition. It is a partition, not a tiebreaker.
 
+**A listing is complete when all eight fields below are present, and thin otherwise. There is no
+partial credit.** Two groups, not a score: a listing missing one field is thin, exactly like a
+listing missing seven.
+
 Worked example, `sort=price_asc`:
 
-| Listing | Details | Price | Position |
-| --- | --- | --- | --- |
-| A | 8 of 8 | 400 EGP | 1st |
-| B | 6 of 8 | 420 EGP | 2nd |
-| C | 7 of 8 | 90 EGP | 3rd |
-| D | 1 of 8 | 20 EGP | 4th |
+| Listing | Fields present | Price | Group | Position |
+| --- | --- | --- | --- | --- |
+| A | 8 of 8 | 400 EGP | complete | 1st |
+| B | 3 of 8 | 20 EGP | thin | 2nd |
+| C | 7 of 8 | 90 EGP | thin | 3rd |
 
-A complete listing at 400 EGP outranks a thin one at 20 EGP. C, though cheaper than both A and B,
-sits below them because it is less complete. Inside each group, price decides.
+The order is **400, then 20, then 90**. A comes first because it is the only complete listing, even
+though it is the dearest. Then the thin group, ordered by price: B at 20 before C at 90. C carries
+seven of the eight fields and is still thin, so it sits inside the thin group where its price puts
+it, not above B. Under `price_desc` the same three come out 400, 90, 20: the complete group first,
+then the thin group dearest first.
+
+The rule, written out for the query:
+
+```
+order by promoted desc,   -- unchanged: a shop on a live promotion plan comes first
+         complete desc,   -- true when all eight fields are present, false otherwise
+         price_egp asc nulls last,
+         created_at desc,
+         id asc
+```
+
+A single boolean expression for `complete`, not a count:
+
+```sql
+(l.author_text is not null and btrim(l.author_text) <> '')
+and (l.description is not null and btrim(l.description) <> '')
+and (l.cover_url is not null and btrim(l.cover_url) <> '')
+and l.isbn_13 is not null
+and (l.publisher is not null and btrim(l.publisher) <> '')
+and l.page_count is not null
+and l.publication_year is not null
+and (l.edition is not null and btrim(l.edition) <> '')
+```
+
+One trade-off worth knowing, and it is a judgement rather than a measurement: the binary rule cannot
+tell a listing missing one field from a listing missing seven, so a seller who fills seven of the
+eight gets no advantage over one who fills none. A graded score would separate them, and it is not
+what Eyad asked for.
 
 Thin listings are **not hidden and not moved to another page section**: they continue in the same
 list below the complete ones, in the same order, because Eyad said they appear down there among the
@@ -167,27 +205,6 @@ condition, listing type, price) separates no two listings, and everything else t
 number the reader is already sorting on, internal bookkeeping, or a value that is absent on every
 listing today. Condition belongs to the first group and to nothing else — it is never a completeness
 field, in either column.
-
-**Shape:** a stored generated column on `catalog.listings` counting the eight, so nothing has to
-remember to update it — the same pattern as `cover_plate_tone` in migration `005`:
-
-```sql
-alter table catalog.listings add column if not exists detail_score smallint
-  generated always as (
-    (case when author_text is not null and btrim(author_text) <> '' then 1 else 0 end) +
-    (case when description is not null and btrim(description) <> '' then 1 else 0 end) +
-    (case when cover_url is not null and btrim(cover_url) <> '' then 1 else 0 end) +
-    (case when isbn_13 is not null then 1 else 0 end) +
-    (case when publisher is not null and btrim(publisher) <> '' then 1 else 0 end) +
-    (case when page_count is not null then 1 else 0 end) +
-    (case when publication_year is not null then 1 else 0 end) +
-    (case when edition is not null and btrim(edition) <> '' then 1 else 0 end)
-  ) stored;
-```
-
-Weighting the eight equally is a judgement, not a measurement: any listing missing three of them is
-thinner than one missing one, and the count is the plainest way to say that. If a field ever matters
-more than the others, weight it here, in one place.
 
 ---
 
