@@ -75,7 +75,50 @@ The deploy job sends one SSM Run Command to EC2. The remote command:
 
 The `.env` file is never committed, transferred, or overwritten. `.images.env` and `.previous-images.env` are local deployment state and must remain on the server.
 
-## 4. Manual rollback
+## 4. Before a deploy: the database check
+
+`deploy/preflight.sh` proves that the migrations a build carries do not take data away, before that
+build serves anything, and confirms afterwards that the deploy landed and lost nothing.
+
+```bash
+cd /srv/azbakeya
+API_IMAGE=ghcr.io/abdalrhman-mostafa/azbakeya-api:<commit-sha> DEPLOY_SHA=<commit-sha> \
+  bash deploy/preflight.sh
+```
+
+It dumps the live database, restores that dump into a scratch database on the same server, runs the
+migrations **with the api image itself** (`--migrate`, the same entry point `Database__AutoMigrate`
+uses on boot), and compares every table's row count and columns before and after. A table that lost
+rows, or a column or table that disappeared, fails the run with `verdict DO NOT DEPLOY`. A deletion
+that is intended is not a silent pass: it has to be named in `PREFLIGHT_ACCEPT_ROW_LOSS` (or
+`PREFLIGHT_ACCEPT_SCHEMA_LOSS`), and the summary still prints it.
+
+After the deploy, the same file checks the other end:
+
+```bash
+MODE=post-deploy DEPLOY_SHA=<commit-sha> bash deploy/preflight.sh
+```
+
+It compares the live database against the counts preflight recorded, and reads `/health` for the
+commit that is actually serving. A table that gained rows is the site being used and passes; only a
+loss fails.
+
+| Variable | Meaning |
+|---|---|
+| `API_IMAGE` | the api image of the build being deployed; pulled if it is not on the host |
+| `DEPLOY_SHA` | the commit being deployed; names the baseline post-deploy compares against |
+| `PREFLIGHT_ACCEPT_ROW_LOSS` | comma-separated tables whose row loss is intended |
+| `PREFLIGHT_ACCEPT_SCHEMA_LOSS` | comma-separated `table` or `table.column` removals that are intended |
+| `DUMP_RETENTION` | dumps kept in `~/.azbakeya-preflight` (default 10) |
+| `HEALTH_URL` | what post-deploy reads (default `http://127.0.0.1/health`) |
+
+The scratch database is dropped by a trap on every exit path, so a run that dies does not leave a
+copy of the database on the disk. It reads the live database and never writes to it, never runs
+`docker compose down`, and never prunes a volume.
+
+It is not wired into `deploy-remote.sh` yet: today it is a step a person or a workflow runs.
+
+## 5. Manual rollback
 
 Connect to EC2 and run:
 
@@ -88,7 +131,7 @@ Rollback uses locally saved previous image references. It does not rebuild image
 
 Database migrations are forward-only. Restoring old application images does not reverse a migration.
 
-## 5. Operational rules
+## 6. Operational rules
 
 - Only pushes to `main` publish and deploy.
 - Pull requests run CI but do not deploy.

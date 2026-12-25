@@ -1,6 +1,8 @@
+using Dapper;
 using DbUp;
 using DbUp.Engine;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace Azbakeya.Infrastructure.Database;
 
@@ -61,23 +63,49 @@ public sealed class DatabaseMigrator
 
         EnsureDatabase.For.PostgresqlDatabase(_connectionString);
 
-        var upgrader = DeployChanges.To
-            .PostgresqlDatabase(_connectionString)
-            .WithScriptsFromFileSystem(_scriptsPath)
-            .WithTransaction()
-            .LogToConsole()
-            .Build();
-
-        var result = upgrader.PerformUpgrade();
-        foreach (var script in result.Scripts)
+        // One migration at a time, across every process on every host.
+        //
+        // DbUp's journal has no lock of its own: two runners starting together both read the journal,
+        // both decide the same script is pending, and one of them dies on the duplicate key it then
+        // writes (reproduced with two `--migrate` processes started a second apart: 23505 on
+        // schemaversions_schemaversionsid_seq). Today only the api applies migrations and the worker
+        // waits for it to be healthy, so the window is small, but a second api container, a
+        // hand-run `--migrate` during a deploy, or a preflight that is ever pointed at the live
+        // database all open it again.
+        //
+        // A session-level advisory lock closes it: the second runner waits here, then finds nothing
+        // to do. The lock is taken on a connection of its own, not on the connection DbUp opens for
+        // each script, because an advisory lock belongs to the session that took it and DbUp's
+        // connections are short-lived.
+        using var lockConnection = new NpgsqlConnection(_connectionString);
+        lockConnection.Open();
+        lockConnection.Execute("select pg_advisory_lock(hashtext('azbakeya-migrations')::bigint)");
+        try
         {
-            _logger.LogInformation("Applied migration {Script}", script.Name);
-        }
+            var upgrader = DeployChanges.To
+                .PostgresqlDatabase(_connectionString)
+                .WithScriptsFromFileSystem(_scriptsPath)
+                .WithTransaction()
+                .LogToConsole()
+                .Build();
 
-        return new MigrationResult(
-            result.Successful,
-            result.Scripts.Count(),
-            result.Scripts.Select(s => s.Name).ToList(),
-            result.Error?.Message);
+            var result = upgrader.PerformUpgrade();
+            foreach (var script in result.Scripts)
+            {
+                _logger.LogInformation("Applied migration {Script}", script.Name);
+            }
+
+            return new MigrationResult(
+                result.Successful,
+                result.Scripts.Count(),
+                result.Scripts.Select(s => s.Name).ToList(),
+                result.Error?.Message);
+        }
+        finally
+        {
+            // Released on the way out whatever happened, so a failed upgrade does not leave the next
+            // one waiting until this process exits.
+            lockConnection.Execute("select pg_advisory_unlock(hashtext('azbakeya-migrations')::bigint)");
+        }
     }
 }

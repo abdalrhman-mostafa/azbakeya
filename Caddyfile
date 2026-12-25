@@ -67,15 +67,27 @@
 		reverse_proxy api:8080
 	}
 
+	# A deploy recreates a service by stopping the old container before starting the new one, so for a
+	# second or two there is no upstream at all and Caddy would answer 502 to whatever arrives. These
+	# two blocks hold the request for up to five seconds and try the upstream again instead, which is
+	# what turns that gap into a slow request rather than a failed one. Only the plain request paths
+	# get the retry: an upload's body has already been read by the time a retry would happen, so
+	# retrying it is not the same request.
 	@api path /api/* /health /health/*
 	handle @api {
 		request_body {
 			max_size 2MB
 		}
-		reverse_proxy api:8080
+		reverse_proxy api:8080 {
+			lb_try_duration 5s
+			lb_try_interval 250ms
+		}
 	}
 
 	handle {
-		reverse_proxy frontend:3000
+		reverse_proxy frontend:3000 {
+			lb_try_duration 5s
+			lb_try_interval 250ms
+		}
 	}
 }
