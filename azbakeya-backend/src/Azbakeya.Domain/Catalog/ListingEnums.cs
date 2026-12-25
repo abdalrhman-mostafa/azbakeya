@@ -10,4 +10,15 @@ public enum SellerType { INDIVIDUAL, BOOKSTORE }
 
 public enum SourceMethod { PHOTO_MANUAL, ISBN_SCAN, EXCEL_IMPORT }
 
-public enum SortOrder { NEWEST, PRICE_ASC, PRICE_DESC }
+/// <summary>
+/// Every order Browse can ask for: four keys, each in both directions. The names are the ones the
+/// API accepts on ?sort= (newest, oldest, price_asc, price_desc, pages_asc, pages_desc,
+/// published_asc, published_desc); NEWEST is the default.
+/// </summary>
+public enum SortOrder
+{
+    NEWEST, OLDEST,
+    PRICE_ASC, PRICE_DESC,
+    PAGES_ASC, PAGES_DESC,
+    PUBLISHED_ASC, PUBLISHED_DESC
+}
