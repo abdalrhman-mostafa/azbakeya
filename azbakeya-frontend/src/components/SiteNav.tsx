@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   HeartIcon,
@@ -22,6 +22,7 @@ import { Wordmark, WordmarkLatin } from "@/components/Wordmark";
 import { hrefFor, LOCALE_LABEL, hasTranslation, otherLocale, otherLocalePath } from "@/lib/i18n/locales";
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
+import type { MouseEvent } from "react";
 import { usePresence } from "@/lib/motion";
 import { initials } from "@/lib/format";
 import { useSession } from "@/components/session";
@@ -38,9 +39,20 @@ function LocaleSwitch({ locale, current }: { locale: "ar" | "en"; current: "ar" 
   // home page: a reader who is browsing the catalogue switches the catalogue.
   const pathname = usePathname();
   const href = otherLocalePath(pathname);
+  const router = useRouter();
+  // The route does not carry the query, so a reader searching the catalogue who switches language
+  // used to land on the whole catalogue. The link keeps its plain address for a new tab, and a
+  // press carries the query across.
+  const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    const search = window.location.search;
+    if (!search) return;
+    event.preventDefault();
+    router.push(`${href}${search}`);
+  };
   return (
     <Link
       href={href}
+      onClick={onClick}
       hrefLang={locale}
       lang={locale}
       aria-label={t(current, locale === "ar" ? "switch.to.ar" : "switch.to.en")}
