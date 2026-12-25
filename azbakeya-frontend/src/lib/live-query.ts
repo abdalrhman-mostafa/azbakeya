@@ -21,18 +21,21 @@ const LANGUAGE_IDS: Record<string, string> = {
 };
 
 /**
- * The order name the API is asked for.
+ * The order name the API is asked for: one name per choice, so the button and the list can never
+ * disagree.
  *
- * The API answers newest, price_asc and price_desc today. The sort list also offers page count and
- * publication date, and the names they will use are pages_asc / pages_desc and published_asc /
- * published_desc. Those two are the contract for the API half of this work, and they are not sent
- * yet: the API refuses a sort value it does not know with a 400, which would cost the reader the
- * whole page. Until it answers them, a key it has never heard of is asked for as newest, the order
- * the page already had.
+ * All eight are sent now, because the API answers all eight. It used to answer only newest,
+ * price_asc and price_desc, and this function quietly asked for newest whenever the reader picked
+ * page count, publication date or oldest first: the button said one order and the list showed
+ * another. That fallback is gone, and a key the API has not heard of is a bug to fix rather than
+ * something to paper over.
+ *
+ * What has not changed is the layer that keeps a reader on the page: an unreadable ?sort= in the
+ * address bar is still the default order (see parseSort in lib/browse.ts), never an error.
  */
 export function apiSort(choice: SortChoice): string {
-  if (choice.key === "price") return choice.direction === "asc" ? "price_asc" : "price_desc";
-  return "newest";
+  if (choice.key === "recent") return choice.direction === "desc" ? "newest" : "oldest";
+  return `${choice.key}_${choice.direction}`;
 }
 
 export interface ApiQueryOptions {
