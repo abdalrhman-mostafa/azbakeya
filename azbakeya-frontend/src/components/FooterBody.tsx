@@ -6,7 +6,17 @@ import { t, type StringId } from "@/lib/i18n/dictionary";
 import { hrefFor } from "@/lib/i18n/locales";
 import { useLocale } from "@/lib/i18n/use-locale";
 
-type Channel = { label: string; href: string };
+import type { Channel, ChannelKind } from "@/lib/site-contact";
+
+/**
+ * Each channel's name in the page's language, keyed by the channel itself so a new network cannot
+ * be added without a word for it in both tables.
+ */
+const CHANNEL_WORD: Record<Exclude<ChannelKind, "email">, StringId> = {
+  facebook: "footer.channel.facebook",
+  instagram: "footer.channel.instagram",
+  whatsapp: "footer.channel.whatsapp",
+};
 
 const COLUMNS: { title: StringId; links: { id: StringId; href: string }[] }[] = [
   {
@@ -101,7 +111,9 @@ export function FooterBody({ channels }: { channels: Channel[] }) {
                     target="_blank"
                     className="transition-colors duration-[140ms] hover:text-brown"
                   >
-                    {item.label}
+                    {/* A channel is named in the page's language, not in the network's: an
+                        Arabic footer says فيسبوك, and the address is never the label. */}
+                    {item.kind === "email" ? item.label : tr(CHANNEL_WORD[item.kind])}
                   </a>
                 </li>
               ))}

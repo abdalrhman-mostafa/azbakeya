@@ -209,7 +209,9 @@ services:
       # .env and it appears on the next page load, with no rebuild.
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       CONTACT_WHATSAPP: ${CONTACT_WHATSAPP:-}
-      CONTACT_FACEBOOK: ${CONTACT_FACEBOOK:-}
+      # The page he made on 25 December. It is a default rather than a secret because a public
+      # profile address is not one; `.env` still wins if he ever moves the page.
+      CONTACT_FACEBOOK: ${CONTACT_FACEBOOK:-https://www.facebook.com/profile.php?id=61598200014186}
       CONTACT_INSTAGRAM: ${CONTACT_INSTAGRAM:-}
       # The public half of the same VAPID pair the API signs with. Read when a page is rendered, not
       # baked into the image, so rotating the pair needs a restart and no rebuild. Empty means the

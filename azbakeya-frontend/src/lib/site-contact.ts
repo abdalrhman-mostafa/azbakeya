@@ -57,24 +57,34 @@ export function siteContact(): SiteContact {
   };
 }
 
+/** Which channel a link is, so the page can name it in its own language. */
+export type ChannelKind = "email" | "facebook" | "instagram" | "whatsapp";
+
+export interface Channel {
+  kind: ChannelKind;
+  /** The channel's own name, for anywhere that has no dictionary: mail, logs, a plain list. */
+  label: string;
+  href: string;
+}
+
 /** The channels that exist, in the order the footer shows them. */
-export function contactChannels(): { label: string; href: string }[] {
+export function contactChannels(): Channel[] {
   const contact = siteContact();
-  return [
-    contact.facebook ? { label: "Facebook", href: contact.facebook } : null,
-    contact.instagram ? { label: "Instagram", href: contact.instagram } : null,
-    contact.whatsapp ? { label: "WhatsApp", href: contact.whatsapp } : null,
-  ].filter((item): item is { label: string; href: string } => item !== null);
+  const channels: Channel[] = [];
+  if (contact.facebook) channels.push({ kind: "facebook", label: "Facebook", href: contact.facebook });
+  if (contact.instagram) channels.push({ kind: "instagram", label: "Instagram", href: contact.instagram });
+  if (contact.whatsapp) channels.push({ kind: "whatsapp", label: "WhatsApp", href: contact.whatsapp });
+  return channels;
 }
 
 /**
  * Every channel that exists, email first, for the places that list contact routes rather than
  * social icons. Same rule: a channel without a value is not in the list.
  */
-export function allChannels(): { label: string; href: string }[] {
+export function allChannels(): Channel[] {
   const contact = siteContact();
-  return [
-    contact.email ? { label: contact.email, href: `mailto:${contact.email}` } : null,
-    ...contactChannels(),
-  ].filter((item): item is { label: string; href: string } => item !== null);
+  const channels: Channel[] = [];
+  if (contact.email) channels.push({ kind: "email", label: contact.email, href: `mailto:${contact.email}` });
+  channels.push(...contactChannels());
+  return channels;
 }
