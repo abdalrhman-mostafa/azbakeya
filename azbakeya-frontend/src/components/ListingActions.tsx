@@ -173,6 +173,35 @@ function ContactDialog({
     }
   }
 
+  // Signed out: the panel is a gate, not a list of half-visible channels. One line says why the
+  // account is needed, and the way in carries this listing, so the reader lands back on the book
+  // they were reading instead of the home page.
+  if (hydrated && !user && !ownListing) {
+    return (
+      <Modal
+        open={open}
+        onClose={onClose}
+        title={tr("listing.contactTitle").replace("{seller}", seller.name)}
+      >
+        <p className="t-body-sm text-brown-2">{tr("listing.signInWhy")}</p>
+        <Link
+          href={hrefFor(locale, `/login?next=${hrefFor(locale, `/books/${book.id}`)}`)}
+          className={cx(pillBase, pillSize.lg, pill.accent, "mt-4 w-full")}
+        >
+          {tr("auth.signInButton")}
+          <ArrowForwardIcon size={17} />
+        </Link>
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-2 h-11 w-full text-[10px] font-medium tracking-[0.2em] uppercase text-brown-2 transition-colors duration-[140ms] hover:text-brown"
+        >
+          {tr("listing.notNow")}
+        </button>
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       open={open}
