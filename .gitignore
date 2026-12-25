@@ -99,3 +99,4 @@ verify/shots/
 # TLC writes a trace file next to the model every time an invariant is violated, which the unlocked
 # run does on purpose. It is output, not source.
 .claude/skills/verify-reservations/*_TTrace_*
+.claude/skills/verify-reservations/states/
