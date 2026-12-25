@@ -46,7 +46,9 @@ export default async function HomePage() {
       <div className="shell">
         <section className="section phone-hero grid-12 border-b border-rule-2">
           <div className="lg:col-span-7 lg:border-r lg:border-rule lg:pr-12">
-            <p className="t-label normal-case text-muted">The second-hand book market of Cairo, online</p>
+            <p className="t-label text-muted" style={{ textTransform: "none" }}>
+              The second-hand book market of Cairo, online
+            </p>
             <h1 className="t-display mt-4 text-brown">
               Give Books a
               <br />
