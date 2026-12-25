@@ -27,6 +27,20 @@ checks that the lock and the unique index the model assumes are still in the cod
 with the lock (must pass), then runs it with the lock removed (must violate `NoBuyerOverTwo`). A
 minute at most, usually two seconds.
 
+## Draw it
+
+The counterexample reads better as a chart. With the `statechart` skill's scripts to hand, in a
+scratch folder outside the repo:
+
+```sh
+statechart Reservations.tla --config unlocked.cfg --view <repo>/.claude/skills/verify-reservations/view.mjs --out /tmp/res-chart
+```
+
+It draws five states and ten arrows, marks the one that breaks the cap, and writes the numbered bug
+path to `report.md`. Set `TLA2TOOLS` to the v1.7.4 jar: newer TLC builds print SANY XML the chart
+tool cannot read, and it fails with `Cannot read properties of undefined (reading 'tag')`. That is
+why `run.sh` pins the same v1.7.4 jar.
+
 ## Reading the result
 
 - `No error has been found` on the first run means the model holds both promises for every

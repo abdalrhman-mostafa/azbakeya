@@ -74,7 +74,14 @@ SellDirectly(l) ==
   /\ status' = [status EXCEPT ![l] = "SOLD"]
   /\ UNCHANGED <<hold, seen, inFlight>>
 
+\* A shelf where every book is sold has nothing left to do. Without a step out, TLC calls that a
+\* deadlock and every chart of the model carries it as a second bug.
+Done ==
+  /\ \A l \in Listings : status[l] = "SOLD"
+  /\ UNCHANGED vars
+
 Next ==
+  \/ Done
   \/ \E b \in Buyers, l \in Listings : HoldLocked(b, l)
   \/ \E b \in Buyers, l \in Listings : CheckCap(b, l)
   \/ \E b \in Buyers, l \in Listings : InsertHold(b, l)

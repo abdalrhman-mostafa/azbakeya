@@ -9,11 +9,11 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
 jar="${TLA2TOOLS_JAR:-/tmp/tla2tools.jar}"
-sha="9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1"
+sha="936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 
 if [ ! -f "$jar" ]; then
-  echo "downloading tla2tools.jar (TLC 2026.12.24.201134)"
-  curl -sL -o "$jar" https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar
+  echo "downloading tla2tools.jar (v1.7.4, the version the chart tool reads)"
+  curl -sL -o "$jar" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
 fi
 echo "$sha  $jar" | sha256sum -c - >/dev/null || {
   echo "FAIL: $jar is not the TLA+ tools build this check was written against"; exit 1; }
