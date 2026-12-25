@@ -13,7 +13,7 @@ The home page's recently-listed rail: a reader drags it sideways, it settles on 
 ## How to get to it (user POV)
 
 - The rail sits below the hero on the home page, at `/` in Arabic and `/en` in English.
-- Drag it with a mouse, or swipe it on a phone.
+- Drag it with a mouse, or swipe it on a phone: the rail is the rail at every width, with the caption row and its arrows under it on a phone too. The two-column grid the review-batch merge put on phones was removed again on the owner's instruction, so a phone shows the same rail as a desk.
 - Press the arrow buttons under the rail, or use the arrow keys while the rail has focus.
 
 ## Driving it with control

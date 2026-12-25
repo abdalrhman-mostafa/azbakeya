@@ -25,7 +25,7 @@ Preconditions:
 - **Open a listing.** Run `control run listing-detail --lang both --width both`. The journey takes the first listing from the API and opens its page in the language under test.
 - **Check the title.** The page text must contain the listing's title. Compare with whitespace collapsed: the API keeps a double space a seller typed and the page does not.
 - **Press contact.** The journey presses the contact button by its name in the running language (`Contact Seller` / `تواصل مع صاحب الكتاب`), then reads the dialog.
-- **Check the dialog.** It must offer a way to reach the seller: `Message on Azbakeya` / `أرسل رسالة على أزبكية`, the `listing.message` and `listing.messageNote` strings, plus a signed-out path (`Sign in to message` / `سجّل الدخول للتواصل`). An empty panel, or a button that leads nowhere, fails the journey.
+- **Check the dialog.** It must offer a way in: for a signed-in reader the message and share buttons, and for a signed-out visitor the sign-in button whose label is `Sign in` / `تسجيل الدخول`, followed by the note that signing in keeps sellers clear of spam. The dialog is `contact.signIn` now, not the old `listing.signInToMessage`; the harness matches both because the copy has changed once already. An empty panel, or a button that leads nowhere, fails the journey.
 
 ## Gotchas
 
