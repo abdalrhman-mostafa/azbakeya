@@ -65,7 +65,7 @@ def seed(seller):
     import subprocess
     subprocess.run([
         __import__("os").path.expanduser("~/.local/lib/python3.10/site-packages/pgserver/pginstall/bin/psql"),
-        "-h", "127.0.0.1", "-p", "5433", "-U", "postgres", "-d", "azbakeya", "-q", "-c",
+        "-h", "127.0.0.1", "-p", "5433", "-U", "postgres", "-d", __import__("os").environ.get("SEED_DB", "azbakeya"), "-q", "-c",
         "update auth.users set email_verified_at = now() where id = '%s'" % seller,
     ], check=True)
     token = csrf()
@@ -74,12 +74,13 @@ def seed(seller):
     districts = call("GET", "/api/locations/governorates/%s/districts" % governorate)[1]
     district = districts["items"][0]["id"]
 
+    suffix = __import__("os").environ.get("TITLE_SUFFIX", "")
     rows = [
         # title, price, pages, year, fields filled
-        ("رفيع", 20, 200, 2010, 1),
-        ("سبعة من ثمانية", 90, 200, 1999, 7),
-        ("كامل رخيص", 350, 200, 2001, 8),
-        ("كامل غالي", 400, 200, 2010, 8),
+        ("رفيع" + suffix, 20, 200, 2010, 1),
+        ("سبعة من ثمانية" + suffix, 90, 200, 1999, 7),
+        ("كامل رخيص" + suffix, 350, 200, 2001, 8),
+        ("كامل غالي" + suffix, 400, 200, 2010, 8),
     ]
     made = []
     for title, price, pages, year, fields in rows:
