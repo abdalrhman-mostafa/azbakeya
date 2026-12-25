@@ -49,7 +49,7 @@ export const metadata: Metadata = {
         url: "/og/azbakeya.png",
         width: 1200,
         height: 630,
-        alt: "Azbakeya, the second-hand book market in Cairo",
+        alt: "Azbakeya, the second-hand book market in Egypt",
       },
     ],
   },

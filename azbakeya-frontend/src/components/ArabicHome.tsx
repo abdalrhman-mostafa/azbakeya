@@ -44,7 +44,7 @@ export function ArabicHome({
       <div className="shell">
         <section className="section phone-hero grid-12 border-b border-rule-2">
           <div className="lg:col-span-7 lg:border-e lg:border-rule lg:pe-12">
-            <p className="t-label text-muted">كتب مستعملة يعرضها أصحابها والمكتبات في القاهرة.</p>
+            <p className="t-label text-muted">كتب مستعملة يعرضها أصحابها والمكتبات في مصر.</p>
             <h1 className="t-display mt-4 text-brown">
               كتاب أنهيته،
               <br />
@@ -66,7 +66,7 @@ export function ArabicHome({
               </Link>
             </div>
             <p className="t-label mt-5 text-[11px] text-muted">
-              {total} كتابًا معروضًا · القاهرة · العرض مجاني
+              {total} كتابًا معروضًا · مصر · العرض مجاني
             </p>
           </div>
 

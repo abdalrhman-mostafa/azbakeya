@@ -71,7 +71,7 @@ export async function generateMetadata({
   };
   const policy = browseMetadataPolicy("/browse", params);
   const title = "تصفّح الكتب — أزبكية";
-  const description = "كتب مستعملة معروضة في القاهرة، من أصحابها والمكتبات. صفِّ بحسب التصنيف والحالة والسعر.";
+  const description = "كتب مستعملة معروضة في مصر، من أصحابها والمكتبات. صفِّ بحسب التصنيف والحالة والسعر.";
   return {
     title: { absolute: title },
     description,
@@ -176,7 +176,7 @@ export default async function ArabicBrowsePage({
       <div className="max-w-[600px]">
         <h1 className="t-h1 text-brown">تصفّح الكتب</h1>
         <p className="t-prose mt-3 text-brown-2">
-          كتب مستعملة معروضة في القاهرة، من أصحابها والمكتبات. صفِّ بحسب التصنيف والحالة والسعر.
+          كتب مستعملة معروضة في مصر، من أصحابها والمكتبات. صفِّ بحسب التصنيف والحالة والسعر.
         </p>
       </div>
 

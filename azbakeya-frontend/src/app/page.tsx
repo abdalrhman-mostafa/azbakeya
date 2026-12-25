@@ -46,7 +46,7 @@ export default async function HomePage() {
       <div className="shell">
         <section className="section phone-hero grid-12 border-b border-rule-2">
           <div className="lg:col-span-7 lg:border-r lg:border-rule lg:pr-12">
-            <p className="t-label text-muted">The second-hand book market of Cairo, online</p>
+            <p className="t-label normal-case text-muted">The second-hand book market of Cairo, online</p>
             <h1 className="t-display mt-4 text-brown">
               Give Books a
               <br />
@@ -73,7 +73,7 @@ export default async function HomePage() {
               </span>
             </Link>
             <p className="t-label mt-4 text-[10px] tracking-[0.18em] text-muted sm:hidden">
-              {live.total} books listed · {genres.length} categories · Cairo
+              {live.total} books listed · {genres.length} categories · Egypt
             </p>
 
             <div className="t-label mt-5 hidden flex-wrap gap-6 sm:flex">

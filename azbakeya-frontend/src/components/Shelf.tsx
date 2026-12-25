@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { BookCover } from "@/components/BookCover";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
@@ -207,94 +207,100 @@ export function Shelf({
   // the caption under the rule: the folio, the book, the price or the swap
   const title = current?.title ?? "";
 
+  // One card, drawn twice: in the rail on a desk, in the two-column grid on a phone.
+  const card = (book: BookListing) => {
+    // The same two facts the catalogue rows carry, in the same order and the same words: a reader
+    // deciding from the shelf needs to know where the copy is and what shape it is in.
+    const condition = has(locale, `cond.${book.condition}` as StringId)
+      ? t(locale, `cond.${book.condition}` as StringId)
+      : book.condition;
+    const district = book.district ? (placeNames?.get(book.district) ?? book.district) : "";
+    return (
+      <Link
+        href={joinPath(prefix, `/books/${book.id}`)}
+        draggable={false}
+        onDragStart={(event) => event.preventDefault()}
+        className="group block min-w-0"
+      >
+        <div className="shelf-stand">
+          <BookCover
+            tone={book.plateTone}
+            title={book.title}
+            titleAr={book.titleAr}
+            author={book.author}
+            authorAr={book.authorAr}
+            coverUrl={book.coverUrl}
+            isbn={book.isbn}
+            size="md"
+            action
+          />
+        </div>
+        <p className="shelf-caption mt-2.5 line-clamp-2 min-h-[2.6em]">{book.title}</p>
+        <p className="t-meta mt-0.5 truncate text-muted">{book.author}</p>
+        {/* One quiet line, the same one the browse rows print: condition, then place. */}
+        <p className="t-meta mt-0.5 truncate text-muted">
+          {[condition, district].filter(Boolean).join(" \u00b7 ")}
+        </p>
+        {/* the phone: the price under the caption, so the first books carry one */}
+        <p className="mt-1 font-display text-[15px] font-semibold leading-none text-brown tabular-nums sm:hidden">
+          {book.priceEgp === null ? (
+            swapWord
+          ) : (
+            <>
+              {book.priceAsEntered}
+              <span className="ms-1 align-baseline text-[9px] font-normal tracking-[0.14em] uppercase text-muted">
+                {currency}
+              </span>
+            </>
+          )}
+        </p>
+      </Link>
+    );
+  };
+
   return (
     <div>
-      <div
-        ref={trackRef}
-        className="shelf-track"
-        tabIndex={0}
-        role="group"
-        aria-label={t(locale, "aria.shelfHint").replace("{label}", label)}
-        onKeyDown={onKeyDown}
-        onScroll={onScroll}
-        onClickCapture={(event) => {
-          if (!dragged.current) return;
-          event.preventDefault();
-          event.stopPropagation();
-          dragged.current = false;
-        }}
-      >
-        {books.map((book, index) => {
-          const withSpine = index % 3 === 2 && index < books.length - 1;
-          // The same two facts the catalogue rows carry, in the same order and the same words: a
-          // reader deciding from the shelf needs to know where the copy is and what shape it is in.
-          const condition = has(locale, `cond.${book.condition}` as StringId)
-            ? t(locale, `cond.${book.condition}` as StringId)
-            : book.condition;
-          const district = book.district ? (placeNames?.get(book.district) ?? book.district) : "";
-          return (
-            <Fragment key={book.id}>
-              <div className="shelf-slide" data-spine={withSpine ? "true" : undefined}>
-                <div className="flex w-full items-end">
-                  <Link
-                    href={joinPath(prefix, `/books/${book.id}`)}
-                    draggable={false}
-                    onDragStart={(event) => event.preventDefault()}
-                    className="group min-w-0 flex-1"
-                  >
-                    <div className="shelf-stand">
-                      <BookCover
-                        tone={book.plateTone}
-                        title={book.title}
-                        titleAr={book.titleAr}
-                        author={book.author}
-                        authorAr={book.authorAr}
-                        coverUrl={book.coverUrl}
-                        isbn={book.isbn}
-                        size="md"
-                        action
-                      />
-                      {withSpine && (
-                        <>
-                          <div className="shelf-spine" aria-hidden="true">
-                            <span>{book.title}</span>
-                          </div>
-                          <div className="shelf-spine" aria-hidden="true">
-                            <span>{books[index + 1]?.title}</span>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                    <p className="shelf-caption mt-2.5 line-clamp-2 min-h-[2.6em]">
-                      {book.title}
-                    </p>
-                    <p className="t-meta mt-0.5 truncate text-muted">{book.author}</p>
-                    {/* One quiet line, the same one the browse rows print: condition, then place. */}
-                    <p className="t-meta mt-0.5 truncate text-muted">
-                      {[condition, district].filter(Boolean).join(" \u00b7 ")}
-                    </p>
-                    {/* the phone: the price under the caption, so the first books carry one */}
-                    <p className="mt-1 font-display text-[15px] font-semibold leading-none text-brown tabular-nums sm:hidden">
-                      {book.priceEgp === null ? (
-                        swapWord
-                      ) : (
-                        <>
-                          {book.priceAsEntered}
-                          <span className="ms-1 align-baseline text-[9px] font-normal tracking-[0.14em] uppercase text-muted">
-                            {currency}
-                          </span>
-                        </>
-                      )}
-                    </p>
-                  </Link>
-                </div>
-              </div>
-            </Fragment>
-          );
-        })}
+      {/* the desk: the rail, with the drag, the caption row and the arrows */}
+      <div className="hidden sm:block">
+        <div
+          ref={trackRef}
+          className="shelf-track"
+          tabIndex={0}
+          role="group"
+          aria-label={t(locale, "aria.shelfHint").replace("{label}", label)}
+          onKeyDown={onKeyDown}
+          onScroll={onScroll}
+          onClickCapture={(event) => {
+            if (!dragged.current) return;
+            event.preventDefault();
+            event.stopPropagation();
+            dragged.current = false;
+          }}
+        >
+          {books.map((book) => (
+            <div key={book.id} className="shelf-slide">
+              <div className="flex w-full items-end">{card(book)}</div>
+            </div>
+          ))}
+        </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-3 border-t border-rule-2 pt-3">
+      {/* the phone: two columns, and one way through to the whole catalogue */}
+      <div className="grid grid-cols-2 gap-x-5 gap-y-7 sm:hidden">
+        {books.map((book) => (
+          <div key={book.id} className="min-w-0">
+            {card(book)}
+          </div>
+        ))}
+      </div>
+      <Link
+        href={joinPath(prefix, "/browse")}
+        className="mt-5 inline-flex h-11 w-full items-center justify-center border border-brown text-[10px] font-medium tracking-[0.2em] uppercase text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2 sm:hidden"
+      >
+        {t(locale, "shelf.allBooks")}
+      </Link>
+
+      <div className="mt-4 hidden flex-wrap items-baseline justify-between gap-3 border-t border-rule-2 pt-3 sm:flex">
         <p className="shelf-caption" data-shelf-caption aria-live="polite">
           <SwapText
             text={`${position} ${captionOf} ${total} · ${title}${
