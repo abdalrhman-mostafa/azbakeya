@@ -214,7 +214,11 @@ done
 reload_caddy() {
   local want
   want="$(sha256sum Caddyfile | cut -d' ' -f1)"
-  if [ "$want" = "$(cat .caddyfile.sha 2>/dev/null || true)" ]; then
+  # A different file name from the one the first version of this used: that one recorded the hash of
+  # a Caddyfile the container never actually loaded (the reload reported success and read the bytes it
+  # was started with), so trusting it would skip the recreate that is the whole point. The new name
+  # starts empty, so the first deploy after this one recreates caddy once and records what it mounted.
+  if [ "$want" = "$(cat .caddyfile.mounted.sha 2>/dev/null || true)" ]; then
     log "the Caddyfile is unchanged since it was last loaded; caddy keeps running"
     return 0
   fi
@@ -226,7 +230,7 @@ reload_caddy() {
   # volume, and it is the only thing that actually picks up a changed file.
   log "the Caddyfile changed; recreating caddy so it mounts the new file"
   if "${COMPOSE[@]}" up -d --no-build --force-recreate caddy; then
-    printf '%s\n' "$want" > .caddyfile.sha
+    printf '%s\n' "$want" > .caddyfile.mounted.sha
     log "caddy recreated: the edge is running the Caddyfile from this deploy"
     return 0
   fi
