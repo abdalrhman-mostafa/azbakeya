@@ -44,17 +44,13 @@ export function CategoryTiles({
   const prefix = localePrefix(locale);
   const countOf = (genre: ApiGenre) => counts?.get(genre.id) ?? 0;
 
-  // A genre with nothing on the shelf is not a way into the catalogue: it is a link to an empty
-  // page, and a desk row of them is a whole row of dead ends. The strip offers the genres that hold
-  // stock, and keeps the whole taxonomy only when nothing is stocked at all (an empty catalogue, or
-  // counts the API did not answer), so the page never loses its index.
-  const stocked = counts ? genres.filter((genre) => countOf(genre) > 0) : genres;
-  const listed = stocked.length > 0 ? stocked : genres;
-
-  const shown = listed.slice(0, SHOWN);
-  const hidden = listed.length - shown.length;
-  const phoneShown = listed.slice(0, PHONE_SHOWN);
-  const phoneHidden = listed.length - phoneShown.length;
+  // The strip shows the catalogue's own order, every genre the API answers, whether or not it holds
+  // stock today: a genre with nothing on it is still a way into the taxonomy, and the owner asked
+  // for the whole list rather than a filtered one.
+  const shown = genres.slice(0, SHOWN);
+  const hidden = genres.length - shown.length;
+  const phoneShown = genres.slice(0, PHONE_SHOWN);
+  const phoneHidden = genres.length - phoneShown.length;
 
   return (
     <nav aria-label={ariaLabel} className="border-y border-rule-2">

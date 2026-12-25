@@ -219,7 +219,7 @@ export function Shelf({
         href={joinPath(prefix, `/books/${book.id}`)}
         draggable={false}
         onDragStart={(event) => event.preventDefault()}
-        className="group block min-w-0"
+        className="group min-w-0 flex-1"
       >
         <div className="shelf-stand">
           <BookCover
@@ -259,8 +259,8 @@ export function Shelf({
 
   return (
     <div>
-      {/* the desk: the rail, with the drag, the caption row and the arrows */}
-      <div className="hidden sm:block">
+      {/* the rail, at every width: the drag, the caption row and the arrows come with it */}
+      <div>
         <div
           ref={trackRef}
           className="shelf-track"
@@ -284,22 +284,7 @@ export function Shelf({
         </div>
       </div>
 
-      {/* the phone: two columns, and one way through to the whole catalogue */}
-      <div className="grid grid-cols-2 gap-x-5 gap-y-7 sm:hidden">
-        {books.map((book) => (
-          <div key={book.id} className="min-w-0">
-            {card(book)}
-          </div>
-        ))}
-      </div>
-      <Link
-        href={joinPath(prefix, "/browse")}
-        className="mt-5 inline-flex h-11 w-full items-center justify-center border border-brown text-[10px] font-medium tracking-[0.2em] uppercase text-brown transition-colors duration-[140ms] hover:bg-brown hover:text-cream-2 sm:hidden"
-      >
-        {t(locale, "shelf.allBooks")}
-      </Link>
-
-      <div className="mt-4 hidden flex-nowrap items-baseline justify-between gap-3 border-t border-rule-2 pt-3 sm:flex">
+      <div className="mt-4 flex flex-nowrap items-baseline justify-between gap-3 border-t border-rule-2 pt-3">
         <p className="shelf-caption min-w-0" data-shelf-caption aria-live="polite">
           <SwapText
             text={`${position} ${captionOf} ${total} · ${title}${
