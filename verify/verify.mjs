@@ -22,7 +22,7 @@ const L = {
 // Labels a journey presses, in both languages, so one journey proves both.
 const SAY = {
   contactSeller: /Contact Seller|تواصل مع صاحب الكتاب/i,
-  contactDialog: /Sign in to message|Message on Azbakeya|سجّل الدخول للتواصل|راسل/i,
+  contactDialog: /Sign in|تسجيل الدخول|Message on Azbakeya|أرسل رسالة على أزبكية/i,
   shelfPrev: /Previous books|الكتب السابقة/,
   shelfNext: /More books|كتب أخرى/,
 };
@@ -712,6 +712,15 @@ await flow('home-shelf-moves-and-comes-back', async (page, rec, bag) => {
   await page.waitForTimeout(1500);
   const track = page.locator('.shelf-track').first();
   if (!(await track.count())) fail('the home page has no shelf to drag');
+  // The rail is the desk layout, hidden below sm. On a phone the same books are a two-column grid
+  // and there is nothing to drag, so the phone proves the grid and the way to the whole catalogue.
+  if (!(await track.isVisible())) {
+    const cards = page.locator('main a[href*="/books/"]');
+    const count = await cards.count();
+    if (count < 2) fail('the phone home shows no shelf books');
+    rec.notes.push('phone width: the shelf is a grid of ' + count + ' books, no rail to drag');
+    return;
+  }
   await track.scrollIntoViewIfNeeded();
   await page.waitForTimeout(700);
 
@@ -719,7 +728,9 @@ await flow('home-shelf-moves-and-comes-back', async (page, rec, bag) => {
     const t = document.querySelector('.shelf-track');
     if (!t) return null;
     const first = t.firstElementChild;
-    const cap = t.parentElement.querySelector('[data-shelf-caption]');
+    // The caption row sits in the shelf's outer wrapper, one level above the desk that holds the
+    // rail, since the caption row and the arrows were put on one line.
+    const cap = t.parentElement?.parentElement?.querySelector('[data-shelf-caption]');
     return {
       left: Math.round(t.scrollLeft),
       slide: first ? Math.round(first.getBoundingClientRect().width) : 0,
