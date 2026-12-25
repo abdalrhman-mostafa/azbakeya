@@ -72,13 +72,13 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
     notFound();
   }
 
-  // The genre's own id, so the page can offer the rest of that shelf at the bottom.
-  const genres = await liveGenres();
+  // The seller, and the genre's own id for the section at the bottom: one round trip, not two.
+  const [sellerRecord, genres] = await Promise.all([liveSeller(book.sellerId), liveGenres()]);
   const genreId = genres.find((genre) => genre.nameEn === book.genre)?.id;
 
   // A bookstore has a public store page; an individual seller has none, so the listing is all we show.
   const seller =
-    (await liveSeller(book.sellerId)) ?? {
+    sellerRecord ?? {
       id: book.sellerId,
       name: "Individual seller",
       type: "Individual" as const,

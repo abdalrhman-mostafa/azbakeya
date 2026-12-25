@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Whether the filter panel is open, and which section it should open at.
+ * Whether the filter panel is open.
  *
  * The trigger and the panel are not in the same place any more: the one button sits in the row with
  * the sort control, and the panel is rendered by the filter component. A small store is what lets
@@ -11,11 +11,9 @@ import { useSyncExternalStore } from "react";
  */
 type FiltersPanelState = {
   open: boolean;
-  /** The section the panel scrolls to, when it was opened from somewhere specific. */
-  focus: string | null;
 };
 
-let state: FiltersPanelState = { open: false, focus: null };
+let state: FiltersPanelState = { open: false };
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -33,14 +31,14 @@ function snapshot() {
   return state;
 }
 
-export function openFilters(focus: string | null = null) {
-  state = { open: true, focus };
+export function openFilters() {
+  state = { open: true };
   emit();
 }
 
 export function closeFilters() {
   if (!state.open) return;
-  state = { open: false, focus: null };
+  state = { open: false };
   emit();
 }
 

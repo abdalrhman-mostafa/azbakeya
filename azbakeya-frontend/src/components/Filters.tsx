@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ChevronDownIcon, XIcon } from "@/components/icons";
 import { closeFilters, openFilters, useFiltersPanel } from "@/components/filters-panel";
 import { districtsOf } from "@/components/use-locations";
@@ -52,16 +52,7 @@ export function Filters({
   const tr = (id: StringId) => t(locale, id);
   const router = useRouter();
   const pathname = usePathname();
-  const { open, focus: focusKey } = useFiltersPanel();
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-
-  // The chip that opened the drawer brings its own section into view, so the tap lands where the
-  // label promised instead of at the top of the list.
-  useEffect(() => {
-    if (!open || !focusKey) return;
-    const target = scrollerRef.current?.querySelector<HTMLElement>(`[data-filter="${focusKey}"]`);
-    target?.scrollIntoView({ block: "start" });
-  }, [open, focusKey]);
+  const { open } = useFiltersPanel();
 
   function update(patch: Partial<BrowseParams>) {
     const next: BrowseParams = { ...params, ...patch, page: undefined };
@@ -132,7 +123,7 @@ export function Filters({
                 <XIcon size={18} />
               </button>
             </div>
-            <div ref={scrollerRef} className="flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
               {controls}
             </div>
             <div className="border-t border-sand/60 p-4">
