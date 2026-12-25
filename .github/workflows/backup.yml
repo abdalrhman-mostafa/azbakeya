@@ -140,7 +140,6 @@ jobs:
             --output text | grep -qx Online
 
       - name: Send backup command through SSM
-        env:
         run: |
           set -euo pipefail
 
