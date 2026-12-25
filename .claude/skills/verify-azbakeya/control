@@ -127,9 +127,14 @@ cmd_run() {
   local failed=0
   for l in $langs; do for w in $widths; do
     echo "--- $l / $w" | tee -a "$dir/summary.txt"
-    ONLY="$journeys" BASE="$base" LANG_UNDER_TEST="$l" RUN="$w" node "$VERIFY/verify.mjs" 2>&1 | tee -a "$dir/summary.txt" | grep -E '^(PASS|FAIL|[0-9]+ journeys|  )' || true
-    # The harness exits non-zero when anything was recorded, not only when a journey threw.
-    if [ "${PIPESTATUS[0]}" -ne 0 ]; then failed=$((failed + 1)); fi
+    local log="$dir/harness-$w-$l.log"
+    ONLY="$journeys" BASE="$base" LANG_UNDER_TEST="$l" RUN="$w" node "$VERIFY/verify.mjs" > "$log" 2>&1
+    local rc=$?
+    grep -E '^(PASS|FAIL|[0-9]+ journeys|  )' "$log" | tee -a "$dir/summary.txt" || true
+    # The harness exits non-zero when anything was recorded, not only when a journey threw, and its
+    # status is read here and nowhere later: a `tee`, a `grep` or an `|| true` after this line
+    # replaces the status, and a 502 during a deploy once came back as VERIFIED that way.
+    if [ "$rc" -ne 0 ]; then failed=$((failed + 1)); fi
     cp "$VERIFY/results-$w-$l.json" "$dir/results-$w-$l.json" 2>/dev/null || true
   done; done
   # Evidence survives the cleanup: the failed screenshots are copied, not moved.
