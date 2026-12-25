@@ -5,6 +5,7 @@ import type { BookListing } from "@/data/types";
 import { resolveIsbnCover, resolveTitleCover } from "@/lib/covers";
 import { t } from "@/lib/i18n/dictionary";
 import type { Locale } from "@/lib/i18n/locales";
+import { CONDITION_WORD } from "@/lib/i18n/words";
 
 /**
  * The card a shared link shows: the cover, the title, the author, the price and the condition, drawn
@@ -183,7 +184,7 @@ export async function listingCard(book: BookListing, locale: Locale): Promise<Im
 
   const title = clamp(ar ? book.titleAr || book.title : book.title, 90);
   const author = clamp(ar ? book.authorAr || book.author : book.author, 46);
-  const condition = t(locale, `cond.${book.condition}` as const);
+  const condition = t(locale, CONDITION_WORD[book.condition]);
 
   const price =
     book.priceEgp === null

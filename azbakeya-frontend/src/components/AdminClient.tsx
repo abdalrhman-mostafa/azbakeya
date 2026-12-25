@@ -248,7 +248,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
                   </>
                 )}
                 <span className="ml-auto text-[11.5px] text-taupe">
-                  {statusKey[report.status] ? t(locale, statusKey[report.status] as StringId) : report.status}
+                  {statusKey[report.status] ? t(locale, statusKey[report.status] as StringId) : t(locale, "adm.status.unknown")}
                 </span>
               </div>
             </li>

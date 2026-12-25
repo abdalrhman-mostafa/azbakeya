@@ -7,8 +7,9 @@ import type {
   ListingType,
 } from "@/data/types";
 import { cx } from "@/lib/ui";
-import { t, type StringId } from "@/lib/i18n/dictionary";
+import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { CONDITION_WORD, EXCHANGE_STATUS_WORD, LISTING_STATUS_WORD, LISTING_TYPE_WORD, SELLER_TYPE_WORD } from "@/lib/i18n/words";
 
 const BASE =
   "inline-flex items-center text-[8.5px] font-medium tracking-[0.18em] uppercase whitespace-nowrap";
@@ -32,7 +33,7 @@ export function ConditionBadge({
   const locale = useLocale();
   return (
     <span className={cx(BASE, CONDITION_STYLE[condition], className)}>
-      {t(locale, `cond.${condition}` as StringId)}
+      {t(locale, CONDITION_WORD[condition])}
     </span>
   );
 }
@@ -45,7 +46,7 @@ const LISTING_STYLE: Record<ListingType, string> = {
 
 export function ListingTypeBadge({ type }: { type: ListingType }) {
   const locale = useLocale();
-  return <span className={cx(BASE, LISTING_STYLE[type])}>{t(locale, `type.${type}` as StringId)}</span>;
+  return <span className={cx(BASE, LISTING_STYLE[type])}>{t(locale, LISTING_TYPE_WORD[type])}</span>;
 }
 
 const STATUS_STYLE: Record<ListingStatus, string> = {
@@ -69,7 +70,7 @@ export function StatusBadge({
   const locale = useLocale();
   return (
     <span className={cx(BASE, "border border-rule px-2 py-1", STATUS_STYLE[status])}>
-      {label ?? t(locale, `status.${status}` as StringId)}
+      {label ?? t(locale, LISTING_STATUS_WORD[status])}
     </span>
   );
 }
@@ -86,7 +87,7 @@ export function ExchangeBadge({ status }: { status: ExchangeStatus }) {
   const locale = useLocale();
   return (
     <span className={cx(BASE, "border border-rule px-2 py-1", EXCHANGE_STYLE[status])}>
-      {t(locale, `xch.status.${status}` as StringId)}
+      {t(locale, EXCHANGE_STATUS_WORD[status])}
     </span>
   );
 }
@@ -124,7 +125,7 @@ export function SellerTypePill({ type }: { type: "Individual" | "Bookstore" }) {
   const locale = useLocale();
   return (
     <span className={cx(BASE, "border border-rule px-2 py-1 text-muted")}>
-      {t(locale, `seller.${type}` as StringId)}
+      {t(locale, SELLER_TYPE_WORD[type])}
     </span>
   );
 }

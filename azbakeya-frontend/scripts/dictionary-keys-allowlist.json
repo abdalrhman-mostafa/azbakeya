@@ -1,0 +1,38 @@
+[
+  {
+    "file": "src/app/ar/browse/page.tsx",
+    "rule": "template-key",
+    "detail": "if (chip.key === \"condition\") return tr(`cond.${chip.label}` as StringId);",
+    "reason": "The browse chips carry their value as a string from the facets endpoint, so the family is known but the value is not typed. Typing the facets is its own change; until then this is the one place a key is still built from a string."
+  },
+  {
+    "file": "src/app/ar/browse/page.tsx",
+    "rule": "template-key",
+    "detail": "if (chip.key === \"listingType\") return tr(`type.${chip.label}` as StringId);",
+    "reason": "Same as the condition chip above: the facet value is a string."
+  },
+  {
+    "file": "src/app/ar/browse/page.tsx",
+    "rule": "template-key",
+    "detail": "if (chip.key === \"sellerType\") return tr(`seller.${chip.label}` as StringId);",
+    "reason": "Same as the condition chip above: the facet value is a string."
+  },
+  {
+    "file": "src/app/ar/browse/page.tsx",
+    "rule": "template-key",
+    "detail": "if (chip.key === \"language\") return tr(`lang.${chip.label}` as StringId);",
+    "reason": "Same as the condition chip above: the facet value is a string."
+  },
+  {
+    "file": "src/app/ar/books/[id]/page.tsx",
+    "rule": "template-key",
+    "detail": "return tr(`cond.${value}` as StringId);",
+    "reason": "conditionLabel takes a string because the chip helper above passes one through. It goes when the facets are typed."
+  },
+  {
+    "file": "src/lib/i18n/words.ts",
+    "rule": "missing-arabic",
+    "detail": "lang.German",
+    "reason": "The API's language union has German and neither table ever had a line for it, so a German copy rendered a blank. The operator picks the Arabic word; this entry goes the moment it lands."
+  }
+]

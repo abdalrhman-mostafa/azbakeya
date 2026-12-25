@@ -11,6 +11,7 @@ import { cx, pill, pillBase, pillSize } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { hrefFor } from "@/lib/i18n/locales";
+import { LISTING_STATUS_WORD } from "@/lib/i18n/words";
 
 export function FavoritesClient({
   books,
@@ -104,8 +105,8 @@ export function FavoritesClient({
                     {tr("fav.gone").replace(
                       "{status}",
                       locale === "ar"
-                        ? tr(`status.${book.status}` as StringId)
-                        : tr(`status.${book.status}` as StringId).toLowerCase(),
+                        ? tr(LISTING_STATUS_WORD[book.status])
+                        : tr(LISTING_STATUS_WORD[book.status]).toLowerCase(),
                     )}
                   </p>
                 )}

@@ -4,9 +4,10 @@ import Link from "next/link";
 import { BookCover } from "@/components/BookCover";
 import { BookRow } from "@/components/BookRow";
 import { CatalogueViewToggle, useCatalogueView } from "@/components/CatalogueView";
-import type { BookListing } from "@/data/types";
-import { has, t, type StringId } from "@/lib/i18n/dictionary";
+import type { BookListing, Condition } from "@/data/types";
+import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { CONDITION_WORD } from "@/lib/i18n/words";
 
 /**
  * The catalogue, two ways. One control flips the same listings between the ruled rows and a cover
@@ -28,10 +29,7 @@ export function Catalogue({
   const base = locale === "en" ? "/en" : "";
   const prefix = base.replace(/\/+$/, "");
   const swap = t(locale, "book.exchangeOnly");
-  const conditionWord = (condition: string) =>
-    has(locale, `cond.${condition}` as StringId)
-      ? t(locale, `cond.${condition}` as StringId)
-      : condition;
+  const conditionWord = (condition: Condition) => t(locale, CONDITION_WORD[condition]);
 
   return (
     <div>

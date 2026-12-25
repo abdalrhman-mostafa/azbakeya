@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { BookCover } from "@/components/BookCover";
 import type { BookListing } from "@/data/types";
-import { has, t, type StringId } from "@/lib/i18n/dictionary";
+import { t } from "@/lib/i18n/dictionary";
 import { hrefFor } from "@/lib/i18n/locales";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { CONDITION_WORD } from "@/lib/i18n/words";
 
 /**
  * One line of the catalogue index: a number column, a 2:3 thumbnail, title and author, condition,
@@ -32,9 +33,7 @@ export function BookRow({
     ? (placeNames?.get(book.district) ?? book.district)
     : book.district;
   const swap = t(locale, "book.exchangeOnly");
-  const condition = has(locale, `cond.${book.condition}` as StringId)
-    ? t(locale, `cond.${book.condition}` as StringId)
-    : book.condition;
+  const condition = t(locale, CONDITION_WORD[book.condition]);
   const number = typeof index === "number" ? String(index + 1).padStart(3, "0") : "";
   const price =
     book.priceEgp === null ? (

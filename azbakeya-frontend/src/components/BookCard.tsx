@@ -9,6 +9,7 @@ import { cx } from "@/lib/ui";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { t } from "@/lib/i18n/dictionary";
 import { hrefFor } from "@/lib/i18n/locales";
+import { SELLER_TYPE_WORD } from "@/lib/i18n/words";
 
 export function BookCard({
   book,
@@ -121,7 +122,7 @@ export function BookCard({
         </div>
 
         <p className="mt-1.5 text-[9.5px] tracking-[0.06em] uppercase break-words text-muted">
-          {[place(book.district), place(book.governorate), book.sellerType ? t(locale, `seller.${book.sellerType}` as "seller.Individual" | "seller.Bookstore") : null].filter(Boolean).join(" · ")}
+          {[place(book.district), place(book.governorate), book.sellerType ? t(locale, SELLER_TYPE_WORD[book.sellerType]) : null].filter(Boolean).join(" · ")}
         </p>
         {/* Not a badge and not a colour of its own: one quiet line, so a promoted book is never
             mistaken for an ordinary one and never shouts over it either. */}

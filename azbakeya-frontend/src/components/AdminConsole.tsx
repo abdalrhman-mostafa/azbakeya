@@ -9,6 +9,7 @@ import { AdminClient, type AdminReport } from "@/components/AdminClient";
 import { PlanPanel, type PlanOption, type PlanState } from "@/components/PlanPanel";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { hrefFor } from "@/lib/i18n/locales";
+import { CONDITION_WORD } from "@/lib/i18n/words";
 
 /**
  * The moderation console: what the site looks like from above, who is on it, and the actions an
@@ -429,7 +430,7 @@ function UserPanel({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] text-charcoal">{listing.title}</span>
                     <span className="block text-[11.5px] text-taupe">
-                      {STATUS_WORDS[listing.status] ?? listing.status} · {number(listing.priceEgp)} EGP ·{" "}
+                      {STATUS_WORDS[listing.status] ?? "Unknown"} · {number(listing.priceEgp)} EGP ·{" "}
                       {day(listing.createdAt)}
                       {listing.deleted ? " · deleted" : ""}
                     </span>
@@ -622,7 +623,7 @@ function EditListing({
           <input className={field} type="number" min={1} value={price} onChange={(event) => setPrice(event.target.value)} /></label>
         <label><span className={label}>{t(locale, "adm.editCondition")}</span>
           <select className={field} value={condition} onChange={(event) => setCondition(event.target.value)}>
-            {CONDITIONS.map(([value, text]) => <option key={value} value={value}>{t(locale, `cond.${text}`)}</option>)}
+            {CONDITIONS.map(([value, text]) => <option key={value} value={value}>{t(locale, CONDITION_WORD[text])}</option>)}
           </select></label>
         <label className="sm:col-span-2"><span className={label}>{t(locale, "adm.editCategory")}</span>
           <select className={field} value={genreId} onChange={(event) => setGenreId(event.target.value)}>

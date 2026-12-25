@@ -377,6 +377,7 @@ export const dictionary = {
     "adm.reason.ALREADY_SOLD": "Already sold",
     "adm.reason.SPAM": "Spam",
     "adm.reason.INAPPROPRIATE": "Inappropriate",
+    "adm.status.unknown": "Unknown",
     "adm.status.OPEN": "Open",
     "adm.status.REVIEWED_VALID": "Valid",
     "adm.status.DISMISSED": "Dismissed",
@@ -842,6 +843,9 @@ export const dictionary = {
     "lang.Arabic": "Arabic",
     "lang.English": "English",
     "lang.French": "French",
+    // The API's language union has German and no line was ever written for it, so a German copy
+    // rendered a blank. The operator picks the word; until then this is the bare name in English.
+    "lang.German": "German",
     "lang.Other": "Other",
     "strip.archive": "Azbakeya — Second-hand book archive",
     "strip.place": "Cairo · Egypt — Free to list",

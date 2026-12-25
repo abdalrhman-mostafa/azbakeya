@@ -12,6 +12,7 @@ import { chip, cx, pill, pillBase, pillSize } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { browseBase } from "@/lib/i18n/locales";
+import { BOOK_LANGUAGE_WORD, CONDITION_WORD, LISTING_TYPE_WORD, SELLER_TYPE_WORD } from "@/lib/i18n/words";
 
 const CONDITIONS: Condition[] = ["New", "Like New", "Good", "Acceptable"];
 const LISTING_TYPES: ListingType[] = [
@@ -384,7 +385,7 @@ function FilterControls({
                     : "bg-oatmeal text-charcoal hover:bg-sand",
                 )}
               >
-                {tr(`cond.${condition}` as StringId)}
+                {tr(CONDITION_WORD[condition])}
               </button>
             );
           })}
@@ -404,7 +405,7 @@ function FilterControls({
           <option value="">{tr("browse.anyLanguage")}</option>
           {LANGUAGES.map((language) => (
             <option key={language} value={language}>
-              {tr(`lang.${language}` as StringId)}
+              {tr(BOOK_LANGUAGE_WORD[language])}
             </option>
           ))}
         </select>
@@ -429,7 +430,7 @@ function FilterControls({
                     : "bg-oatmeal text-charcoal hover:bg-sand",
                 )}
               >
-                {tr(`type.${type}` as StringId)}
+                {tr(LISTING_TYPE_WORD[type])}
               </button>
             );
           })}
@@ -455,7 +456,7 @@ function FilterControls({
                     : "bg-oatmeal text-charcoal hover:bg-sand",
                 )}
               >
-                {tr(`seller.${type}` as StringId)}
+                {tr(SELLER_TYPE_WORD[type])}
               </button>
             );
           })}

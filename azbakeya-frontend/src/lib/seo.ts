@@ -9,6 +9,7 @@ import type { BookListing } from "@/data/types";
 import type { BrowseParams } from "@/lib/browse";
 import { t } from "@/lib/i18n/dictionary";
 import type { Locale } from "@/lib/i18n/locales";
+import { CONDITION_WORD } from "@/lib/i18n/words";
 
 export const SITE_URL = "https://azbakeya.com";
 export const SITE_NAME = "Azbakeya";
@@ -35,7 +36,7 @@ export function absolute(path: string): string {
  * composed sentence always says what the page is, in the language of the page.
  */
 export function listingDescription(book: BookListing, locale: Locale): string {
-  const condition = t(locale, `cond.${book.condition}` as const);
+  const condition = t(locale, CONDITION_WORD[book.condition]);
 
   if (locale === "ar") {
     // "نسخة" is feminine, so the badge's masculine label cannot be dropped in beside it.

@@ -37,6 +37,7 @@ import type {
   PlateTone,
 } from "@/data/types";
 import { cx, field, label, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
+import { BOOK_LANGUAGE_WORD, CONDITION_WORD, LISTING_TYPE_WORD } from "@/lib/i18n/words";
 
 const CONDITIONS: Condition[] = ["New", "Like New", "Good", "Acceptable"];
 const LISTING_TYPES: ListingType[] = ["For Sale", "Exchange", "Sale or Exchange"];
@@ -799,7 +800,7 @@ export function SellForm({
   const detailsSummary =
     [
       form.author.trim(),
-      tr(`lang.${form.language}` as StringId),
+      tr(BOOK_LANGUAGE_WORD[form.language]),
       form.genre,
     ]
       .filter(Boolean)
@@ -1153,7 +1154,7 @@ export function SellForm({
                       : "bg-oatmeal text-charcoal hover:bg-sand",
                   )}
                 >
-                  {tr(`cond.${condition}` as StringId)}
+                  {tr(CONDITION_WORD[condition])}
                 </button>
               ))}
             </div>
@@ -1373,7 +1374,7 @@ export function SellForm({
                 >
                   {LANGUAGES.map((language) => (
                     <option key={language} value={language}>
-                      {tr(`lang.${language}` as StringId)}
+                      {tr(BOOK_LANGUAGE_WORD[language])}
                     </option>
                   ))}
                 </select>
@@ -1442,7 +1443,7 @@ export function SellForm({
                           : "bg-oatmeal text-charcoal hover:bg-sand",
                       )}
                     >
-                      {tr(`type.${type}` as StringId)}
+                      {tr(LISTING_TYPE_WORD[type])}
                     </button>
                   ))}
                 </div>
@@ -1627,7 +1628,7 @@ export function SellForm({
           <dl className="mt-5 divide-y divide-rule border-t border-rule">
             <ReviewRow
               label={tr("sell.condition")}
-              value={tr(`cond.${form.condition}` as StringId)}
+              value={tr(CONDITION_WORD[form.condition])}
               changeLabel={tr("sell.change")}
               onChange={() => setStep(1)}
             />
@@ -1645,7 +1646,7 @@ export function SellForm({
             <ReviewRow
               label={tr("sell.language")}
               value={[
-                tr(`lang.${form.language}` as StringId),
+                tr(BOOK_LANGUAGE_WORD[form.language]),
                 form.pageCount.trim()
                   ? `${form.pageCount.trim()} ${locale === "ar" ? "صفحة" : "pp."}`
                   : "",
