@@ -104,7 +104,6 @@ export function MessagesClient({
       setError(null);
     }
     setActiveId(id);
-    // Reading a thread clears its unread counter on the server too.
     void apiMutate(`/api/chat/conversations/${id}/read`, "POST")
       .then(refreshCounters)
       .catch(() => undefined);

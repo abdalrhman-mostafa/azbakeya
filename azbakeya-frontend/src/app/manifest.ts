@@ -15,7 +15,6 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: "#f1e9db",
     theme_color: "#f1e9db",
-    // The interface is English until the Arabic locale ships; these move with it.
     lang: "en",
     dir: "ltr",
     icons: [
