@@ -208,29 +208,32 @@ field, in either column.
 
 ---
 
-## 5. The gap: a listing has no publication year
+## 5. The publication year: ours, and now on the listing
 
-`published` cannot be built as things stand.
+**Ownership:** the field and its write path are ours (Eyad, 25 December 2026). Abdalrhman's side owns
+the ordering that reads it. Nothing about the column is theirs to change, and nothing about the
+`ORDER BY` is ours.
 
-- `catalog.listings` has no publication year column. The only one in the database is
-  `catalog.book_editions.publication_year` (migration `001`), reached through
-  `listings.book_edition_id`, which is nullable and null on every listing created by the sell form.
-- The year is already available at the two places that matter, and dropped at both:
-  - the ISBN lookup returns it — `publishedYear` in `src/app/isbn/[isbn]/route.ts` (frontend);
-  - `CreateBookRequest.PublicationYear` is accepted by `POST /api/catalog/books` and written to
-    `catalog.book_editions` — but the sell form never calls that endpoint with a year, and
-    `CreateListingRequest` / `UpdateListingRequest` (`Modules/Azbakeya.Modules.Catalog/CatalogContracts.cs`)
-    have no field for it at all.
-- So the missing piece is **the write path only**: a column on `catalog.listings` (the way `publisher`
-  was denormalised onto the listing in migration `004`), filled on create and update, backfilled from
-  `catalog.book_editions` where `book_edition_id` is set, and sent by the sell form from the lookup it
-  already performs.
+It was a gap and it is closed, on `feat/listing-publication-year`:
 
-Until that lands, `published_asc` / `published_desc` order by a column that does not exist, and every
-listing sorts as null under it — which, with `nulls last`, is the same list in the same order either
-way. That is why the frontend does not send those two yet.
+- `catalog.listings.publication_year smallint`, nullable, with a check that it is between 1500 and
+  2100 or absent (migration `030_listing_publication_year.sql`). An unknown year is not 0 and not
+  this year, and a seller who does not know it still lists the book.
+- Written on create and update (`CreateListingRequest.PublicationYear`,
+  `UpdateListingRequest.PublicationYear`), refused outside the range with a `publicationYear` field
+  message, and never cleared by a patch that does not mention it.
+- Filled from the ISBN lookup the sell form already performs: `publishedYear` from `/isbn/[isbn]`
+  (Google Books / Open Library) and `year` from the catalogue search. It lands in a field the seller
+  can see and correct, because the lookup is often wrong about an old Arabic edition and a seller who
+  knows the year is the better source.
+- Inherited from the edition a listing points at when the request names none, so a listing attached
+  to a known edition does not ask the seller for what the catalogue already holds.
+- Backfilled for existing rows from `catalog.book_editions` through `book_edition_id`. Verified end
+  to end on a database with migrations 001-028 applied: a listing created before the column, attached
+  to a 1975 edition, came out with 1975 after the migration, and re-running it changed nothing.
 
----
+So `published_asc` / `published_desc` now have a column to order by. They are still null for a
+listing whose seller gave no year and whose edition has none, which is why `nulls last` matters.
 
 ## 6. What is built, and what must not ship yet
 
