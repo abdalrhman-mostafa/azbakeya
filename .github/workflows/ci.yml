@@ -22,6 +22,11 @@ name: CI
 on:
   push:
     branches: [main]
+    # A release is a tag whose name starts with `v`: v0.1.0, v1.2.3. Pushing one runs the whole
+    # workflow on that commit and then publishes and deploys it; pushing any other tag does nothing,
+    # because only this pattern is listed. A tag is therefore the one thing that puts a commit on the
+    # server, and a push to main is a check and nothing else.
+    tags: ["v*"]
     # A commit that cannot change a build does not get one. Every path here is prose: markdown,
     # the operator's notes, the licence. Anything that runs, compiles, deploys or configures is
     # deliberately absent, so this list stays short and a real change always runs the jobs.
@@ -403,11 +408,11 @@ jobs:
 
   # The images a deploy runs. Built here, on a runner with room for the .NET publish and the Next
   # build, and pushed to the GitHub Container Registry under the commit's SHA: the 2 GB host pulls
-  # them and never compiles anything. Only main, and only once every job above is green, so a tag
-  # that exists is a tag that was tested.
+  # them and never compiles anything. Only a `v*` tag, and only once every job above is green on
+  # that commit, so a release that reaches the server was tested first.
   publish:
     name: Publish images
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [frontend, backend, docker, production]
     runs-on: ubuntu-latest
     permissions:
@@ -527,7 +532,7 @@ jobs:
   # cancelled halfway.
   deploy:
     name: Deploy to production through SSM
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 40

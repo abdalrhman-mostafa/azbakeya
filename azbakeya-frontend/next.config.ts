@@ -36,7 +36,11 @@ function securityHeaders(): { key: string; value: string }[] {
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     // The dev server's hot reload talks over a websocket on this origin; the built site does not.
-    production ? "connect-src 'self'" : "connect-src 'self' ws: wss:",
+    // Sentry's browser SDK sends its events to the project's own ingestion host, which is a
+    // different origin from this one, so that host is named here and nothing else is.
+    production
+      ? "connect-src 'self' https://o4512663496163328.ingest.de.sentry.io"
+      : "connect-src 'self' ws: wss: https://o4512663496163328.ingest.de.sentry.io",
     "media-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

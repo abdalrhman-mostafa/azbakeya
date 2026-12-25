@@ -231,11 +231,35 @@ docker compose -f /srv/azbakeya/compose.prod.yml exec -T postgres \
 Put that in root's crontab for 03:00, and copy the files somewhere else (another machine, object
 storage). A backup that lives only on the server is not a backup.
 
-**Deploys.** A push to main deploys itself once every test job is green: CI builds the three images
-and pushes them to the registry under the commit's SHA, then a deploy job pulls them here, restarts
-only the services whose image or settings changed, and waits for `/health`. Nothing is built on this
-host any more. What the deploy needs on the server, and how to set it up once, is `deploy/README.md`;
-the short version is five repository secrets and one `docker login ghcr.io` on this host.
+**Deploys happen on a tag, not on a push.** A push to main runs the tests and stops there. A tag
+whose name starts with `v` runs the same tests and then deploys: CI builds the three images, pushes
+them to the registry under the tagged commit's SHA, and the deploy job pulls them here, restarts only
+the services whose image or settings changed, and waits for `/health`. Any other tag name does
+nothing. Nothing is built on this host any more.
+
+**Releasing.** Two commands, from the commit you want live:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+That is the whole procedure: the tag is the release, and it must point at a commit whose tests pass,
+because the same workflow runs before the deploy job. Three ways to tell the deploy that follows is
+the one for that tag:
+
+- The Actions run is named for the tag, and its `Deploy to production through SSM` job is the last
+  one in it.
+- `/health` returns the commit the tag points at, so `git rev-parse v0.1.0^{commit}` and the
+  `commit` field in `https://azbakeya.com/health` are the same string.
+- The deploy log's first line names `DEPLOY_SHA`, the same commit.
+
+Never move or delete a tag that has deployed: it is the record of what is on the server. A fix is a
+new tag, one number up. Re-running a failed run by hand deploys that run's tag again, which is the
+only case where the same tag deploys twice.
+
+What the deploy needs on the server, and how to set it up once, is `deploy/README.md`; the short
+version is five repository secrets and one `docker login ghcr.io` on this host.
 
 **Rollback.** The deploy records the image set it is replacing before it changes anything, so going
 back one release is one command:
