@@ -6,7 +6,7 @@ import { BookCover } from "@/components/BookCover";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { SwapText } from "@/components/SwapText";
 import type { BookListing } from "@/data/types";
-import { t } from "@/lib/i18n/dictionary";
+import { has, t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { joinPath, localePrefix } from "@/lib/paths";
 
@@ -34,6 +34,7 @@ export function Shelf({
   swapWord = "Swap",
   currency = "EGP",
   rtl = false,
+  placeNames,
 }: {
   books: BookListing[];
   label: string;
@@ -48,6 +49,8 @@ export function Shelf({
   currency?: string;
   /** In a right-to-left interface the arrow that advances points left, not right. */
   rtl?: boolean;
+  /** District names in the reader's language, when the page knows them. */
+  placeNames?: Map<string, string>;
 }) {
   const locale = useLocale();
   // The prefix comes from the language, never from a caller: a base passed in wrongly is what made
@@ -223,6 +226,12 @@ export function Shelf({
       >
         {books.map((book, index) => {
           const withSpine = index % 3 === 2 && index < books.length - 1;
+          // The same two facts the catalogue rows carry, in the same order and the same words: a
+          // reader deciding from the shelf needs to know where the copy is and what shape it is in.
+          const condition = has(locale, `cond.${book.condition}` as StringId)
+            ? t(locale, `cond.${book.condition}` as StringId)
+            : book.condition;
+          const district = book.district ? (placeNames?.get(book.district) ?? book.district) : "";
           return (
             <Fragment key={book.id}>
               <div className="shelf-slide" data-spine={withSpine ? "true" : undefined}>
@@ -260,6 +269,10 @@ export function Shelf({
                       {book.title}
                     </p>
                     <p className="t-meta mt-0.5 truncate text-muted">{book.author}</p>
+                    {/* One quiet line, the same one the browse rows print: condition, then place. */}
+                    <p className="t-meta mt-0.5 truncate text-muted">
+                      {[condition, district].filter(Boolean).join(" \u00b7 ")}
+                    </p>
                     {/* the phone: the price under the caption, so the first books carry one */}
                     <p className="mt-1 font-display text-[15px] font-semibold leading-none text-brown tabular-nums sm:hidden">
                       {book.priceEgp === null ? (

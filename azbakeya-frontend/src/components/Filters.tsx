@@ -58,6 +58,7 @@ export function Filters({
   locations,
   genres,
   genreCounts,
+  stockedGovernorates,
 }: {
   params: BrowseParams;
   resultCount: number;
@@ -65,6 +66,8 @@ export function Filters({
   /** The whole taxonomy, from GET /api/genres, already in the API's importance order. */
   genres: { id: number; nameEn: string; nameAr?: string }[];
   genreCounts?: Map<number, number>;
+  /** Governorates that hold at least one listing; null when the page could not find out. */
+  stockedGovernorates?: Set<number> | null;
 }) {
   const locale = useLocale();
   const tr = (id: StringId) => t(locale, id);
@@ -110,6 +113,7 @@ export function Filters({
       locations={locations}
       genres={genres}
       genreCounts={genreCounts}
+      stockedGovernorates={stockedGovernorates}
     />
   );
 
@@ -237,6 +241,7 @@ function FilterControls({
   locations: Locations;
   genres: { id: number; nameEn: string; nameAr?: string }[];
   genreCounts?: Map<number, number>;
+  stockedGovernorates?: Set<number> | null;
 }) {
   const locale = useLocale();
   const tr = (id: StringId) => t(locale, id);
@@ -308,11 +313,20 @@ function FilterControls({
           className="h-11 w-full rounded-none bg-oatmeal px-3 text-[16px] sm:text-[13.5px] text-charcoal"
         >
           <option value="">{tr("browse.allGovernorates")}</option>
-          {locations.governorates.map((g) => (
-            <option key={g.id} value={g.name}>
-              {placeName(locale, g)}
-            </option>
-          ))}
+          {/* Only the governorates that hold a listing, plus the one already chosen: a select of
+              27 options, 24 of them empty, is a filter that mostly leads nowhere. */}
+          {locations.governorates
+            .filter(
+              (g) =>
+                !stockedGovernorates ||
+                stockedGovernorates.has(g.id) ||
+                g.name === params.governorate,
+            )
+            .map((g) => (
+              <option key={g.id} value={g.name}>
+                {placeName(locale, g)}
+              </option>
+            ))}
         </select>
       </Field>
 

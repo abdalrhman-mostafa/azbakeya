@@ -9,12 +9,13 @@ import {
   StatusBadge,
   VerifiedPill,
 } from "@/components/Badges";
-import { FavoriteCount } from "@/components/FavoriteButton";
+import { FavoriteStat } from "@/components/FavoriteButton";
 import { HowToGetThere } from "@/components/HowToGetThere";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
+import { MoreFromGenre } from "@/components/MoreFromGenre";
 import { ReservationPanel } from "@/components/ReservationPanel";
 import { ShareListing } from "@/components/ShareListing";
-import { ChevronRightIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
+import { ChevronRightIcon, EyeIcon, MapPinIcon } from "@/components/icons";
 import { liveListing, liveSeller } from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
 import { liveGenres } from "@/lib/live";
@@ -203,11 +204,13 @@ export default async function ArabicBookPage({
               <p className="t-meta flex items-center justify-end gap-1.5 text-muted tabular-nums">
                 <EyeIcon size={14} />
                 {formatCount(book.views)}
+                <span className="sr-only"> {tr("book.viewsLabel")}</span>
               </p>
-              <p className="t-meta mt-1 flex items-center justify-end gap-1.5 text-muted tabular-nums">
-                <HeartIcon size={14} />
-                <FavoriteCount listingId={book.id} base={book.favoriteCount} />
-              </p>
+              <FavoriteStat
+                listingId={book.id}
+                base={book.favoriteCount}
+                label={tr("book.favoritesLabel")}
+              />
             </div>
           </div>
 
@@ -300,6 +303,16 @@ export default async function ArabicBookPage({
           />
         </div>
       </div>
+
+      {/* A reader who does not want this copy needs a way out of the page that is not Back. */}
+      <MoreFromGenre
+        locale="ar"
+        genre={book.genre}
+        genreId={genres.find((g) => g.nameEn === book.genre)?.id}
+        genreName={genreName}
+        currentId={book.id}
+        placeNames={placeNames}
+      />
     </div>
   );
 }

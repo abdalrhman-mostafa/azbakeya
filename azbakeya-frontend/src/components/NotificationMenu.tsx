@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { BellIcon, ArrowRightIcon } from "@/components/icons";
+import { BellIcon, ArrowForwardIcon } from "@/components/icons";
 import { useNotifications } from "@/components/notifications-store";
 import { UnreadBadge } from "@/components/UnreadBadge";
 import { formatTime, relativeDays } from "@/lib/format";
@@ -156,7 +156,7 @@ export function NotificationMenu() {
             className="flex items-center justify-between gap-2 border-t border-rule px-4 py-2.5 text-[12px] text-brown-2 transition-colors duration-[140ms] hover:bg-cream hover:text-brown"
           >
             <span>{t(locale, "guide.menu")}</span>
-            <ArrowRightIcon size={13} className="rtl:-scale-x-100" />
+            <ArrowForwardIcon size={13} />
           </Link>
         </div>
       )}

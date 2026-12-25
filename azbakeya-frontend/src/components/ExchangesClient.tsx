@@ -6,7 +6,7 @@ import { ExchangeBadge } from "@/components/Badges";
 import { BookCover } from "@/components/BookCover";
 import { useRouter } from "next/navigation";
 import { apiMutate } from "@/lib/api";
-import { ArrowRightIcon, SwapIcon } from "@/components/icons";
+import { ArrowForwardIcon, SwapIcon } from "@/components/icons";
 import type { ExchangeProposal } from "@/data/types";
 import { formatDate } from "@/lib/format";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
@@ -193,7 +193,7 @@ export function ExchangesClient({ seed }: { seed: ExchangeProposal[] }) {
                         className={cx(pillBase, pillSize.sm, pill.oatmeal)}
                       >
                         {tr("xch.arrange")}
-                        <ArrowRightIcon size={14} className="rtl:-scale-x-100" />
+                        <ArrowForwardIcon size={14} />
                       </Link>
                       <button
                         type="button"

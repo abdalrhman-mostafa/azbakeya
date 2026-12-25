@@ -144,6 +144,42 @@ export async function liveGenreCounts(): Promise<Map<number, number>> {
   return new Map((body?.items ?? []).map((item) => [item.genreId, item.count]));
 }
 
+/**
+ * The governorates that have something on sale right now.
+ *
+ * The area filter offered all 27 governorates, most of them empty, so picking one almost always
+ * landed on "no books match these filters". The API counts listings by genre but not by place, and
+ * a place count is the catalogue's own fact, so it is read from the listings themselves: pages of
+ * 60 until the total is covered.
+ *
+ * A catalogue larger than a few pages falls back to `null`, and the caller then offers every
+ * governorate: the old behaviour, which is better than hiding a governorate on a guess. The same
+ * `null` covers an API that did not answer.
+ */
+const STOCKED_PAGE_SIZE = 60;
+const STOCKED_MAX_PAGES = 5;
+
+export async function liveStockedGovernorates(): Promise<Set<number> | null> {
+  const stocked = new Set<number>();
+  const first = await apiGet<PagedResponse<ApiListing>>(
+    `/api/listings?pageSize=${STOCKED_PAGE_SIZE}&page=1`,
+  );
+  if (!first) return null;
+  for (const item of first.items) stocked.add(item.governorateId);
+
+  const pages = Math.ceil(first.total / STOCKED_PAGE_SIZE);
+  if (pages > STOCKED_MAX_PAGES) return null;
+
+  for (let page = 2; page <= pages; page += 1) {
+    const next = await apiGet<PagedResponse<ApiListing>>(
+      `/api/listings?pageSize=${STOCKED_PAGE_SIZE}&page=${page}`,
+    );
+    if (!next) return null;
+    for (const item of next.items) stocked.add(item.governorateId);
+  }
+  return stocked;
+}
+
 /** One call each, so a listing's numeric ids become the names the UI already renders. */
 export async function referenceData(): Promise<ReferenceData> {
   const [governorates, districts, genres] = await Promise.all([

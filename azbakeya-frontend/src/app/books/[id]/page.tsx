@@ -9,15 +9,16 @@ import {
   StatusBadge,
   VerifiedPill,
 } from "@/components/Badges";
-import { FavoriteCount } from "@/components/FavoriteButton";
+import { FavoriteStat } from "@/components/FavoriteButton";
 import { HowToGetThere } from "@/components/HowToGetThere";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
+import { MoreFromGenre } from "@/components/MoreFromGenre";
 import { ReservationPanel } from "@/components/ReservationPanel";
 import { ShareListing } from "@/components/ShareListing";
-import { ChevronLeftIcon, EyeIcon, HeartIcon, MapPinIcon } from "@/components/icons";
+import { ChevronLeftIcon, EyeIcon, MapPinIcon } from "@/components/icons";
 import { JsonLd } from "@/components/JsonLd";
 import { t } from "@/lib/i18n/dictionary";
-import { liveListing, liveSeller } from "@/lib/live";
+import { liveGenres, liveListing, liveSeller } from "@/lib/live";
 import { bookJsonLd, breadcrumbJsonLd, languageAlternates, listingDescription } from "@/lib/seo";
 import { formatCount, formatDate, relativeDays } from "@/lib/format";
 import { cx } from "@/lib/ui";
@@ -70,6 +71,10 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
   if (!book || book.status === "Draft") {
     notFound();
   }
+
+  // The genre's own id, so the page can offer the rest of that shelf at the bottom.
+  const genres = await liveGenres();
+  const genreId = genres.find((genre) => genre.nameEn === book.genre)?.id;
 
   // A bookstore has a public store page; an individual seller has none, so the listing is all we show.
   const seller =
@@ -173,11 +178,9 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
               <p className="t-meta flex items-center justify-end gap-1.5 text-muted tabular-nums">
                 <EyeIcon size={14} />
                 {formatCount(book.views)}
+                <span className="sr-only"> views</span>
               </p>
-              <p className="t-meta mt-1 flex items-center justify-end gap-1.5 text-muted tabular-nums">
-                <HeartIcon size={14} />
-                <FavoriteCount listingId={book.id} base={book.favoriteCount} />
-              </p>
+              <FavoriteStat listingId={book.id} base={book.favoriteCount} label="saved" />
             </div>
           </div>
 
@@ -270,6 +273,15 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
           />
         </div>
       </div>
+
+      {/* A reader who does not want this copy needs a way out of the page that is not Back. */}
+      <MoreFromGenre
+        locale="en"
+        genre={book.genre}
+        genreId={genreId}
+        genreName={book.genre}
+        currentId={book.id}
+      />
     </div>
   );
 }

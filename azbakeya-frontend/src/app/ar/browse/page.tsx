@@ -9,7 +9,12 @@ import { Pagination } from "@/components/Pagination";
 import { SearchBar } from "@/components/SearchBar";
 import { SortSelect } from "@/components/SortSelect";
 import { XIcon } from "@/components/icons";
-import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
+import {
+  liveGenreCounts,
+  liveGenres,
+  liveListings,
+  liveStockedGovernorates,
+} from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
 import { toApiQuery } from "@/lib/live-query";
 import {
@@ -108,10 +113,11 @@ export default async function ArabicBrowsePage({
     page: readParam(sp.page),
   };
 
-  const [locations, genres, genreCounts] = await Promise.all([
+  const [locations, genres, genreCounts, stockedGovernorates] = await Promise.all([
     liveLocations(),
     liveGenres(),
     liveGenreCounts(),
+    liveStockedGovernorates(),
   ]);
   const genreIds = new Map(genres.map((genre) => [genre.nameEn, genre.id]));
   // Places and genres carry their own Arabic name in the catalogue; the chip shows that one.
@@ -212,14 +218,26 @@ export default async function ArabicBrowsePage({
           locations={locations}
           genres={genres}
           genreCounts={genreCounts}
+          stockedGovernorates={stockedGovernorates}
         />
 
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
+            {/* Arabic counts the noun three ways, and the number is already inside the words for
+                one and two: "1 كتاب واحد" counted the same book twice. One result is also the whole
+                list, so "عرض 1–1" only repeated what the line already said. */}
             <p className="t-label whitespace-nowrap text-muted">
-              <span className="text-brown">{live.total}</span>{" "}
-              {live.total === 1 ? "كتاب واحد" : "كتابًا"}
-              {live.total > 0 && rangeFrom <= rangeTo && (
+              {live.total === 1 ? (
+                "كتاب واحد"
+              ) : live.total === 2 ? (
+                "كتابان"
+              ) : (
+                <>
+                  <span className="text-brown">{live.total}</span>
+                  {live.total <= 10 ? " كتب" : " كتابًا"}
+                </>
+              )}
+              {live.total > 1 && rangeFrom <= rangeTo && (
                 <span className="hidden sm:inline">
                   {" "}
                   · عرض {rangeFrom}–{rangeTo}

@@ -10,7 +10,12 @@ import { Pagination } from "@/components/Pagination";
 import { SearchBar } from "@/components/SearchBar";
 import { SortSelect } from "@/components/SortSelect";
 import { XIcon } from "@/components/icons";
-import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
+import {
+  liveGenreCounts,
+  liveGenres,
+  liveListings,
+  liveStockedGovernorates,
+} from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
 import { toApiQuery } from "@/lib/live-query";
 import {
@@ -70,10 +75,11 @@ export default async function BrowsePage({
     page: readParam(sp.page),
   };
 
-  const [locations, genres, genreCounts] = await Promise.all([
+  const [locations, genres, genreCounts, stockedGovernorates] = await Promise.all([
     liveLocations(),
     liveGenres(),
     liveGenreCounts(),
+    liveStockedGovernorates(),
   ]);
   const genreIds = new Map(genres.map((genre) => [genre.nameEn, genre.id]));
 
@@ -167,6 +173,7 @@ export default async function BrowsePage({
           locations={locations}
           genres={genres}
           genreCounts={genreCounts}
+          stockedGovernorates={stockedGovernorates}
         />
 
         <div className="min-w-0">
@@ -174,7 +181,8 @@ export default async function BrowsePage({
             <p className="t-label whitespace-nowrap text-muted">
               <span className="text-brown">{live.total}</span>{" "}
               {live.total === 1 ? "book" : "books"}
-              {live.total > 0 && rangeFrom <= rangeTo && (
+              {/* One result is the whole list, so "showing 1–1" only repeats the count. */}
+              {live.total > 1 && rangeFrom <= rangeTo && (
                 <span className="hidden sm:inline">
                   {" "}
                   · showing {rangeFrom}–{rangeTo}

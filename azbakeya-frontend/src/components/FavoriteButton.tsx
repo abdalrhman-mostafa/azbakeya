@@ -91,3 +91,38 @@ export function FavoriteCount({ listingId, base }: { listingId: string; base: nu
 
   return <>{Math.max(0, base + delta)}</>;
 }
+
+/**
+ * The heart and its number on a book page.
+ *
+ * A freshly listed book has no favourites, and a "0" beside a heart reads as a verdict on the book
+ * rather than as a fact about it. The line stays out until somebody has saved the copy, and it
+ * appears the moment the reader does, because it counts the same way the number always did: the
+ * server's figure plus this reader's own change.
+ */
+export function FavoriteStat({
+  listingId,
+  base,
+  label,
+}: {
+  listingId: string;
+  base: number;
+  /** What the number counts, for a screen reader: the heart says nothing on its own. */
+  label: string;
+}) {
+  const { isFavorite, initialIds, ready } = useFavorites();
+  const delta = ready
+    ? Number(isFavorite(listingId)) - Number(initialIds.includes(listingId))
+    : 0;
+  const count = Math.max(0, base + delta);
+
+  if (count === 0) return null;
+
+  return (
+    <p className="t-meta mt-1 flex items-center justify-end gap-1.5 text-muted tabular-nums">
+      <HeartIcon size={14} />
+      {count}
+      <span className="sr-only"> {label}</span>
+    </p>
+  );
+}
