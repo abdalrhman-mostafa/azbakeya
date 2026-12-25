@@ -1,10 +1,11 @@
-import type { BookListing, Seller, SellerType } from "@/data/types";
-import {
-  BOOK_LANGUAGE_WORD,
-  CONDITION_WORD,
-  LISTING_TYPE_WORD,
-  SELLER_TYPE_WORD,
-} from "@/lib/i18n/words";
+import type {
+  BookLanguage,
+  BookListing,
+  Condition,
+  ListingType,
+  Seller,
+  SellerType,
+} from "@/data/types";
 
 export const PAGE_SIZE = 8;
 
@@ -201,10 +202,16 @@ export interface DroppedFilter {
   value: string;
 }
 
-const CONDITION_VALUES = Object.keys(CONDITION_WORD);
-const LISTING_TYPE_VALUES = Object.keys(LISTING_TYPE_WORD);
-const SELLER_TYPE_VALUES = Object.keys(SELLER_TYPE_WORD);
-const LANGUAGE_VALUES = Object.keys(BOOK_LANGUAGE_WORD);
+/**
+ * The values a filter may carry, each map exhaustive over the API's own union so a value added there
+ * fails to compile here until the resolver knows it. They are declared beside the resolver rather
+ * than read from the word maps because this file is loaded by the unit tests through plain Node,
+ * where "@/..." does not resolve: a runtime alias import here breaks `npm test`.
+ */
+const CONDITION_VALUES: Record<Condition, true> = { New: true, "Like New": true, Good: true, Acceptable: true };
+const LISTING_TYPE_VALUES: Record<ListingType, true> = { "For Sale": true, Exchange: true, "Sale or Exchange": true };
+const SELLER_TYPE_VALUES: Record<SellerType, true> = { Individual: true, Bookstore: true };
+const LANGUAGE_VALUES: Record<BookLanguage, true> = { English: true, Arabic: true, French: true, German: true };
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const matchOne = (values: string[], value: string) => values.find((candidate) => same(candidate, value));
@@ -250,10 +257,10 @@ export function resolveBrowseParams(
     else drop("governorate");
   }
   for (const [key, values] of [
-    ["condition", CONDITION_VALUES],
-    ["listingType", LISTING_TYPE_VALUES],
-    ["sellerType", SELLER_TYPE_VALUES],
-    ["language", LANGUAGE_VALUES],
+    ["condition", Object.keys(CONDITION_VALUES)],
+    ["listingType", Object.keys(LISTING_TYPE_VALUES)],
+    ["sellerType", Object.keys(SELLER_TYPE_VALUES)],
+    ["language", Object.keys(LANGUAGE_VALUES)],
   ] as [keyof BrowseParams, string[]][]) {
     const value = raw[key];
     if (!value) continue;
