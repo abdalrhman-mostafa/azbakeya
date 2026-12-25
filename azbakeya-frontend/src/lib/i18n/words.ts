@@ -57,8 +57,6 @@ export const BOOK_LANGUAGE_WORD: Record<BookLanguage, StringId> = {
   English: "lang.English",
   Arabic: "lang.Arabic",
   French: "lang.French",
-  // The API's union has German and neither table has a line for it. The operator picks the word;
-  // until then the English table carries the bare name and the guard lists the missing Arabic.
   German: "lang.German",
 };
 

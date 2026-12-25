@@ -28,11 +28,5 @@
     "rule": "template-key",
     "detail": "return tr(`cond.${value}` as StringId);",
     "reason": "conditionLabel takes a string because the chip helper above passes one through. It goes when the facets are typed."
-  },
-  {
-    "file": "src/lib/i18n/words.ts",
-    "rule": "missing-arabic",
-    "detail": "lang.German",
-    "reason": "The API's language union has German and neither table ever had a line for it, so a German copy rendered a blank. The operator picks the Arabic word; this entry goes the moment it lands."
   }
 ]

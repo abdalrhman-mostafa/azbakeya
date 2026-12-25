@@ -1736,6 +1736,7 @@ export const dictionary = {
     "lang.Arabic": "العربية",
     "lang.English": "الإنجليزية",
     "lang.French": "الفرنسية",
+    "lang.German": "الألمانية",
     "lang.Other": "أخرى",
     "strip.archive": "أزبكية — سوق الكتب المستعملة",
     "strip.place": "القاهرة · مصر — العرض مجاني",
