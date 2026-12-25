@@ -14,7 +14,7 @@ Both end at the same place: a host with Docker, a firewall, and DNS pointing at 
 | Resource | Why |
 | --- | --- |
 | Security group | 22 from one address (yours), 80 and 443 from everywhere, all outbound |
-| EC2 instance | Ubuntu 24.04 LTS, `t3.micro` by default, gp3 root volume, IMDSv2 only |
+| EC2 instance | Ubuntu 24.04 LTS, `t3.small` by default, gp3 root volume, IMDSv2 only |
 | Elastic IP + association | A stable public address, so the DNS rows stay right across a stop/start |
 | Key pair + local `.pem` | Generated here, private half written to `azbakeya.pem` (gitignored) |
 
@@ -111,17 +111,18 @@ retries with backoff (about a minute, then longer).
 
 ## The instance size, plainly
 
-`t3.micro` is the default because it is the smallest free-tier-eligible type, and it is **tight**:
-Postgres, the API, the worker, Next and Caddy on 1 GB. The memory-hungry step is the Next build,
-which runs on the host during `docker compose up --build`, and on 1 GB it is likely to be killed
-before it finishes. `DEPLOY.md` asks for 2 vCPU / 4 GB for that reason.
+`t3.small` is the default, and it is what the live host runs. `t3.micro` is the smallest
+free-tier-eligible type and it is **tight**: Postgres, the API, the worker, Next and Caddy on 1 GB.
+The memory-hungry step is the Next build, which runs on the host during `docker compose up --build`,
+and on 1 GB it is likely to be killed before it finishes. `DEPLOY.md` asks for 2 vCPU / 4 GB for that
+reason.
 
 So pick one of these before you launch, not after:
 
 | Choice | What you get |
 | --- | --- |
-| `t3.micro` + the 2 GB swap file (the default) | Works, slowly. The build leans on swap. Expect minutes, not seconds. |
-| `instance_type = "t3.small"` (2 GB) | The realistic minimum. Comfortable with the swap file as headroom. |
+| `t3.small` (2 GB, the default, and what is deployed) | The realistic minimum. Comfortable with the swap file as headroom. |
+| `instance_type = "t3.micro"` (1 GB) | Works, slowly. The build leans on swap. Expect minutes, not seconds. |
 | `instance_type = "t3.medium"` (4 GB) | What `DEPLOY.md` describes as comfortable, with no swap pressure. |
 
 The ARM types (`t4g.micro`, `t4g.small`) are about 20% cheaper for the same memory, but the AMI here is

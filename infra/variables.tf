@@ -17,9 +17,9 @@ variable "site_domain" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance type. t3.micro is the smallest free-tier-eligible type, but Postgres + API + Next + Caddy on 1 GB of RAM is tight; t3.small (2 GB) is the realistic choice and the README explains why."
+  description = "EC2 instance type. t3.small is what the live host runs and the realistic minimum: Postgres + the API + the worker + Next + Caddy on 1 GB (t3.micro) is tight, and the README explains why."
   type        = string
-  default     = "t3.micro"
+  default     = "t3.small"
 
   validation {
     condition     = can(regex("^(t3|t8i|c7i-flex|m7i-flex)\\.", var.instance_type))
