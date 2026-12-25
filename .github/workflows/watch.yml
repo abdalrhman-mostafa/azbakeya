@@ -15,13 +15,18 @@ name: Watch production
 
 on:
   schedule:
-    # Every ten minutes. GitHub runs scheduled workflows from the default branch.
-    - cron: "*/10 * * * *"
+    # Every thirty minutes. It used to be ten, and the record says that bought delay rather than
+    # freshness: the five runs before this change were 06:56, 00:39, 20:35, 15:05 and 07:36, so
+    # GitHub was dropping most of them and the alert sat open for five hours. Thirty minutes asks
+    # for less and the staleness guard below makes the gaps visible instead of invisible.
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
   issues: write
+  # The staleness guard reads this workflow's own run history to see how long it has been asleep.
+  actions: read
 
 concurrency:
   group: watch-production
@@ -33,6 +38,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: How long since the last run
+        id: gap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          # A watchdog that has stopped running looks exactly like a healthy site, so the gap since
+          # the previous run is measured and reported. The first run after this step exists has no
+          # comparable previous run to read, and says so instead of guessing.
+          prev=$(gh api "repos/${{ github.repository }}/actions/workflows/watch.yml/runs?per_page=5" \
+                   --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }})][0].run_started_at // empty" 2>/dev/null || true)
+          if [ -z "$prev" ]; then
+            echo "gap_minutes=" >> "$GITHUB_OUTPUT"
+            echo "no previous run to compare against"
+            exit 0
+          fi
+          mins=$(( ( $(date -u +%s) - $(date -u -d "$prev" +%s) ) / 60 ))
+          echo "gap_minutes=$mins" >> "$GITHUB_OUTPUT"
+          echo "the previous run started ${mins} minutes ago ($prev)"
+
       - name: Ask the site how it is
         id: probe
         env:
@@ -43,7 +68,7 @@ jobs:
           fail=""
           # The report is closed at the edge and opens to this probe's shared header. Without the
           # key there is nothing to send, so the probe says so and stays out of the verdict: a red
-          # run every ten minutes for a missing secret is noise, not a signal.
+          # run every half hour for a missing secret is noise, not a signal.
           if [ -z "${WATCH_KEY:-}" ]; then
             echo "no WATCH_KEY configured: /health/report is not being read, so a 5xx that never throws would go unseen"
           else
@@ -63,6 +88,15 @@ jobs:
             echo "$path -> $code"
             if [ "$code" != "200" ]; then fail="${fail}$path:$code;"; fi
           done
+
+          # The watchdog's own health is reported beside the verdict rather than inside it. Scheduled
+          # runs are dropped and delayed, and nothing looks more like a healthy site than a monitor
+          # that stopped checking it - but a late watchdog is not an unhealthy site, and the alert
+          # this run is about to close should close.
+          gap="${{ steps.gap.outputs.gap_minutes }}"
+          if [ -n "$gap" ] && [ "$gap" -gt 60 ]; then
+            echo "the watchdog itself had not run for ${gap} minutes"
+          fi
 
           if [ -n "$fail" ]; then
             echo "unhealthy: $fail"
@@ -84,6 +118,7 @@ jobs:
         env:
           PROBE_OK: ${{ steps.probe.outputs.ok }}
           PROBE_DETAIL: ${{ steps.probe.outputs.detail }}
+          GAP_MINUTES: ${{ steps.gap.outputs.gap_minutes }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
           script: |
@@ -96,6 +131,12 @@ jobs:
             });
             const existing = open.data.find((issue) => issue.title === title);
             const now = new Date().toISOString();
+            // A watchdog that missed its own runs is worth saying out loud, in whichever comment this
+            // run writes: silence from a monitor reads exactly like a healthy site.
+            const gap = parseInt(process.env.GAP_MINUTES || '', 10);
+            const gapNote = Number.isFinite(gap) && gap > 60
+              ? `\n\nThe watchdog itself had not run for ${Math.round(gap / 6) / 10} hours before this one: scheduled runs are being dropped or delayed, so treat the quiet before this as unchecked time rather than as a quiet site.`
+              : '';
 
             if (process.env.PROBE_OK !== 'true') {
               const body = [
@@ -106,11 +147,14 @@ jobs:
                 '```',
                 '',
                 `Run: ${process.env.RUN_URL}`,
+                gapNote,
                 '',
                 'What the checks mean: `health/report` answers 503 when the database is unreachable or',
                 'when the API has answered a 5xx in the last fifteen minutes, and the three page probes',
                 'are the pages a person lands on. Container logs on the host are capped at 50 MB per',
-                'service, so `docker logs` still has the failure when you look.'
+                'service, so `docker logs` still has the failure when you look. A line about the',
+                'watchdog itself means scheduled runs were dropped, and a monitor that stopped checking',
+                'looks exactly like a healthy site.'
               ].join('\n');
 
               if (existing) {
@@ -121,9 +165,16 @@ jobs:
                 await github.rest.issues.create({ owner, repo, title, body });
               }
             } else if (existing) {
+              // Say what it was when we know: this alert was raised once by our own edge change
+              // closing /health/report to the public while the watchdog still asked for it without
+              // a header. Nobody should read that and think the site broke.
+              const wasOurEdge = (existing.body || '').includes('health/report:404');
+              const note = wasOurEdge
+                ? '\n\nWhat it was: our own edge change closed `/health/report` to the public while the watchdog was still asking for it without the header that now opens it. The site itself was never unhealthy.'
+                : '';
               await github.rest.issues.createComment({
                 owner, repo, issue_number: existing.number,
-                body: `Healthy again at ${now}. Run: ${process.env.RUN_URL}`
+                body: `Healthy again at ${now}. Run: ${process.env.RUN_URL}${note}${gapNote}`
               });
               await github.rest.issues.update({
                 owner, repo, issue_number: existing.number, state: 'closed'
