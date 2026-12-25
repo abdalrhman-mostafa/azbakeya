@@ -41,15 +41,14 @@ export function ArabicHome({
       <div className="shell">
         <section className="section phone-hero grid-12 border-b border-rule-2">
           <div className="lg:col-span-7 lg:border-e lg:border-rule lg:pe-12">
-            <p className="t-label text-muted">كتب مستعملة يعرضها أصحابها والمكتبات في القاهرة.</p>
-            <h1 className="t-display mt-4 text-brown">
+            <h1 className="t-display text-brown">
               كتاب أنهيته،
               <br />
               <em className="font-normal">يبدأ به غيرك.</em>
             </h1>
             <div className="mt-5 h-px w-full bg-rule-2" />
-            <p className="t-prose mt-5 max-w-[430px] text-brown-2">
-              ابحث عمّا تريد، أو اعرض ما انتهيت منه. السعر سعر صاحب الكتاب، والمشتري يتواصل معه مباشرة.
+            <p className="t-label mt-5 max-w-[430px] text-muted">
+              عرض مجاني، بلا عمولة، والتواصل مع صاحب الكتاب مباشرة.
             </p>
             <div className="mt-5 max-w-[540px]">
               <SearchBar label="ابحث في الأرشيف" />

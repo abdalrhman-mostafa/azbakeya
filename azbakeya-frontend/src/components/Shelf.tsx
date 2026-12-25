@@ -281,8 +281,8 @@ export function Shelf({
         })}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-3 border-t border-rule-2 pt-3">
-        <p className="shelf-caption" data-shelf-caption aria-live="polite">
+      <div className="mt-4 flex flex-nowrap items-baseline justify-between gap-3 border-t border-rule-2 pt-3">
+        <p className="shelf-caption min-w-0" data-shelf-caption aria-live="polite">
           <SwapText
             text={`${position} ${captionOf} ${total} · ${title}${
               current?.priceEgp === null
@@ -293,7 +293,7 @@ export function Shelf({
             }`}
           />
         </p>
-        <div className="flex items-center gap-4">
+        <div className="flex shrink-0 items-center gap-4">
           <p className="shelf-caption hidden sm:block">{note ?? `${books.length} on the shelf`}</p>
           <div className="flex gap-2">
             <button

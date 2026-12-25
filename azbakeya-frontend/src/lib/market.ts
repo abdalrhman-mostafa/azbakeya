@@ -34,4 +34,7 @@ export function mapHref(query: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
-export const marketMapHref = mapHref("سور الأزبكية، حديقة الأزبكية، العتبة، القاهرة");
+// The market's own pin, not a search: Eyad sent this place (Al-Azbakiyya Wall Book Market, Ghayt
+// Al Adah, Attaba) and the short link is kept verbatim, so the button lands on the wall itself
+// rather than on a list of results a text query could put somewhere else.
+export const marketMapHref = "https://maps.app.goo.gl/tSJ6uQ41TT1YDe3D9";
