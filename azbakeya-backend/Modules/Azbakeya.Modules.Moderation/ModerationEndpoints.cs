@@ -279,11 +279,16 @@ public static class ModerationEndpoints
                 : Results.Problem("That listing does not exist or has been deleted.", statusCode: 404);
         }).WithName("AdminEditListing");
 
-        admin.MapGet("/users", async (string? q, int? limit, IModerationRepository repo, CancellationToken ct) =>
+        // The console pages through this list a window at a time: `limit` is the window, `offset`
+        // how far in it starts. Both are clamped, so a hand-written query cannot ask for everything
+        // at once or walk backwards past the start.
+        admin.MapGet("/users", async (string? q, int? limit, int? offset, IModerationRepository repo,
+            CancellationToken ct) =>
         {
             var take = Math.Clamp(limit ?? 25, 1, 100);
-            var users = await repo.SearchUsersAsync(q, take, ct);
-            return Results.Ok(new { items = users, query = q ?? string.Empty });
+            var skip = Math.Clamp(offset ?? 0, 0, 100_000);
+            var users = await repo.SearchUsersAsync(q, take, skip, ct);
+            return Results.Ok(new { items = users, query = q ?? string.Empty, offset = skip, limit = take });
         }).WithName("AdminSearchUsers");
 
         admin.MapGet("/users/{id:guid}", async (Guid id, IModerationRepository repo, CancellationToken ct) =>

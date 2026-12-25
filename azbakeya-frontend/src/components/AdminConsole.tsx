@@ -104,16 +104,33 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
     }
   }, [tab, genres.length]);
 
+  // The window the console asks for. The endpoint clamps it too; these two numbers have to agree
+  // with each other, not with a constant somewhere else.
+  const PAGE = 25;
+
   const search = useCallback(async (value: string) => {
     setBusy(true);
     setNotice(null);
     const page = await apiGet<{ items: UserRow[] }>(
-      `/api/moderation/admin/users?q=${encodeURIComponent(value)}&limit=25`,
+      `/api/moderation/admin/users?q=${encodeURIComponent(value)}&limit=${PAGE}&offset=0`,
     );
     setUsers(page?.items ?? []);
     setDetail(null);
     setBusy(false);
   }, []);
+
+  // "More" asks for the next window and appends it. The count already on screen is the offset, so
+  // nothing can be skipped or shown twice as long as the list only grows this way; a new search
+  // starts again from zero and replaces what is there.
+  const loadMore = useCallback(async () => {
+    if (!users || busy) return;
+    setBusy(true);
+    const page = await apiGet<{ items: UserRow[] }>(
+      `/api/moderation/admin/users?q=${encodeURIComponent(query)}&limit=${PAGE}&offset=${users.length}`,
+    );
+    setUsers([...users, ...(page?.items ?? [])]);
+    setBusy(false);
+  }, [busy, query, users]);
 
   const openUser = useCallback(async (id: string) => {
     setBusy(true);
@@ -213,6 +230,19 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
                 </li>
               ))}
             </ul>
+          )}
+
+          {users && users.length > 0 && users.length % PAGE === 0 && (
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                onClick={() => void loadMore()}
+                disabled={busy}
+                className={cx(pillBase, pillSize.md, pill.outline)}
+              >
+                {t(locale, "adm.morePeople")}
+              </button>
+            </div>
           )}
 
           {detail && (

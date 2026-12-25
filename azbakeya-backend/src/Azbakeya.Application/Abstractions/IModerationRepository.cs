@@ -67,7 +67,7 @@ public interface IModerationRepository
     Task<bool> EditListingAsync(Guid listingId, Guid adminId, AdminListingEdit edit, string reason,
         CancellationToken ct);
 
-    Task<IReadOnlyList<AdminUserSummary>> SearchUsersAsync(string? query, int limit, CancellationToken ct);
+    Task<IReadOnlyList<AdminUserSummary>> SearchUsersAsync(string? query, int limit, int offset, CancellationToken ct);
     Task<AdminUserDetail?> GetUserAsync(Guid userId, CancellationToken ct);
     Task<AdminStats> GetStatsAsync(CancellationToken ct);
 }

@@ -323,6 +323,7 @@ export const dictionary = {
     "adm.tabOverview": "Overview",
     "adm.tabPeople": "People",
     "adm.tabReports": "Reports",
+    "adm.morePeople": "More people",
     "adm.liveListings": "Live listings",
     "adm.openReports": "Open reports",
     "adm.loadingReports": "Loading reports…",

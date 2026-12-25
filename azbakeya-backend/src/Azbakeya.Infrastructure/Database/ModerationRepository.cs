@@ -375,7 +375,7 @@ public sealed class ModerationRepository : IModerationRepository
     }
 
     public async Task<IReadOnlyList<AdminUserSummary>> SearchUsersAsync(string? query, int limit,
-        CancellationToken ct)
+        int offset, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
         var like = string.IsNullOrWhiteSpace(query) ? null : $"%{query.Trim()}%";
@@ -389,8 +389,8 @@ public sealed class ModerationRepository : IModerationRepository
              where u.deleted_at is null
                and (@like::text is null or u.full_name ilike @like or u.email ilike @like)
              order by u.created_at desc
-             limit @limit
-            """, new { like, limit });
+             limit @limit offset @offset
+            """, new { like, limit, offset = Math.Max(0, offset) });
         return rows.ToList();
     }
 
