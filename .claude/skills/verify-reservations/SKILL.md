@@ -52,7 +52,7 @@ minute at most, usually two seconds.
 
 ## Keeping it in step
 
-The verification describes the code at commit `7a4c88c`. Files it covers:
+The verification describes the code at commit `a0c7322`. Files it covers:
 
 - `azbakeya-backend/src/Azbakeya.Infrastructure/Database/ReservationRepository.cs` (the hold
   transaction, the cap under the lock, confirm, release, the sweep)
