@@ -252,7 +252,21 @@ services:
         ipv4_address: ${PROXY_KNOWN_PROXIES:-172.28.0.254}
 
 volumes:
+  # The database volume, pinned by name, and the only volume whose loss is unrecoverable.
+  #
+  # Compose builds a volume's name from the project name and the key below it: today that is
+  # `azbakeya_pgdata`, because of the `name: azbakeya` at the top of this file. Change the folder the
+  # stack is checked out into, pass `-p`, or copy this file somewhere else, and compose derives a
+  # different name, finds no volume under it, creates an empty one, and mounts that: postgres starts
+  # happily on nothing, the site comes up blank, and the log says nothing was wrong. That reads
+  # exactly like the data was wiped, and it is the one failure in this file that a backup is the only
+  # way out of.
+  #
+  # The name written here is the name this volume already has on the running host, so pinning it
+  # changes nothing there. `external: true` would be wrong: it tells compose the volume is somebody
+  # else's to create, and a first boot would fail instead of creating it.
   pgdata:
+    name: azbakeya_pgdata
   caddy_data:
   caddy_config:
   # Book covers: small files, written once, read on every catalogue page.
