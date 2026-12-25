@@ -22,6 +22,13 @@ public sealed record Listing
     /// </summary>
     public bool Promoted { get; init; }
 
+    /// <summary>
+    /// Whether the listing carries all eight details a seller chooses to fill, which is what puts it
+    /// above a thin one in Browse. Derived by the same expression the ordering uses, never stored:
+    /// one definition, in ListingRepository.CompleteListing.
+    /// </summary>
+    public bool Complete { get; init; }
+
     /// <summary>The number this listing's buyers should use. Null falls back to the account's.</summary>
     public string? WhatsappNumber { get; init; }
 

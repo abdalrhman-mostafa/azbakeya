@@ -6,7 +6,12 @@ namespace Azbakeya.Infrastructure.Database;
 
 public sealed class ListingRepository : IListingRepository
 {
-    private const string SelectColumns = """
+    /// <summary>
+    /// The row, plus the one derived fact the page needs: whether it belongs in the complete group.
+    /// It is the same expression the ORDER BY sorts on (see CompleteListing), selected here so the
+    /// frontend never has to keep a second definition of "complete" that could drift from this one.
+    /// </summary>
+    private static readonly string SelectColumns = $"""
         l.id AS Id, l.seller_id AS SellerId, l.seller_type AS SellerType, l.book_edition_id AS BookEditionId,
         l.title AS Title, l.author_text AS AuthorText, l.isbn_13 AS Isbn13, l.language AS Language,
         l.genre_id AS GenreId, l.governorate_id AS GovernorateId, l.district_id AS DistrictId,
@@ -24,6 +29,7 @@ public sealed class ListingRepository : IListingRepository
         (select count(*) from catalog.favorites f where f.listing_id = l.id) AS FavoriteCount,
         (select coalesce(sum(v.views), 0) from catalog.listing_daily_views v where v.listing_id = l.id)
             AS ViewCount,
+        ({CompleteListing}) AS Complete,
         l.whatsapp_number AS WhatsappNumber, l.facebook_url AS FacebookUrl,
         -- A shop on a live plan that includes promotion. Read from the subscription, so it stops
         -- the moment the plan ends rather than needing anything to switch it off.
@@ -98,7 +104,7 @@ public sealed class ListingRepository : IListingRepository
         //
         // created_at and id close the order, so two listings that tie on everything cannot swap
         // between pages and a reader cannot see the same book twice or miss one.
-        orderBy = $"Promoted desc, ({CompleteListing}) desc, {orderBy}, l.created_at desc, l.id asc";
+        orderBy = $"Promoted desc, Complete desc, {orderBy}, l.created_at desc, l.id asc";
 
         using var db = await _factory.OpenAsync(ct);
         var total = await db.ExecuteScalarAsync<int>($"select count(*) from catalog.listings l where {where}", parameters);
@@ -513,6 +519,7 @@ public sealed class ListingRepository : IListingRepository
         public int FavoriteCount { get; init; }
         public int ViewCount { get; init; }
         public bool Promoted { get; init; }
+        public bool Complete { get; init; }
 
         public Listing ToDomain() => new()
         {
@@ -550,7 +557,8 @@ public sealed class ListingRepository : IListingRepository
             FacebookUrl = FacebookUrl,
             FavoriteCount = FavoriteCount,
             ViewCount = ViewCount,
-            Promoted = Promoted
+            Promoted = Promoted,
+            Complete = Complete
         };
     }
 }

@@ -47,7 +47,12 @@ public sealed record ListingResponse(
     IReadOnlyList<PhotoResponse> Photos, string? Publisher, string? Edition, int? PageCount,
     short? PublicationYear,
     long CatalogNo, string? CoverPlateTone, Guid? BranchId, int FavoriteCount, int ViewCount,
-    string? WhatsappNumber, string? FacebookUrl, bool Promoted = false, HoldResponse? Hold = null);
+    string? WhatsappNumber, string? FacebookUrl, bool Promoted = false, HoldResponse? Hold = null,
+    /// <summary>
+    /// True when the listing carries all eight details, which is what puts it above a thin one in
+    /// Browse. The page draws its divider where this flips, so it never re-derives the rule.
+    /// </summary>
+    bool Complete = false);
 
 /// <summary>
 /// Why a book is off the shelf, as the page reads it. Three different things set RESERVED and they
@@ -107,5 +112,5 @@ public static class ListingMapper
         listing.Edition, listing.PageCount, listing.PublicationYear, listing.CatalogNo,
         listing.CoverPlateTone, listing.BranchId,
         listing.FavoriteCount, listing.ViewCount, listing.WhatsappNumber, listing.FacebookUrl,
-        listing.Promoted, hold);
+        listing.Promoted, hold, listing.Complete);
 }

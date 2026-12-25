@@ -166,6 +166,32 @@ public class SortOrderingTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task The_response_says_which_listings_are_complete()
+    {
+        var (client, sellerId) = await SignedInAsync(_factory);
+
+        var thin = await CreateListingAsync(client, "رفيع", 20m, 200, 2010, 1);
+        var sevenOfEight = await CreateListingAsync(client, "سبعة من ثمانية", 90m, 200, 1999, 7);
+        var complete = await CreateListingAsync(client, "كامل", 400m, 200, 2001, 8);
+
+        var body = await client.GetFromJsonAsync<JsonElement>(
+            $"/api/listings?sellerId={sellerId}&sort=price_asc&pageSize=50");
+        var items = body.GetProperty("items").EnumerateArray().ToList();
+        var flags = items.ToDictionary(
+            item => Guid.Parse(item.GetProperty("id").GetString()!),
+            item => item.GetProperty("complete").GetBoolean());
+
+        // The page draws its divider where this flips, so the flag has to say exactly what the
+        // ordering means by complete: all eight, or nothing.
+        Assert.True(flags[complete]);
+        Assert.False(flags[sevenOfEight]);
+        Assert.False(flags[thin]);
+
+        // And it agrees with the order itself: the complete one leads, even at the highest price.
+        Assert.Equal(complete, Guid.Parse(items[0].GetProperty("id").GetString()!));
+    }
+
+    [Fact]
     public async Task Total_counts_every_listing_the_filters_match_not_the_page()
     {
         var (client, sellerId) = await SignedInAsync(_factory);
