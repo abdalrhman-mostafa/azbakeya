@@ -7,6 +7,7 @@ import {
   sortListings,
   sortParam,
   sortStateId,
+  thinGroupStart,
 } from "./browse.ts";
 import type { BookListing } from "../data/types.ts";
 
@@ -97,4 +98,20 @@ test("page count orders both ways, and a listing without one stays at the end", 
     sortListings([thin, short, long], "pages-desc").map((book) => book.id),
     ["long", "short", "thin"],
   );
+});
+
+test("the line between complete and thin is drawn only where both groups are on the page", () => {
+  const complete = { complete: true };
+  const thin = { complete: false };
+
+  // both groups: the line goes where the first thin one starts
+  assert.equal(thinGroupStart([complete, complete, thin, thin]), 2);
+  // nothing but complete listings: no line
+  assert.equal(thinGroupStart([complete, complete]), -1);
+  // a last page of nothing but thin ones: no line either, there is nothing above it
+  assert.equal(thinGroupStart([thin, thin]), -1);
+  // one thin one, then complete ones: the API never returns that, and the line stays off
+  assert.equal(thinGroupStart([thin, complete]), -1);
+  // an empty page has nothing to divide
+  assert.equal(thinGroupStart([]), -1);
 });

@@ -1,9 +1,11 @@
 "use client";
 
+import { Fragment } from "react";
 import Link from "next/link";
 import { BookCover } from "@/components/BookCover";
 import { BookRow } from "@/components/BookRow";
 import { CatalogueViewToggle, useCatalogueView } from "@/components/CatalogueView";
+import { thinGroupStart } from "@/lib/browse";
 import type { BookListing, Condition } from "@/data/types";
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
@@ -29,6 +31,15 @@ export function Catalogue({
   const base = locale === "en" ? "/en" : "";
   const prefix = base.replace(/\/+$/, "");
   const swap = t(locale, "book.exchangeOnly");
+  // One quiet line where the complete listings stop and the thin ones begin, and only when both
+  // groups are on this page: a page of complete listings alone gets no line, and neither does a last
+  // page of nothing but thin ones. The flag comes from the API, so the rule is stated once.
+  const dividerAt = thinGroupStart(books);
+  const divider = (
+    <p className="t-label mt-6 border-t border-rule pt-4 text-muted">
+      {t(locale, "catalogue.thinDivider")}
+    </p>
+  );
   const conditionWord = (condition: Condition) => t(locale, CONDITION_WORD[condition]);
 
   return (
@@ -45,19 +56,25 @@ export function Catalogue({
             <span className="hidden text-right md:block">{t(locale, "catalogue.price")}</span>
           </div>
           {books.map((book, index) => (
-            <BookRow
-              key={book.id}
-              book={book}
-              index={startIndex + index}
-              viewId={`cover-${book.id}`}
-              placeNames={placeNames}
-            />
+            <Fragment key={book.id}>
+              {index === dividerAt && divider}
+              <BookRow
+                book={book}
+                index={startIndex + index}
+                viewId={`cover-${book.id}`}
+                placeNames={placeNames}
+              />
+            </Fragment>
           ))}
         </>
       ) : (
         <ul className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-4">
           {books.map((book, index) => (
-            <li key={book.id} className="flex">
+            <Fragment key={book.id}>
+              {index === dividerAt && (
+                <li className="col-span-full">{divider}</li>
+              )}
+            <li className="flex">
               <Link href={`${prefix}/books/${book.id}`} className="group flex w-full flex-col">
                 <div style={{ viewTransitionName: `cover-${book.id}` }}>
                   <BookCover
@@ -95,6 +112,7 @@ export function Catalogue({
                 </div>
               </Link>
             </li>
+            </Fragment>
           ))}
         </ul>
       )}

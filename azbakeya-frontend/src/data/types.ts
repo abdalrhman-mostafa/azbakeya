@@ -128,6 +128,11 @@ export interface BookListing {
   edition?: string | null;
   /** Pages in the copy, when the seller gave them. */
   pageCount?: number | null;
+  /**
+   * Whether the listing carries all eight details, as the API's ordering decides it. The catalogue
+   * draws one line where this flips; it never works the rule out for itself.
+   */
+  complete?: boolean;
   /** The catalogue number: the folio the listing detail prints as "No. 0142". */
   catalogNo?: number | null;
   /** A real cover image (the seller's own photo or the ISBN lookup result). */

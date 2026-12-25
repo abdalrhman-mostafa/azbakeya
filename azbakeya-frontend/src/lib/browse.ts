@@ -196,6 +196,19 @@ export function sortListings(books: BookListing[], sort: string | undefined) {
   });
 }
 
+/**
+ * Where the complete listings stop on this page, or -1 when there is no line to draw.
+ *
+ * Browse puts a listing that carries its details above one that does not, and the reader deserves to
+ * know why a dearer book is above a cheaper one. The line is drawn only where both groups are on the
+ * page: a page of nothing but complete listings gets no line, and neither does the last page of
+ * nothing but thin ones. The flag comes from the API, so there is one definition of complete.
+ */
+export function thinGroupStart(books: { complete?: boolean }[]): number {
+  const firstThin = books.findIndex((book) => !book.complete);
+  return firstThin > 0 ? firstThin : -1;
+}
+
 export function activeFilterChips(params: BrowseParams): {
   key: keyof BrowseParams;
   label: string;
