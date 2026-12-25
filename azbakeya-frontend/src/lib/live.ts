@@ -8,6 +8,7 @@ import type {
   ListingType,
   PlateTone,
   Seller,
+  SellerType,
   BookLanguage,
 } from "@/data/types";
 
@@ -35,7 +36,8 @@ export interface ApiListing {
   catalogNo: number | null;
   /** Derived from the condition by the database, so every surface agrees on the plate tone. */
   coverPlateTone: string | null;
-  status: string;
+  /** The database's spelling, as ListingEnums.cs declares it. Not the word the site shows. */
+  status: "DRAFT" | "ACTIVE" | "RESERVED" | "SOLD" | "EXCHANGED" | "HIDDEN_UNDER_REVIEW" | "EXPIRED";
   createdAt: string;
   photos: { id: string; imageUrl: string; sortOrder: number }[];
   /** Derived by the API from the seller's live plan, not stored on the listing. */
@@ -73,6 +75,12 @@ const TYPES: Record<ApiListing["listingType"], ListingType> = {
   BOTH: "Sale or Exchange",
 };
 
+/** Every seller type the API declares, translated once. No default: a third type is a type error. */
+const SELLER_TYPES: Record<ApiListing["sellerType"], SellerType> = {
+  INDIVIDUAL: "Individual",
+  BOOKSTORE: "Bookstore",
+};
+
 const LANGUAGES: Record<string, BookLanguage> = {
   ar: "Arabic",
   en: "English",
@@ -81,7 +89,7 @@ const LANGUAGES: Record<string, BookLanguage> = {
   other: "English",
 };
 
-const STATUSES: Record<string, ListingStatus> = {
+const STATUSES: Record<ApiListing["status"], ListingStatus> = {
   DRAFT: "Draft",
   ACTIVE: "Active",
   RESERVED: "Reserved",
@@ -179,7 +187,7 @@ export function toBookListing(listing: ApiListing, names: ReferenceData): BookLi
     district: names.districts.get(listing.districtId) ?? "",
     listedAt: listing.createdAt.slice(0, 10),
     sellerId: listing.sellerId,
-    sellerType: listing.sellerType === "BOOKSTORE" ? "Bookstore" : "Individual",
+    sellerType: SELLER_TYPES[listing.sellerType],
     publisher: listing.publisher ?? undefined,
     edition: listing.edition ?? null,
     pageCount: listing.pageCount ?? null,
@@ -197,7 +205,7 @@ export function toBookListing(listing: ApiListing, names: ReferenceData): BookLi
     favoriteCount: listing.favoriteCount ?? 0,
     views: listing.viewCount ?? 0,
     promoted: listing.promoted === true,
-    status: STATUSES[listing.status] ?? "Active",
+    status: STATUSES[listing.status],
     photoCount: listing.photos?.length ?? (listing.coverUrl ? 1 : 0),
     hold: listing.hold
       ? {
