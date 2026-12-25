@@ -20,6 +20,8 @@ public sealed record NewListing
     public string? Publisher { get; init; }
     public string? Edition { get; init; }
     public int? PageCount { get; init; }
+    /// <summary>The year this edition was printed, when the seller or the lookup gave one.</summary>
+    public short? PublicationYear { get; init; }
     public decimal? PriceEgp { get; init; }
     public required int Quantity { get; init; }
     public string? CoverUrl { get; init; }
@@ -48,6 +50,8 @@ public sealed record ListingPatch
     public string? Publisher { get; init; }
     public string? Edition { get; init; }
     public int? PageCount { get; init; }
+    /// <summary>Null leaves the listing's own year alone; there is no way to clear it from here.</summary>
+    public short? PublicationYear { get; init; }
     public decimal? PriceEgp { get; init; }
     public int? Quantity { get; init; }
     public string? CoverUrl { get; init; }

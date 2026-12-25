@@ -42,6 +42,12 @@ public sealed record Listing
     public string? Edition { get; init; }
     /// <summary>Pages in the copy, when the seller gave them.</summary>
     public int? PageCount { get; init; }
+    /// <summary>
+    /// The year this edition was printed, when it is known. It is the edition's year, not the work's:
+    /// a 2019 printing of a 1959 novel is a 2019 book. Nullable, because an old copy often has none
+    /// and an unknown year is not zero and not this year.
+    /// </summary>
+    public short? PublicationYear { get; init; }
     /// <summary>The folio the listing detail prints as "No. 0142". Assigned by the database.</summary>
     public long CatalogNo { get; init; }
     /// <summary>The warm plate tone behind a cover, derived from the condition by the database.</summary>

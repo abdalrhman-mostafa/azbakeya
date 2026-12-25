@@ -13,13 +13,20 @@ public sealed record CreateListingRequest(
     short GovernorateId, short DistrictId, string? ListingType, string? Condition, string? Description,
     decimal? PriceEgp, int Quantity, string? SourceMethod, Guid? BookEditionId,
     string? Publisher, string? CoverUrl, string? Edition, int? PageCount,
-    string? WhatsappNumber = null, string? FacebookUrl = null);
+    string? WhatsappNumber = null, string? FacebookUrl = null,
+    /// <summary>
+    /// The year this edition was printed. Optional: a seller who does not know it sends nothing and
+    /// the listing is created without one, which is the honest answer, not a guess.
+    /// </summary>
+    short? PublicationYear = null);
 
 public sealed record UpdateListingRequest(
     string? Title, string? AuthorText, string? Isbn13, string? Language, short? GenreId,
     short? GovernorateId, short? DistrictId, string? ListingType, string? Condition, string? Description,
     decimal? PriceEgp, int? Quantity, string? Publisher, string? CoverUrl, string? Edition,
-    int? PageCount, string? WhatsappNumber = null, string? FacebookUrl = null);
+    int? PageCount, string? WhatsappNumber = null, string? FacebookUrl = null,
+    /// <summary>Null leaves the year as it is; this patch cannot clear it.</summary>
+    short? PublicationYear = null);
 
 public sealed record ChangeStatusRequest(string? Status);
 
@@ -38,6 +45,7 @@ public sealed record ListingResponse(
     string? CoverUrl, string SourceMethod, string Status, DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? SoldAt,
     IReadOnlyList<PhotoResponse> Photos, string? Publisher, string? Edition, int? PageCount,
+    short? PublicationYear,
     long CatalogNo, string? CoverPlateTone, Guid? BranchId, int FavoriteCount, int ViewCount,
     string? WhatsappNumber, string? FacebookUrl, bool Promoted = false, HoldResponse? Hold = null);
 
@@ -96,7 +104,8 @@ public static class ListingMapper
         listing.PriceEgp, listing.Quantity, listing.CoverUrl, listing.SourceMethod.ToString(),
         listing.Status.ToString(), listing.CreatedAt, listing.UpdatedAt, listing.ExpiresAt, listing.SoldAt,
         photos.Select(p => new PhotoResponse(p.Id, p.ImageUrl, p.SortOrder)).ToList(), listing.Publisher,
-        listing.Edition, listing.PageCount, listing.CatalogNo, listing.CoverPlateTone, listing.BranchId,
+        listing.Edition, listing.PageCount, listing.PublicationYear, listing.CatalogNo,
+        listing.CoverPlateTone, listing.BranchId,
         listing.FavoriteCount, listing.ViewCount, listing.WhatsappNumber, listing.FacebookUrl,
         listing.Promoted, hold);
 }

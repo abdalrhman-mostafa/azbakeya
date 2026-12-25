@@ -25,6 +25,7 @@ const VALID: ListingValues = {
   publisher: "HarperOne",
   edition: "",
   pageCount: "",
+  publishedYear: "",
   quantity: "1",
   description: "Copy in good condition, no writing inside.",
   price: "150",
@@ -37,6 +38,26 @@ const ACTIVE = { exchangeOnly: false, mode: "active" as const };
 
 test("a complete listing has nothing to report", () => {
   assert.deepEqual(validateListing(VALID, ACTIVE), {});
+});
+
+test("an empty publication year is a real answer, not a missing one", () => {
+  assert.deepEqual(validateListing({ ...VALID, publishedYear: "" }, ACTIVE), {});
+  assert.deepEqual(validateListing({ ...VALID, publishedYear: "2019" }, ACTIVE), {});
+  assert.deepEqual(validateListing({ ...VALID, publishedYear: "1890" }, ACTIVE), {});
+});
+
+test("a publication year that cannot be a printing year is refused, and lands under its own box", () => {
+  for (const year of ["19", "1499", "2200", "20190"]) {
+    const errors = validateListing({ ...VALID, publishedYear: year }, ACTIVE);
+    assert.ok(errors.publishedYear, `expected a message for ${year}`);
+    assert.equal(firstInvalidField(errors), "publishedYear");
+  }
+});
+
+test("the API's name for the year lands under the year box", () => {
+  const mapped = mapApiFieldErrors({ publicationYear: ["Publication year must be between 1500 and 2100, or left empty."] });
+  assert.ok(mapped.fieldErrors.publishedYear);
+  assert.deepEqual(mapped.formLevel, []);
 });
 
 test("an empty form reports only what a listing cannot go without", () => {

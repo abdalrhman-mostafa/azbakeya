@@ -128,6 +128,8 @@ export interface BookListing {
   edition?: string | null;
   /** Pages in the copy, when the seller gave them. */
   pageCount?: number | null;
+  /** The year this edition was printed, when it is known. */
+  publishedYear?: number | null;
   /** The catalogue number: the folio the listing detail prints as "No. 0142". */
   catalogNo?: number | null;
   /** A real cover image (the seller's own photo or the ISBN lookup result). */

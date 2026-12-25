@@ -57,7 +57,10 @@ public class SevenFixesApiTests : IClassFixture<ApiFactory>
         string title,
         string? publisher = null,
         string? coverUrl = null,
-        string? isbn = null)
+        string? isbn = null,
+        int? pageCount = null,
+        short? publicationYear = null,
+        string? edition = null)
     {
         var (governorateId, districtId) = await TestLocations.FirstAsync(client);
         return new
@@ -74,6 +77,9 @@ public class SevenFixesApiTests : IClassFixture<ApiFactory>
             description = "A clean copy.",
             publisher,
             coverUrl,
+            pageCount,
+            publicationYear,
+            edition,
             priceEgp = 140m,
             quantity = 1,
             sourceMethod = "ISBN_SCAN"
@@ -144,7 +150,18 @@ public class SevenFixesApiTests : IClassFixture<ApiFactory>
     {
         var client = await SignedInAsync(_factory);
         var title = $"Visible {Guid.NewGuid():N}";
-        var created = await PostListingAsync(client, await BuildListingAsync(client, title));
+        // Complete, every field a seller can fill: Browse puts a complete listing above a thin one,
+        // so a listing that is missing half its details is no longer the first thing a newest-first
+        // page shows, and this test is about visibility, not about the partition.
+        var created = await PostListingAsync(client, await BuildListingAsync(
+            client,
+            title,
+            publisher: "HarperOne",
+            coverUrl: "https://covers.openlibrary.org/b/id/15091614-M.jpg",
+            isbn: "9780062315007",
+            pageCount: 208,
+            publicationYear: 1988,
+            edition: "1st edition"));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         // A listing is born a draft, so it goes live the way the site publishes it.
         var createdId = (await created.Content.ReadFromJsonAsync<JsonElement>())

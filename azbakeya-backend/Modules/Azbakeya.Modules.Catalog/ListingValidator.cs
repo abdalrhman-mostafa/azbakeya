@@ -26,6 +26,8 @@ public static class ListingValidator
         public string? Publisher { get; init; }
         public string? Edition { get; init; }
         public int? PageCount { get; init; }
+        /// <summary>The year this edition was printed, when the seller or the lookup gave one.</summary>
+        public short? PublicationYear { get; init; }
         public string? CoverUrl { get; init; }
         public decimal? PriceEgp { get; init; }
         public int Quantity { get; init; }
@@ -60,6 +62,12 @@ public static class ListingValidator
         // A page count is either absent or a real count; the database enforces the same range.
         if (draft.PageCount is < 1 or > 20000)
             Fail("pageCount", "Pages must be between 1 and 20000, or left empty.");
+
+        // A publication year is either absent or a plausible printing year. The database carries the
+        // same range as a check constraint. A seller who does not know it leaves it empty: 0 and the
+        // current year are guesses, and a guess in a bibliographic field is worse than a blank.
+        if (draft.PublicationYear is < 1500 or > 2100)
+            Fail("publicationYear", "Publication year must be between 1500 and 2100, or left empty.");
 
         // A cover is a link to an image (the ISBN lookup returns one), or a path on this site for a
         // photo the seller uploaded, which the API serves from /api/uploads.

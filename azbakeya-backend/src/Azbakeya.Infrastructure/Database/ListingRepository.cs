@@ -12,6 +12,7 @@ public sealed class ListingRepository : IListingRepository
         l.genre_id AS GenreId, l.governorate_id AS GovernorateId, l.district_id AS DistrictId,
         l.listing_type AS ListingType, l.condition AS Condition, l.description AS Description,
         l.publisher AS Publisher, l.edition AS Edition, l.page_count AS PageCount,
+        l.publication_year AS PublicationYear,
         l.catalog_no AS CatalogNo, l.cover_plate_tone AS CoverPlateTone,
         l.price_egp AS PriceEgp, l.quantity AS Quantity, l.cover_url AS CoverUrl,
         l.branch_id AS BranchId,
@@ -37,6 +38,24 @@ public sealed class ListingRepository : IListingRepository
         ) AS Promoted
         """;
 
+    /// <summary>
+    /// What "complete" means, in one boolean expression: the eight fields a seller chooses to fill.
+    /// Everything else a listing needs is required by the schema (title, genre, place, condition,
+    /// listing type, price), so those separate nothing and are not here. Blank text is not a value.
+    /// The database carries no column for this: it is a property of the row, not something to keep
+    /// in step, and one expression is one place to change it.
+    /// </summary>
+    private const string CompleteListing = """
+        (l.author_text is not null and btrim(l.author_text) <> '')
+        and (l.description is not null and btrim(l.description) <> '')
+        and (l.cover_url is not null and btrim(l.cover_url) <> '')
+        and l.isbn_13 is not null
+        and (l.publisher is not null and btrim(l.publisher) <> '')
+        and l.page_count is not null
+        and l.publication_year is not null
+        and (l.edition is not null and btrim(l.edition) <> '')
+        """;
+
     private readonly IDbConnectionFactory _factory;
 
     public ListingRepository(IDbConnectionFactory factory) => _factory = factory;
@@ -57,14 +76,29 @@ public sealed class ListingRepository : IListingRepository
 
         var orderBy = query.Sort switch
         {
-            SortOrder.PRICE_ASC => "l.price_egp asc nulls last, l.created_at desc",
-            SortOrder.PRICE_DESC => "l.price_egp desc nulls last, l.created_at desc",
+            SortOrder.OLDEST => "l.created_at asc",
+            SortOrder.PRICE_ASC => "l.price_egp asc nulls last",
+            SortOrder.PRICE_DESC => "l.price_egp desc nulls last",
+            SortOrder.PAGES_ASC => "l.page_count asc nulls last",
+            SortOrder.PAGES_DESC => "l.page_count desc nulls last",
+            SortOrder.PUBLISHED_ASC => "l.publication_year asc nulls last",
+            SortOrder.PUBLISHED_DESC => "l.publication_year desc nulls last",
             _ => "l.created_at desc"
         };
 
-        // Promoted books come first, and only that: nothing is added, nothing is hidden, and the
-        // order inside each group is the order the reader asked for.
-        orderBy = $"Promoted desc, {orderBy}";
+        // Promoted books come first, and only that: nothing is added, nothing is hidden. Then the
+        // partition: a listing that carries its details comes before one that carries only a title, a
+        // price and a photo, and the reader's order applies inside each group. It is a partition and
+        // not a tiebreaker, which is what Eyad asked for: an expensive complete book outranks a cheap
+        // thin one under a price sort.
+        //
+        // nulls last is written on every key because PostgreSQL puts nulls FIRST under desc by
+        // default: without it, every listing with no price floats to the top of a descending price
+        // list, and a missing value is not the cheapest price or the newest publication.
+        //
+        // created_at and id close the order, so two listings that tie on everything cannot swap
+        // between pages and a reader cannot see the same book twice or miss one.
+        orderBy = $"Promoted desc, ({CompleteListing}) desc, {orderBy}, l.created_at desc, l.id asc";
 
         using var db = await _factory.OpenAsync(ct);
         var total = await db.ExecuteScalarAsync<int>($"select count(*) from catalog.listings l where {where}", parameters);
@@ -114,18 +148,19 @@ public sealed class ListingRepository : IListingRepository
             insert into catalog.listings
                 (seller_id, seller_type, book_edition_id, title, author_text, isbn_13, language, genre_id,
                  governorate_id, district_id, listing_type, condition, description, publisher, edition,
-                 page_count, price_egp, quantity, cover_url, branch_id, source_method, status,
-                 whatsapp_number, facebook_url)
+                 page_count, publication_year, price_egp, quantity, cover_url, branch_id, source_method,
+                 status, whatsapp_number, facebook_url)
             values
                 (@SellerId, @SellerType, @BookEditionId, @Title, @AuthorText, @Isbn13, @Language, @GenreId,
                  @GovernorateId, @DistrictId, @ListingType, @Condition, @Description, @Publisher, @Edition,
-                 @PageCount, @PriceEgp, @Quantity, @CoverUrl, @BranchId, @SourceMethod, @Status,
-                 @WhatsappNumber, @FacebookUrl)
+                 @PageCount, @PublicationYear, @PriceEgp, @Quantity, @CoverUrl, @BranchId, @SourceMethod,
+                 @Status, @WhatsappNumber, @FacebookUrl)
             returning id as Id, seller_id as SellerId, seller_type as SellerType, book_edition_id as BookEditionId,
                       title as Title, author_text as AuthorText, isbn_13 as Isbn13, language as Language,
                       genre_id as GenreId, governorate_id as GovernorateId, district_id as DistrictId,
                       listing_type as ListingType, condition as Condition, description as Description,
                       publisher as Publisher, edition as Edition, page_count as PageCount,
+                      publication_year as PublicationYear,
                       catalog_no as CatalogNo, cover_plate_tone as CoverPlateTone,
                       price_egp as PriceEgp, quantity as Quantity, cover_url as CoverUrl,
                       whatsapp_number as WhatsappNumber, facebook_url as FacebookUrl,
@@ -150,6 +185,7 @@ public sealed class ListingRepository : IListingRepository
             listing.Publisher,
             listing.Edition,
             listing.PageCount,
+            listing.PublicationYear,
             listing.PriceEgp,
             listing.Quantity,
             listing.CoverUrl,
@@ -268,6 +304,7 @@ public sealed class ListingRepository : IListingRepository
         if (patch.Publisher is not null) Add("publisher", "publisher", patch.Publisher);
         if (patch.Edition is not null) Add("edition", "edition", patch.Edition);
         if (patch.PageCount is not null) Add("page_count", "pageCount", patch.PageCount);
+        if (patch.PublicationYear is not null) Add("publication_year", "publicationYear", patch.PublicationYear);
         if (patch.PriceEgp is not null) Add("price_egp", "priceEgp", patch.PriceEgp);
         if (patch.Quantity is not null) Add("quantity", "quantity", patch.Quantity);
         if (patch.CoverUrl is not null) Add("cover_url", "coverUrl", patch.CoverUrl);
@@ -458,6 +495,7 @@ public sealed class ListingRepository : IListingRepository
         public string? Publisher { get; init; }
         public string? Edition { get; init; }
         public int? PageCount { get; init; }
+        public short? PublicationYear { get; init; }
         public long CatalogNo { get; init; }
         public string? CoverPlateTone { get; init; }
         public decimal? PriceEgp { get; init; }
@@ -495,6 +533,7 @@ public sealed class ListingRepository : IListingRepository
             Publisher = Publisher,
             Edition = Edition,
             PageCount = PageCount,
+            PublicationYear = PublicationYear,
             CatalogNo = CatalogNo,
             CoverPlateTone = CoverPlateTone,
             PriceEgp = PriceEgp,

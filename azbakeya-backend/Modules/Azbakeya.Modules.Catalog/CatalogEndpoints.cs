@@ -179,6 +179,7 @@ public static class CatalogEndpoints
                 Publisher = request.Publisher,
                 Edition = request.Edition,
                 PageCount = request.PageCount,
+                PublicationYear = request.PublicationYear,
                 CoverUrl = request.CoverUrl,
                 PriceEgp = request.PriceEgp,
                 Quantity = request.Quantity,
@@ -201,8 +202,15 @@ public static class CatalogEndpoints
                 return Results.ValidationProblem(
                     Problem("districtId", "Choose a district inside the chosen governorate."));
 
-            if (request.BookEditionId is { } editionId && await catalogRepo.GetEditionAsync(editionId, ct) is null)
-                return Results.ValidationProblem(Problem("bookEditionId", "Unknown book edition."));
+            // The edition a listing points at already knows its year, so a listing attached to one
+            // inherits it rather than asking the seller to type what the catalogue holds.
+            BookEdition? linkedEdition = null;
+            if (request.BookEditionId is { } editionId)
+            {
+                linkedEdition = await catalogRepo.GetEditionAsync(editionId, ct);
+                if (linkedEdition is null)
+                    return Results.ValidationProblem(Problem("bookEditionId", "Unknown book edition."));
+            }
 
             if (await CoverMustBeStoredAsync(draft.CoverUrl, storage, ct) is { } coverProblem)
                 return coverProblem;
@@ -225,6 +233,7 @@ public static class CatalogEndpoints
                 Publisher = draft.Publisher?.Trim(),
                 Edition = draft.Edition?.Trim(),
                 PageCount = draft.PageCount,
+                PublicationYear = draft.PublicationYear ?? linkedEdition?.PublicationYear,
                 CoverUrl = draft.CoverUrl?.Trim(),
                 PriceEgp = draft.PriceEgp,
                 Quantity = draft.Quantity,
@@ -264,6 +273,7 @@ public static class CatalogEndpoints
                 Publisher = request.Publisher ?? current.Publisher,
                 Edition = request.Edition ?? current.Edition,
                 PageCount = request.PageCount ?? current.PageCount,
+                PublicationYear = request.PublicationYear ?? current.PublicationYear,
                 CoverUrl = request.CoverUrl ?? current.CoverUrl,
                 PriceEgp = request.PriceEgp ?? current.PriceEgp,
                 Quantity = request.Quantity ?? current.Quantity,
@@ -313,6 +323,7 @@ public static class CatalogEndpoints
                 Publisher = request.Publisher?.Trim(),
                 Edition = request.Edition?.Trim(),
                 PageCount = request.PageCount,
+                PublicationYear = request.PublicationYear,
                 CoverUrl = request.CoverUrl?.Trim(),
                 PriceEgp = request.ListingType is not null ? merged.PriceEgp : request.PriceEgp,
                 Quantity = request.Quantity,
@@ -612,16 +623,26 @@ public static class CatalogEndpoints
         if (!string.IsNullOrWhiteSpace(q["sort"]))
         {
             var raw = q["sort"].ToString();
+            // Eight orders: four keys, each in both directions. A value the API does not know is
+            // refused rather than quietly replaced, so a client cannot believe it sorted when it did
+            // not. The address bar is the layer that falls back, not this one.
             sort = raw.ToLowerInvariant() switch
             {
                 "newest" => SortOrder.NEWEST,
+                "oldest" => SortOrder.OLDEST,
                 "price_asc" or "priceasc" => SortOrder.PRICE_ASC,
                 "price_desc" or "pricedesc" => SortOrder.PRICE_DESC,
+                "pages_asc" or "pagesasc" => SortOrder.PAGES_ASC,
+                "pages_desc" or "pagesdesc" => SortOrder.PAGES_DESC,
+                "published_asc" or "publishedasc" => SortOrder.PUBLISHED_ASC,
+                "published_desc" or "publisheddesc" => SortOrder.PUBLISHED_DESC,
                 _ => (SortOrder)(-1)
             };
             if (!Enum.IsDefined(sort))
             {
-                problem = Results.ValidationProblem(Problem("sort", "Sort must be newest, price_asc or price_desc."));
+                problem = Results.ValidationProblem(Problem("sort",
+                    "Sort must be newest, oldest, price_asc, price_desc, pages_asc, pages_desc, " +
+                    "published_asc or published_desc."));
                 return false;
             }
         }
