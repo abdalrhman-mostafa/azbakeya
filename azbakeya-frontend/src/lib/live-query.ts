@@ -1,4 +1,4 @@
-import { parseSort, type BrowseParams, type SortChoice } from "@/lib/browse";
+import { parseSort, type BrowseParams, type SortChoice } from "./browse.ts";
 
 const CONDITION_IDS: Record<string, string> = {
   New: "NEW",
