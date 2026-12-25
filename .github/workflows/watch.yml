@@ -35,17 +35,27 @@ jobs:
     steps:
       - name: Ask the site how it is
         id: probe
+        env:
+          WATCH_KEY: ${{ secrets.WATCH_KEY }}
         run: |
           set -uo pipefail
 
           fail=""
-          report_code=$(curl -sS -o /tmp/report.json -w '%{http_code}' --max-time 20 https://azbakeya.com/health/report || echo "000")
-          echo "/health/report -> $report_code"
-          cat /tmp/report.json 2>/dev/null || true
-          echo
-          if [ "$report_code" != "200" ]; then
-            detail=$(jq -r '"status=\(.status) database=\(.database) errors15m=\(.errorsLast15Minutes) errors1h=\(.errorsLastHour)"' /tmp/report.json 2>/dev/null || echo "no report body")
-            fail="${fail}health/report:$report_code ($detail);"
+          # The report is closed at the edge and opens to this probe's shared header. Without the
+          # key there is nothing to send, so the probe says so and stays out of the verdict: a red
+          # run every ten minutes for a missing secret is noise, not a signal.
+          if [ -z "${WATCH_KEY:-}" ]; then
+            echo "no WATCH_KEY configured: /health/report is not being read, so a 5xx that never throws would go unseen"
+          else
+            report_code=$(curl -sS -o /tmp/report.json -w '%{http_code}' --max-time 20 \
+              -H "X-Watch-Key: $WATCH_KEY" https://azbakeya.com/health/report || echo "000")
+            echo "/health/report -> $report_code"
+            cat /tmp/report.json 2>/dev/null || true
+            echo
+            if [ "$report_code" != "200" ]; then
+              detail=$(jq -r '"status=\(.status) database=\(.database) errors15m=\(.errorsLast15Minutes) errors1h=\(.errorsLastHour)"' /tmp/report.json 2>/dev/null || echo "no report body")
+              fail="${fail}health/report:$report_code ($detail);"
+            fi
           fi
 
           for path in / /browse /login; do

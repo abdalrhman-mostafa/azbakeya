@@ -547,6 +547,9 @@ jobs:
       # Optional. When it is set, the deploy writes it into the host's .env before starting the
       # stack; when it is not, the host keeps whatever key it already has.
       GOOGLE_BOOKS_API_KEY: ${{ secrets.GOOGLE_BOOKS_API_KEY }}
+      # Optional. The watchdog's key for /health/report: written into the host's .env so Caddy can
+      # match the header, and sent by the watchdog itself. Absent leaves the path closed to everyone.
+      WATCH_KEY: ${{ secrets.WATCH_KEY }}
 
     steps:
       - uses: actions/checkout@v5
@@ -595,6 +598,7 @@ jobs:
             FRONTEND_IMAGE=$(printf '%q' "$FRONTEND_IMAGE") \
             DEPLOY_SHA=$(printf '%q' "$DEPLOY_SHA") \
             GOOGLE_BOOKS_API_KEY=$(printf '%q' "${GOOGLE_BOOKS_API_KEY:-}") \
+            WATCH_KEY=$(printf '%q' "${WATCH_KEY:-}") \
             bash -c 'set -euo pipefail
               cd \"\$DEPLOY_PATH\"
               git fetch origin main

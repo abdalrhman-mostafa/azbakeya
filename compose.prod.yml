@@ -240,6 +240,9 @@ services:
       # Never empty: Caddy treats an empty value as a missing argument and refuses to start, so a
       # deployment that has not set an address still gets a running proxy.
       ACME_EMAIL: ${ACME_EMAIL:-admin@azbakeya.com}
+      # The shared header the watchdog sends to read /health/report. Empty by default, and the
+      # Caddyfile treats empty as "closed to everyone", so an unconfigured host stays shut.
+      WATCH_KEY: ${WATCH_KEY:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

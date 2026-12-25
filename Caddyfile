@@ -27,9 +27,25 @@
 {$SITE_ADDRESS:azbakeya.com} {
 	encode zstd gzip
 
-	# OpenAPI and internal health reports are not exposed at the public edge.
-	@internal path /openapi /openapi/* /health/report /health/report/*
-	handle @internal {
+	# OpenAPI is not exposed at the public edge, and neither is the internal health report - except to
+	# the watchdog, which reads it every ten minutes from a GitHub runner. The report carries the only
+	# signal for a 5xx that never throws, so closing it to everyone left production unwatched.
+	#
+	# The watchdog proves itself with a shared header. The value is written into .env by the deploy
+	# (WATCH_KEY, from the repository secret) and reaches this container as an environment variable.
+	# The guard requires the header to be non-empty AND equal to the configured value, so an
+	# unconfigured deployment closes the path rather than opening it to anyone who sends the header.
+	@openapi path /openapi /openapi/*
+	handle @openapi {
+		respond 404
+	}
+
+	@report path /health/report /health/report/*
+	handle @report {
+		@watcher expression {http.request.header.X-Watch-Key} != "" && {http.request.header.X-Watch-Key} == "{$WATCH_KEY}"
+		handle @watcher {
+			reverse_proxy api:8080
+		}
 		respond 404
 	}
 

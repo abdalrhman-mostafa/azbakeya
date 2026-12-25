@@ -153,6 +153,8 @@ set_env_value() {
 }
 
 set_env_value GOOGLE_BOOKS_API_KEY "${GOOGLE_BOOKS_API_KEY:-}"
+# The watchdog's key for /health/report. Same rules: absent leaves the host alone, present replaces it.
+set_env_value WATCH_KEY "${WATCH_KEY:-}"
 
 # 1. What is serving now.
 prev_api=""; prev_worker=""; prev_frontend=""
