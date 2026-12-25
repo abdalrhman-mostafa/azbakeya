@@ -1,4 +1,4 @@
-import type { BrowseParams } from "@/lib/browse";
+import { parseSort, type BrowseParams, type SortChoice } from "@/lib/browse";
 
 const CONDITION_IDS: Record<string, string> = {
   New: "NEW",
@@ -20,11 +20,20 @@ const LANGUAGE_IDS: Record<string, string> = {
   German: "de",
 };
 
-const SORTS: Record<string, string> = {
-  newest: "newest",
-  "price-asc": "price_asc",
-  "price-desc": "price_desc",
-};
+/**
+ * The order name the API is asked for.
+ *
+ * The API answers newest, price_asc and price_desc today. The sort list also offers page count and
+ * publication date, and the names they will use are pages_asc / pages_desc and published_asc /
+ * published_desc. Those two are the contract for the API half of this work, and they are not sent
+ * yet: the API refuses a sort value it does not know with a 400, which would cost the reader the
+ * whole page. Until it answers them, a key it has never heard of is asked for as newest, the order
+ * the page already had.
+ */
+export function apiSort(choice: SortChoice): string {
+  if (choice.key === "price") return choice.direction === "asc" ? "price_asc" : "price_desc";
+  return "newest";
+}
 
 export interface ApiQueryOptions {
   page?: number;
@@ -53,7 +62,7 @@ export function toApiQuery(params: BrowseParams, options: ApiQueryOptions = {}):
   set("sellerType", params.sellerType?.toUpperCase());
   set("minPrice", params.min);
   set("maxPrice", params.max);
-  set("sort", params.sort ? SORTS[params.sort] : undefined);
+  set("sort", params.sort ? apiSort(parseSort(params.sort)) : undefined);
   set("genreId", params.genre ? options.genreIds?.get(params.genre) : undefined);
   set("governorateId", options.governorateId);
   set("districtId", options.districtId);

@@ -218,6 +218,23 @@ export function ArrowRightIcon(p: P) {
   );
 }
 
+/** Up and down are the two orders a list can be in: lowest first, highest first. */
+export function ArrowUpIcon(p: P) {
+  return (
+    <Svg {...p}>
+      <path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" />
+    </Svg>
+  );
+}
+
+export function ArrowDownIcon(p: P) {
+  return (
+    <Svg {...p}>
+      <path d="M12 5v14M6.5 13.5 12 19l5.5-5.5" />
+    </Svg>
+  );
+}
+
 export function UploadIcon(p: P) {
   return (
     <Svg {...p}>

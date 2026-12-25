@@ -1,14 +1,90 @@
 import type { BookListing, Seller, SellerType } from "@/data/types";
+import type { StringId } from "@/lib/i18n/dictionary";
 
 export const PAGE_SIZE = 8;
 
-export const SORT_OPTIONS = [
-  { value: "recent", label: "Recently listed" },
-  { value: "price-asc", label: "Price: Low to High" },
-  { value: "price-desc", label: "Price: High to Low" },
-] as const;
+/**
+ * How the catalogue can be ordered.
+ *
+ * Every field carries both directions, because the reader chooses the key and the order in one
+ * press: the two arrows beside a row in the sort list are exactly these two. `state` is what the
+ * button says while the field is in force, so the control never shows a word the list would
+ * disagree with.
+ */
+export type SortKey = "recent" | "price" | "pages" | "published";
+export type SortDirection = "asc" | "desc";
 
-export type SortValue = (typeof SORT_OPTIONS)[number]["value"];
+export interface SortChoice {
+  key: SortKey;
+  direction: SortDirection;
+}
+
+export interface SortField {
+  key: SortKey;
+  /** The row's own word in the list: "السعر". */
+  label: StringId;
+  /** What the button says when this field is in force: "السعر: من الأقل". */
+  state: Record<SortDirection, StringId>;
+}
+
+export const SORT_FIELDS: SortField[] = [
+  {
+    key: "recent",
+    label: "sort.field.recent",
+    state: { asc: "sort.oldest", desc: "sort.recent" },
+  },
+  {
+    key: "price",
+    label: "sort.field.price",
+    state: { asc: "sort.priceAsc", desc: "sort.priceDesc" },
+  },
+  {
+    key: "pages",
+    label: "sort.field.pages",
+    state: { asc: "sort.pagesAsc", desc: "sort.pagesDesc" },
+  },
+  {
+    key: "published",
+    label: "sort.field.published",
+    state: { asc: "sort.publishedAsc", desc: "sort.publishedDesc" },
+  },
+];
+
+export const DEFAULT_SORT: SortChoice = { key: "recent", direction: "desc" };
+
+/**
+ * Every value the address bar may carry, with the choice it means. `recent` is the value the site
+ * has always used for its default order, so links already in the wild keep meaning what they meant.
+ */
+const SORT_VALUES: Record<string, SortChoice> = {
+  recent: { key: "recent", direction: "desc" },
+  "recent-desc": { key: "recent", direction: "desc" },
+  "recent-asc": { key: "recent", direction: "asc" },
+  oldest: { key: "recent", direction: "asc" },
+  "price-asc": { key: "price", direction: "asc" },
+  "price-desc": { key: "price", direction: "desc" },
+  "pages-asc": { key: "pages", direction: "asc" },
+  "pages-desc": { key: "pages", direction: "desc" },
+  "published-asc": { key: "published", direction: "asc" },
+  "published-desc": { key: "published", direction: "desc" },
+};
+
+/** A missing or unreadable value is the default order, never an error page. */
+export function parseSort(value: string | undefined): SortChoice {
+  return (value && SORT_VALUES[value]) || DEFAULT_SORT;
+}
+
+/** The address bar's form of a choice. The default order carries no parameter at all. */
+export function sortParam(choice: SortChoice): string | undefined {
+  if (choice.key === "recent") return choice.direction === "desc" ? undefined : "recent-asc";
+  return `${choice.key}-${choice.direction}`;
+}
+
+/** The sentence the sort button shows for the order in force. */
+export function sortStateId(choice: SortChoice): StringId {
+  const field = SORT_FIELDS.find((entry) => entry.key === choice.key) ?? SORT_FIELDS[0];
+  return field.state[choice.direction];
+}
 
 export interface BrowseParams {
   q?: string;
@@ -86,18 +162,38 @@ export function filterListings(
   });
 }
 
+/**
+ * The same order held in memory, for the surfaces that already carry a page of listings (the home
+ * shelf, a seller's own list). Browse itself orders in the API, where paging can see the whole set.
+ */
 export function sortListings(books: BookListing[], sort: string | undefined) {
-  const copy = [...books];
-  switch (sort) {
-    case "price-asc":
-      return copy.sort(
-        (a, b) => (a.priceEgp ?? Infinity) - (b.priceEgp ?? Infinity),
-      );
-    case "price-desc":
-      return copy.sort((a, b) => (b.priceEgp ?? -1) - (a.priceEgp ?? -1));
-    default:
-      return copy.sort((a, b) => b.listedAt.localeCompare(a.listedAt));
-  }
+  const { key, direction } = parseSort(sort);
+  const sign = direction === "asc" ? 1 : -1;
+
+  const value = (book: BookListing): number | string | null => {
+    switch (key) {
+      case "price":
+        return book.priceEgp;
+      case "pages":
+        return book.pageCount ?? null;
+      // A listing carries no publication year yet, so the nearest order for that key is the one the
+      // catalogue is built on.
+      default:
+        return book.listedAt;
+    }
+  };
+
+  return [...books].sort((a, b) => {
+    const left = value(a);
+    const right = value(b);
+    // A book with no number for this key sits at the end whichever way the list runs: an empty
+    // field is not the cheapest price or the newest date.
+    if (left === null && right === null) return 0;
+    if (left === null) return 1;
+    if (right === null) return -1;
+    if (typeof left === "number" && typeof right === "number") return (left - right) * sign;
+    return String(left).localeCompare(String(right)) * sign;
+  });
 }
 
 export function activeFilterChips(params: BrowseParams): {

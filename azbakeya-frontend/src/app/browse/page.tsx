@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { Filters } from "@/components/Filters";
 import { Pagination } from "@/components/Pagination";
 import { SearchBar } from "@/components/SearchBar";
-import { SortSelect } from "@/components/SortSelect";
+import { SortMenu } from "@/components/SortMenu";
 import { XIcon } from "@/components/icons";
 import { liveGenreCounts, liveGenres, liveListings } from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
@@ -169,7 +169,7 @@ export default async function BrowsePage({
               )}
             </p>
             <div className="flex shrink-0 items-center gap-3">
-              <SortSelect params={params} />
+              <SortMenu params={params} />
               {/* the phone: the view control rides the count line instead of a row of its own */}
               <CatalogueViewToggle size="sm" className="lg:hidden" />
             </div>
