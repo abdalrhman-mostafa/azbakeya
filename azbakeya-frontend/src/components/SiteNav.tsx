@@ -282,17 +282,15 @@ export function SiteNav() {
               </div>
             )}
 
-            {!user && (
-              <button
-                type="button"
-                onClick={() => setMobileOpen(true)}
-                aria-label={t(locale, "aria.openMenu")}
-                aria-expanded={mobileOpen}
-                className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] ease-out hover:text-brown-2 lg:hidden"
-              >
-                <MenuIcon size={20} />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label={t(locale, "aria.openMenu")}
+              aria-expanded={mobileOpen}
+              className="flex size-11 items-center justify-center text-brown transition-colors duration-[140ms] ease-out hover:text-brown-2 lg:hidden"
+            >
+              <MenuIcon size={20} />
+            </button>
           </div>
         </div>
       </header>

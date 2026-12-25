@@ -408,7 +408,14 @@ public sealed class ListingRepository : IListingRepository
 
         if (!string.IsNullOrWhiteSpace(query.Text))
         {
-            clauses.Add("l.search_vector @@ core.to_prefix_tsquery(@text)");
+            // Prefix matching alone found nothing when a reader typed a word from the middle of a
+            // title: "ياسمين" missed "غربة الياسمين" because the token is the whole word. The
+            // substring test runs over the same normalised text, so alef forms still match. The
+            // catalogue is small enough to scan; a pg_trgm index on core.normalize_ar(title) is the
+            // follow-up if it ever is not.
+            clauses.Add("(l.search_vector @@ core.to_prefix_tsquery(@text)"
+                + " or core.normalize_ar(l.title) like '%' || core.normalize_ar(@text) || '%'"
+                + " or core.normalize_ar(coalesce(l.author_text, '')) like '%' || core.normalize_ar(@text) || '%')");
             p.Add("text", query.Text);
         }
 

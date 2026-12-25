@@ -122,7 +122,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
       <Notice tone="bad">
         {tr("auth.needsLink")}{" "}
         <Link href={hrefFor(locale, "/forgot-password")} className="font-semibold underline">
-          Ask for another link
+          {tr("auth.askAnotherLink")}
         </Link>
         .
       </Notice>

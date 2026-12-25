@@ -28,6 +28,23 @@ export const metadata: Metadata = {
     canonical: "/en/browse",
     languages: languageAlternates("/browse"),
   },
+  openGraph: {
+    title: "Second-hand books for sale",
+    description:
+      "Search second-hand books by title, author or ISBN across every Egyptian governorate, filtered by genre, condition and price.",
+    type: "website",
+    url: "/en/browse",
+    siteName: "Azbakeya",
+    locale: "en_GB",
+    images: [
+      {
+        url: "/og/azbakeya.png",
+        width: 1200,
+        height: 630,
+        alt: "Azbakeya, the second-hand book market in Cairo",
+      },
+    ],
+  },
 };
 
 export default async function BrowsePage({

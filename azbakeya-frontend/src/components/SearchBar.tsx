@@ -94,7 +94,7 @@ export function SearchBar({
         />
         <span
           aria-hidden="true"
-          className="hidden shrink-0 text-[8.5px] tracking-[0.2em] uppercase text-rule-2 sm:block"
+          className="hidden shrink-0 text-[8.5px] tracking-[0.2em] uppercase text-muted sm:block"
         >
           {t(locale, "search.hint")}
         </span>

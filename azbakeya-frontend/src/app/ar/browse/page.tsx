@@ -69,7 +69,15 @@ export async function generateMetadata({
     description,
     robots: policy.robots,
     alternates: { canonical: policy.canonical, languages: languageAlternates("/browse") },
-    openGraph: { title, description, type: "website", url: policy.canonical, locale: "ar_EG" },
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      url: policy.canonical,
+      locale: "ar_EG",
+      siteName: "أزبكية",
+      images: [{ url: "/og/azbakeya.png", width: 1200, height: 630, alt: "أزبكية، سوق الكتب المستعملة في القاهرة" }],
+    },
     twitter: { card: "summary", title, description },
   };
 }
