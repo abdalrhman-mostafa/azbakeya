@@ -21,7 +21,8 @@ public static class BookstoreEndpoints
     {
         var stores = app.MapGroup("/api/bookstores").WithTags("Bookstores");
 
-        stores.MapGet("/{userId:guid}", async (Guid userId, IBookstoreRepository repo, CancellationToken ct) =>
+        stores.MapGet("/{userId:guid}", async (Guid userId, HttpContext http, IBookstoreRepository repo,
+            CancellationToken ct) =>
         {
             var profile = await repo.GetProfileAsync(userId, ct);
             if (profile is null) return Results.NotFound();
@@ -38,17 +39,36 @@ public static class BookstoreEndpoints
 
             var plan = await repo.GetActivePlanAsync(userId, ct);
 
+            // The follower count is public, the way the stock count is. Whether *this* reader
+            // follows it is only answered for a reader who is signed in; anyone else is told no,
+            // which is also the truth.
+            var followers = await repo.CountFollowersAsync(userId, ct);
+            var following = UserId(http) is { } reader && await repo.IsFollowingAsync(userId, reader, ct);
+
             return Results.Ok(new PublicBookstore(profile.UserId, profile.StoreName, profile.Bio,
                 profile.VerifiedAt is not null, profile.VerifiedAt, active, publicBranches,
-                plan?.PlanName, plan?.EndsAt, profile.Slug));
+                plan?.PlanName, plan?.EndsAt, profile.Slug, followers, following));
         }).WithName("GetBookstore");
 
         // The short address a shop prints on its wall: /s/{slug}. It resolves to the same public
         // profile as the id route, so the storefront is one page with two ways in, and the short one
         // is the one that gets printed.
-        stores.MapGet("/by-slug/{slug}", async (string slug, IBookstoreRepository repo, CancellationToken ct) =>
+        stores.MapGet("/by-slug/{slug}", async (string slug, HttpContext http, IBookstoreRepository repo,
+            CancellationToken ct) =>
         {
             var profile = await repo.GetProfileBySlugAsync(slug, ct);
+
+            // The address is the shop's own name, so it can be Arabic: azbakeya.com/s/مكتبة-المدى.
+            // A client that percent-encodes it - the site does, and so does any browser address bar -
+            // arrives with the escapes still on the route value, so the address is looked up as it
+            // was sent and then once more decoded. Without this, every shop named in Arabic had a
+            // short address that answered 404 to the site's own request.
+            if (profile is null)
+            {
+                var decoded = DecodeSlug(slug);
+                if (decoded != slug) profile = await repo.GetProfileBySlugAsync(decoded, ct);
+            }
+
             if (profile is null) return Results.NotFound();
 
             var branches = await repo.GetBranchesAsync(profile.UserId, ct);
@@ -59,9 +79,13 @@ public static class BookstoreEndpoints
                 .ToList();
             var plan = await repo.GetActivePlanAsync(profile.UserId, ct);
 
+            var followers = await repo.CountFollowersAsync(profile.UserId, ct);
+            var following = UserId(http) is { } reader &&
+                            await repo.IsFollowingAsync(profile.UserId, reader, ct);
+
             return Results.Ok(new PublicBookstore(profile.UserId, profile.StoreName, profile.Bio,
                 profile.VerifiedAt is not null, profile.VerifiedAt, active, publicBranches,
-                plan?.PlanName, plan?.EndsAt, profile.Slug));
+                plan?.PlanName, plan?.EndsAt, profile.Slug, followers, following));
         }).WithName("GetBookstoreBySlug");
 
         stores.MapGet("/me", async (HttpContext http, IBookstoreRepository repo, CancellationToken ct) =>
@@ -143,7 +167,64 @@ public static class BookstoreEndpoints
             return await repo.DeleteBranchAsync(userId, id, ct) ? Results.NoContent() : Results.NotFound();
         }).RequireAuthorization(Policies.VerifiedEmail).WithName("DeleteBranch");
 
+        MapFollow(stores);
+
         return app;
+    }
+
+    /// <summary>
+    /// Following a shop: the button on the shop's page, and the number under it.
+    ///
+    /// Both calls answer with the same two facts, so the page redraws from the answer instead of
+    /// guessing what its own click did: whether this reader follows the shop now, and how many do.
+    /// Both are idempotent - following twice is one follower, unfollowing what was never followed
+    /// leaves the same count - because a second click, a double tap and a retried request all arrive
+    /// here, and none of them is a mistake worth an error message.
+    ///
+    /// Signing in is the only requirement. A reader whose address is not confirmed yet can still
+    /// follow a shop: nothing is put in another person's inbox and nothing enters the marketplace,
+    /// which is what the verified-email policy guards elsewhere.
+    /// </summary>
+    private static void MapFollow(IEndpointRouteBuilder app)
+    {
+        app.MapPut("/{userId:guid}/follow", async (Guid userId, HttpContext http,
+            IBookstoreRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } readerId) return Results.Unauthorized();
+            if (readerId == userId)
+                return Results.Problem("You cannot follow your own shop.", statusCode: 400);
+            if (await repo.GetProfileAsync(userId, ct) is null) return Results.NotFound();
+
+            var state = await repo.FollowAsync(userId, readerId, ct);
+            return Results.Ok(new { following = state.Following, followerCount = state.Followers });
+        }).RequireAuthorization().RequireRateLimiting("member-write").WithName("FollowBookstore");
+
+        app.MapDelete("/{userId:guid}/follow", async (Guid userId, HttpContext http,
+            IBookstoreRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } readerId) return Results.Unauthorized();
+
+            // No "does this shop exist" check: the only rows this can delete are the reader's own,
+            // and a shop that is gone has no rows left to delete. The answer is the same either way.
+            var state = await repo.UnfollowAsync(userId, readerId, ct);
+            return Results.Ok(new { following = state.Following, followerCount = state.Followers });
+        }).RequireAuthorization().RequireRateLimiting("member-write").WithName("UnfollowBookstore");
+    }
+
+    /// <summary>
+    /// An address with its percent-escapes taken off, or the address exactly as it came when the
+    /// escapes are malformed. A bad address is a 404 either way; it is not an exception.
+    /// </summary>
+    private static string DecodeSlug(string slug)
+    {
+        try
+        {
+            return Uri.UnescapeDataString(slug);
+        }
+        catch (UriFormatException)
+        {
+            return slug;
+        }
     }
 
     private static Guid? UserId(HttpContext http) =>

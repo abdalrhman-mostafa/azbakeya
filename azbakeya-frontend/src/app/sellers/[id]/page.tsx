@@ -36,7 +36,7 @@ export default async function SellerPage({
 
   // A shop has a short address now, and that is the one on its sticker. The id route sends people
   // there permanently instead of serving the same shop at two addresses.
-  if (seller.type === "Bookstore" && seller.slug) permanentRedirect(`/en/s/${seller.slug}`);
+  if (seller.type === "Bookstore" && seller.slug) permanentRedirect(`/en/s/${encodeURIComponent(seller.slug)}`);
 
   const listings = await liveListingsBySeller(seller.id);
 

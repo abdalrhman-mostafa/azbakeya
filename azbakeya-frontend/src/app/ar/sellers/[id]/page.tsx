@@ -46,7 +46,7 @@ export default async function ArabicSellerPage({ params }: { params: Promise<{ i
   if (!seller) notFound();
 
   // للمتجر عنوان قصير الآن، وهو العنوان المطبوع على ملصقه: هذه الصفحة تحوّل إليه تحويلًا دائمًا.
-  if (seller.type === "Bookstore" && seller.slug) permanentRedirect(`/s/${seller.slug}`);
+  if (seller.type === "Bookstore" && seller.slug) permanentRedirect(`/s/${encodeURIComponent(seller.slug)}`);
 
   const listings = await liveListingsBySeller(seller.id);
   const places = await liveLocations();

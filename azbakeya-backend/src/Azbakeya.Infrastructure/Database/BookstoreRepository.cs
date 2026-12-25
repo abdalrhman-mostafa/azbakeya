@@ -58,7 +58,14 @@ public sealed class BookstoreRepository : IBookstoreRepository
         return await db.QuerySingleAsync<BookstoreProfile>($"""
             insert into auth.bookstore_profiles (user_id, store_name, bio, slug)
             values (@userId, @storeName, @bio, @slug)
-            on conflict (user_id) do update set store_name = excluded.store_name, bio = excluded.bio
+            on conflict (user_id) do update set
+                store_name = excluded.store_name,
+                bio = excluded.bio,
+                -- A store created when the account registered was written without an address, and
+                -- the update used to leave it that way for good: the row existed, so the address
+                -- computed above was thrown away. Filling it in only when it is still empty keeps
+                -- the promise the column makes - an address is given once and never changed.
+                slug = coalesce(auth.bookstore_profiles.slug, excluded.slug)
             returning {ProfileColumns}
             """, new { userId, storeName, bio, slug });
     }
@@ -266,5 +273,62 @@ public sealed class BookstoreRepository : IBookstoreRepository
             """, new { userId });
         return state;
     }
+
+    /* ------------------------------------------------------------------ *
+     * Following a shop
+     * ------------------------------------------------------------------ */
+
+    public async Task<int> CountFollowersAsync(Guid bookstoreId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await CountFollowersAsync(db, bookstoreId);
+    }
+
+    public async Task<bool> IsFollowingAsync(Guid bookstoreId, Guid followerId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteScalarAsync<bool>("""
+            select exists (select 1 from auth.bookstore_follows
+                            where bookstore_id = @bookstoreId and follower_id = @followerId)
+            """, new { bookstoreId, followerId });
+    }
+
+    public async Task<FollowState> FollowAsync(Guid bookstoreId, Guid followerId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+
+        // A second click is the same row, not a second follower. The insert says so itself, which is
+        // also what makes two clicks that arrive at once land on one row rather than a unique-index
+        // error the page would have to explain.
+        await db.ExecuteAsync("""
+            insert into auth.bookstore_follows (bookstore_id, follower_id)
+            values (@bookstoreId, @followerId)
+            on conflict (bookstore_id, follower_id) do nothing
+            """, new { bookstoreId, followerId });
+
+        return new FollowState(true, await CountFollowersAsync(db, bookstoreId));
+    }
+
+    public async Task<FollowState> UnfollowAsync(Guid bookstoreId, Guid followerId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+
+        // Deleting a row that is not there is not an error: the answer is the state after the call.
+        await db.ExecuteAsync("""
+            delete from auth.bookstore_follows
+             where bookstore_id = @bookstoreId and follower_id = @followerId
+            """, new { bookstoreId, followerId });
+
+        return new FollowState(false, await CountFollowersAsync(db, bookstoreId));
+    }
+
+    /// <summary>
+    /// The count, on a connection the caller already has open: every follow change answers with the
+    /// number it left behind, and the insert and the count should see the same database.
+    /// </summary>
+    private static async Task<int> CountFollowersAsync(System.Data.IDbConnection db, Guid bookstoreId) =>
+        await db.ExecuteScalarAsync<int>(
+            "select count(*) from auth.bookstore_follows where bookstore_id = @bookstoreId",
+            new { bookstoreId });
 
 }

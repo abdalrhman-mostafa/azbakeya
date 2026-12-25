@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BookCard } from "@/components/BookCard";
+import { FollowStore } from "@/components/FollowStore";
 import { SellerBranches, SellerContact } from "@/components/SellerContact";
 import { VerifiedPill } from "@/components/Badges";
 import { JsonLd } from "@/components/JsonLd";
@@ -96,11 +97,20 @@ export function Storefront({
           {seller.verified && <VerifiedPill verified type={seller.type} tone="slate" />}
         </div>
         <h1 className="t-display mt-4 break-words text-brown">{seller.name}</h1>
-        <p className="t-meta mt-3 text-muted">
-          {place}
-          <span className="mx-1.5">·</span>
-          {stock}
-        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
+          <p className="t-meta text-muted">
+            {place}
+            <span className="mx-1.5">·</span>
+            {stock}
+          </p>
+          {/* Following the shop: the number sits beside the button, and both come from the same
+              rows, so the page never shows a count the button disagrees with. */}
+          <FollowStore
+            storeId={seller.id}
+            path={shopPath}
+            followers={seller.followers ?? 0}
+          />
+        </div>
       </header>
 
       <div className="grid-12 mt-10 gap-y-12">

@@ -23,7 +23,17 @@ public sealed record PublicBookstore(
     Guid UserId, string StoreName, string? Bio, bool Verified, DateTimeOffset? VerifiedAt,
     int ActiveListings, IReadOnlyList<PublicBranch> Branches,
     // The plan the shop is on, shown on its page the same way a promoted book says it is promoted.
-    string? PlanName = null, DateTimeOffset? PlanEndsAt = null, string? Slug = null);
+    string? PlanName = null, DateTimeOffset? PlanEndsAt = null, string? Slug = null,
+    // How many readers follow this shop, and whether the reader asking is one of them. The count is
+    // public; the flag is only ever true for a signed-in reader who follows it.
+    int FollowerCount = 0, bool Following = false);
+
+/// <summary>
+/// Where a shop's follows stand after a change: whether this reader follows it now, and how many
+/// readers do. Both numbers come from the rows themselves, in the same read, so the button and the
+/// count on the page can never disagree.
+/// </summary>
+public sealed record FollowState(bool Following, int Followers);
 
 public interface IBookstoreRepository
 {
@@ -39,6 +49,27 @@ public interface IBookstoreRepository
         string? phone, string? workingHoursJson, string? directions, CancellationToken ct);
     Task<bool> DeleteBranchAsync(Guid userId, Guid branchId, CancellationToken ct);
     Task<int> CountActiveListingsAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>
+    /// How many readers follow this shop. Public: it is on the shop's page for anyone to read, the
+    /// same way the number of books in stock is.
+    /// </summary>
+    Task<int> CountFollowersAsync(Guid bookstoreId, CancellationToken ct);
+
+    /// <summary>Whether this reader follows this shop. False for a reader who is not signed in.</summary>
+    Task<bool> IsFollowingAsync(Guid bookstoreId, Guid followerId, CancellationToken ct);
+
+    /// <summary>
+    /// Follows the shop. Following a shop that is already followed is not an error and does not
+    /// count twice: the answer is the state after the call, whichever way it got there.
+    /// </summary>
+    Task<FollowState> FollowAsync(Guid bookstoreId, Guid followerId, CancellationToken ct);
+
+    /// <summary>
+    /// Unfollows the shop. Unfollowing a shop that was not followed is not an error: the answer is
+    /// the state after the call, and a second click lands in the same place as the first.
+    /// </summary>
+    Task<FollowState> UnfollowAsync(Guid bookstoreId, Guid followerId, CancellationToken ct);
 
     /// <summary>The plan a store is on right now, with the day it ends, or null when it has none.</summary>
     Task<StorePlan?> GetActivePlanAsync(Guid userId, CancellationToken ct);
