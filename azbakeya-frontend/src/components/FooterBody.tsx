@@ -100,7 +100,6 @@ export function FooterBody({ channels }: { channels: Channel[] }) {
       <div className="border-t border-rule">
         <div className="mx-auto flex max-w-[var(--shell)] flex-col gap-2 px-4 py-5 text-[0.8125rem] text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p className={ar ? "" : "tracking-[0.14em] uppercase"}>{tr("footer.copyright")}</p>
-          <p className={ar ? "" : "normal-case tracking-[0.04em]"}>{tr("footer.colophon")}</p>
           {channels.length > 0 && (
             <ul className="flex flex-wrap items-center gap-5">
               {channels.map((item) => (
