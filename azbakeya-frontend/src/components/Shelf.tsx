@@ -6,7 +6,8 @@ import { BookCover } from "@/components/BookCover";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { SwapText } from "@/components/SwapText";
 import type { BookListing } from "@/data/types";
-import { has, t, type StringId } from "@/lib/i18n/dictionary";
+import { t } from "@/lib/i18n/dictionary";
+import { CONDITION_WORD } from "@/lib/i18n/words";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { joinPath, localePrefix } from "@/lib/paths";
 
@@ -211,9 +212,7 @@ export function Shelf({
   const card = (book: BookListing) => {
     // The same two facts the catalogue rows carry, in the same order and the same words: a reader
     // deciding from the shelf needs to know where the copy is and what shape it is in.
-    const condition = has(locale, `cond.${book.condition}` as StringId)
-      ? t(locale, `cond.${book.condition}` as StringId)
-      : book.condition;
+    const condition = t(locale, CONDITION_WORD[book.condition]);
     const district = book.district ? (placeNames?.get(book.district) ?? book.district) : "";
     return (
       <Link
