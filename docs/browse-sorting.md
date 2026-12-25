@@ -28,10 +28,10 @@ Goodreads is the reference Eyad pointed at. What it offers on a shelf: title, au
 rating, number of ratings, publication date and year, date added, number of pages, format, votes,
 read count, condition; clicking a column again reverses the order. Adopted: his four keys, both
 directions. Dropped, with the reason: the ratings (nothing on this site is rated), title and author
-(the search box does that), format, cover and date added (internal, not reader-facing), condition
-(already a filter, so sorting by it mostly restates the filter), most viewed (countable from
-`catalog.listing_daily_views`, left out to keep the list to four lines on a phone; it can be added
-later without changing anything else here).
+(the search box does that), format, cover and date added (internal, not reader-facing), condition as
+a sort key (it is already a filter, and section 4 excludes it from completeness as well), most viewed
+(countable from `catalog.listing_daily_views`, left out to keep the list to four lines on a phone; it
+can be added later without changing anything else here).
 
 ---
 
@@ -59,22 +59,23 @@ meaning what they meant. `src/lib/browse.ts` owns this mapping (`parseSort`, `so
 ## 3. The API contract
 
 `GET /api/listings?sort=` must accept the same eight orders, named the way the API already names its
-three:
+three. **Eight orders, not four:** four keys, each with two directions, is eight.
 
-| Address bar | `sort=` for the API | Order |
-| --- | --- | --- |
-| *(absent)* / `recent` | `newest` (also the API's own default) | `created_at` descending |
-| `recent-asc` / `oldest` | `oldest` | `created_at` ascending |
-| `price-asc` | `price_asc` | `price_egp` ascending |
-| `price-desc` | `price_desc` | `price_egp` descending |
-| `pages-asc` | `pages_asc` | `page_count` ascending |
-| `pages-desc` | `pages_desc` | `page_count` descending |
-| `published-asc` | `published_asc` | `publication_year` ascending |
-| `published-desc` | `published_desc` | `publication_year` descending |
+| Address bar | `sort=` for the API | Order | Today |
+| --- | --- | --- | --- |
+| *(absent)* / `recent` | `newest` (also the API's own default) | `created_at` descending | answered |
+| `recent-asc` / `oldest` | `oldest` | `created_at` ascending | new |
+| `price-asc` | `price_asc` | `price_egp` ascending | answered |
+| `price-desc` | `price_desc` | `price_egp` descending | answered |
+| `pages-asc` | `pages_asc` | `page_count` ascending | new |
+| `pages-desc` | `pages_desc` | `page_count` descending | new |
+| `published-asc` | `published_asc` | `publication_year` ascending | new |
+| `published-desc` | `published_desc` | `publication_year` descending | new |
 
 `newest`, `price_asc` and `price_desc` are answered today (`SortOrder` in
 `src/Azbakeya.Domain/Catalog/ListingEnums.cs`, applied in
-`src/Azbakeya.Infrastructure/Database/ListingRepository.cs`). The other five are new.
+`src/Azbakeya.Infrastructure/Database/ListingRepository.cs`). The other **five are new work**:
+`oldest`, `pages_asc`, `pages_desc`, `published_asc`, `published_desc`.
 
 **An unknown value is refused, not guessed.** `TryParseQuery` in
 `Modules/Azbakeya.Modules.Catalog/CatalogEndpoints.cs` already answers a sort it does not know with
@@ -151,7 +152,7 @@ The eight fields, against the real data model (`catalog.listings`, migration `00
 | 8 | `edition` | in | Optional. Typed by the seller (migration `005`). |
 | — | `title` | out | Required by the schema. Every listing has one, so it separates nothing. |
 | — | `genre_id`, `governorate_id`, `district_id` | out | Required by the schema (`not null`, plus a composite foreign key). Same reason. |
-| — | `condition` | out | Required by the schema, and already a filter. |
+| — | `condition` | out | Required by the schema (`not null` with a check constraint), so every listing has one and it cannot mark a listing as complete or thin. It is also already a filter. **It is not a completeness field in either direction.** |
 | — | `listing_type` | out | Required by the schema. |
 | — | `price_egp` | out | Required for `SALE` and `BOTH`, and the price is a sort key of its own; counting it would let the sort rank listings by the thing the reader is already sorting on. `EXCHANGE` listings have none. |
 | — | `quantity` | out | Not a detail the reader reads; it is stock. |
@@ -160,6 +161,12 @@ The eight fields, against the real data model (`catalog.listings`, migration `00
 | — | `catalog_no` | out | Assigned by the database to every listing. |
 | — | `source_method` | out | How the seller typed it, not what the reader reads. |
 | — | `status` | out | Browse already filters to `ACTIVE`. |
+
+Read the `out` rows as one group: everything the schema already requires (title, genre, place,
+condition, listing type, price) separates no two listings, and everything else there is either a
+number the reader is already sorting on, internal bookkeeping, or a value that is absent on every
+listing today. Condition belongs to the first group and to nothing else — it is never a completeness
+field, in either column.
 
 **Shape:** a stored generated column on `catalog.listings` counting the eight, so nothing has to
 remember to update it — the same pattern as `cover_plate_tone` in migration `005`:
