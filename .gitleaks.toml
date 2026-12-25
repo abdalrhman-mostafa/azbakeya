@@ -1,0 +1,14 @@
+# The scanner's own config, extended rather than replaced: every default rule still applies.
+#
+# One allowlist, and it is as narrow as the scanner allows: one rule, one file. The web-push parser
+# test carries a sample subscription - an endpoint, a p256dh key and an auth value - because the
+# parser has to be fed the shape a browser actually sends. The endpoint in it is a placeholder
+# (`.../send/abc-123`), and a push subscription is only usable against its own endpoint, so the pair
+# cannot be spent on any browser. Nothing else in the tree is exempt.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The sample web-push subscription in the parser test is a fixture, not a credential"
+ruleIDs = ["generic-api-key"]
+paths = ['''azbakeya-backend/tests/Azbakeya\.UnitTests/PushTests\.cs$''']

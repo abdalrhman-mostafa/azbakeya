@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The morning report: one markdown page, worst thing first, and a verdict in the first line.
 #
-# Reads the TSV the checks wrote. Exits 1 when anything is critical, so the run is red as well as
-# loud - but the report is written either way, because a red run with no words is what he cannot use.
+# Reads the TSV the checks wrote and always exits 0. The red comes from the workflow's own
+# "Fail when anything is critical" step, which reads the same TSV: a report step that fails after
+# writing a good report reads as a broken report, and that is the one thing the morning cannot afford.
 set -uo pipefail
 
 FINDINGS="${FINDINGS:-/tmp/findings.tsv}"
@@ -47,4 +48,5 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   cat /tmp/security-report.md >> "$GITHUB_STEP_SUMMARY"
 fi
 
-[ "$critical" -eq 0 ]
+# Written, and said out loud. Whether the run is red is the next step's decision, not this one's.
+exit 0
