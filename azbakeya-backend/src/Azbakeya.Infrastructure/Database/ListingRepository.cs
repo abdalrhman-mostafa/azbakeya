@@ -12,6 +12,7 @@ public sealed class ListingRepository : IListingRepository
         l.genre_id AS GenreId, l.governorate_id AS GovernorateId, l.district_id AS DistrictId,
         l.listing_type AS ListingType, l.condition AS Condition, l.description AS Description,
         l.publisher AS Publisher, l.edition AS Edition, l.page_count AS PageCount,
+        l.publication_year AS PublicationYear,
         l.catalog_no AS CatalogNo, l.cover_plate_tone AS CoverPlateTone,
         l.price_egp AS PriceEgp, l.quantity AS Quantity, l.cover_url AS CoverUrl,
         l.branch_id AS BranchId,
@@ -114,18 +115,19 @@ public sealed class ListingRepository : IListingRepository
             insert into catalog.listings
                 (seller_id, seller_type, book_edition_id, title, author_text, isbn_13, language, genre_id,
                  governorate_id, district_id, listing_type, condition, description, publisher, edition,
-                 page_count, price_egp, quantity, cover_url, branch_id, source_method, status,
-                 whatsapp_number, facebook_url)
+                 page_count, publication_year, price_egp, quantity, cover_url, branch_id, source_method,
+                 status, whatsapp_number, facebook_url)
             values
                 (@SellerId, @SellerType, @BookEditionId, @Title, @AuthorText, @Isbn13, @Language, @GenreId,
                  @GovernorateId, @DistrictId, @ListingType, @Condition, @Description, @Publisher, @Edition,
-                 @PageCount, @PriceEgp, @Quantity, @CoverUrl, @BranchId, @SourceMethod, @Status,
-                 @WhatsappNumber, @FacebookUrl)
+                 @PageCount, @PublicationYear, @PriceEgp, @Quantity, @CoverUrl, @BranchId, @SourceMethod,
+                 @Status, @WhatsappNumber, @FacebookUrl)
             returning id as Id, seller_id as SellerId, seller_type as SellerType, book_edition_id as BookEditionId,
                       title as Title, author_text as AuthorText, isbn_13 as Isbn13, language as Language,
                       genre_id as GenreId, governorate_id as GovernorateId, district_id as DistrictId,
                       listing_type as ListingType, condition as Condition, description as Description,
                       publisher as Publisher, edition as Edition, page_count as PageCount,
+                      publication_year as PublicationYear,
                       catalog_no as CatalogNo, cover_plate_tone as CoverPlateTone,
                       price_egp as PriceEgp, quantity as Quantity, cover_url as CoverUrl,
                       whatsapp_number as WhatsappNumber, facebook_url as FacebookUrl,
@@ -150,6 +152,7 @@ public sealed class ListingRepository : IListingRepository
             listing.Publisher,
             listing.Edition,
             listing.PageCount,
+            listing.PublicationYear,
             listing.PriceEgp,
             listing.Quantity,
             listing.CoverUrl,
@@ -268,6 +271,7 @@ public sealed class ListingRepository : IListingRepository
         if (patch.Publisher is not null) Add("publisher", "publisher", patch.Publisher);
         if (patch.Edition is not null) Add("edition", "edition", patch.Edition);
         if (patch.PageCount is not null) Add("page_count", "pageCount", patch.PageCount);
+        if (patch.PublicationYear is not null) Add("publication_year", "publicationYear", patch.PublicationYear);
         if (patch.PriceEgp is not null) Add("price_egp", "priceEgp", patch.PriceEgp);
         if (patch.Quantity is not null) Add("quantity", "quantity", patch.Quantity);
         if (patch.CoverUrl is not null) Add("cover_url", "coverUrl", patch.CoverUrl);
@@ -458,6 +462,7 @@ public sealed class ListingRepository : IListingRepository
         public string? Publisher { get; init; }
         public string? Edition { get; init; }
         public int? PageCount { get; init; }
+        public short? PublicationYear { get; init; }
         public long CatalogNo { get; init; }
         public string? CoverPlateTone { get; init; }
         public decimal? PriceEgp { get; init; }
@@ -495,6 +500,7 @@ public sealed class ListingRepository : IListingRepository
             Publisher = Publisher,
             Edition = Edition,
             PageCount = PageCount,
+            PublicationYear = PublicationYear,
             CatalogNo = CatalogNo,
             CoverPlateTone = CoverPlateTone,
             PriceEgp = PriceEgp,

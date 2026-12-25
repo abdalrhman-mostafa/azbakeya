@@ -18,6 +18,7 @@ export type FieldKey =
   | "publisher"
   | "edition"
   | "pageCount"
+  | "publishedYear"
   | "language"
   | "genre"
   | "quantity"
@@ -38,6 +39,7 @@ export const FIELD_IDS: Record<FieldKey, string> = {
   publisher: "sell-publisher",
   edition: "sell-edition",
   pageCount: "sell-pages",
+  publishedYear: "sell-year",
   language: "sell-language",
   genre: "sell-genre",
   quantity: "sell-quantity",
@@ -59,6 +61,7 @@ export const FIELD_LABELS: Record<FieldKey, string> = {
   publisher: "Publisher",
   edition: "Edition",
   pageCount: "Pages",
+  publishedYear: "Publication year",
   language: "Language",
   genre: "Genre",
   quantity: "Available copies",
@@ -80,6 +83,7 @@ export const FIELD_ORDER: FieldKey[] = [
   "publisher",
   "edition",
   "pageCount",
+  "publishedYear",
   "language",
   "genre",
   "quantity",
@@ -108,6 +112,7 @@ export interface ListingValues {
   publisher: string;
   edition: string;
   pageCount: string;
+  publishedYear: string;
   quantity: string;
   description: string;
   price: string;
@@ -208,6 +213,15 @@ export function validateListing(values: ListingValues, options: ValidateOptions)
       errors.pageCount = "Pages must be a whole number between 1 and 20000, or left empty.";
   }
 
+  // A publication year is either empty or a plausible printing year. Empty is a real answer: an old
+  // Arabic edition often carries none, and a year nobody knows is not a year to guess at.
+  if (values.publishedYear.trim()) {
+    const year = Number(values.publishedYear);
+    if (!Number.isInteger(year) || year < 1500 || year > 2100)
+      errors.publishedYear =
+        "Publication year must be four digits between 1500 and 2100, or left empty.";
+  }
+
   // An empty count is one copy, which is what most sellers have; only a count that was typed and
   // is not a real number is refused.
   if (values.quantity.trim()) {
@@ -253,6 +267,7 @@ const API_FIELDS: Record<string, FieldKey | null> = {
   publisher: "publisher",
   edition: "edition",
   pageCount: "pageCount",
+  publicationYear: "publishedYear",
   language: "language",
   genreId: "genre",
   governorateId: "governorate",

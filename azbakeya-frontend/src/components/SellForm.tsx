@@ -132,6 +132,7 @@ const DETAIL_FIELDS: FieldKey[] = [
   "publisher",
   "edition",
   "pageCount",
+  "publishedYear",
   "language",
   "genre",
   "quantity",
@@ -231,6 +232,7 @@ export function SellForm({
     publisher: initial?.publisher ?? "",
     edition: initial?.edition ?? "",
     pageCount: initial?.pageCount ? String(initial.pageCount) : "",
+    publishedYear: initial?.publishedYear ? String(initial.publishedYear) : "",
     coverUrl: initial?.coverUrl ?? "",
   });
   const [photos, setPhotos] = useState<Photo[]>(() =>
@@ -304,7 +306,7 @@ export function SellForm({
           if (typeof value === "string") (next as Record<string, unknown>)[key as string] = value;
         };
         (["title", "author", "isbn", "description", "price", "quantity", "publisher", "edition",
-          "pageCount", "coverUrl"] as const).forEach(text);
+          "pageCount", "publishedYear", "coverUrl"] as const).forEach(text);
 
         // A stored choice that is no longer in the list it came from would leave a picker blank.
         const condition = saved.condition;
@@ -383,6 +385,7 @@ export function SellForm({
         publisher?: string | null;
         language?: string | null;
         pageCount?: number | null;
+        publishedYear?: number | null;
         coverUrl?: string | null;
         categories?: string[];
         source?: string;
@@ -423,6 +426,12 @@ export function SellForm({
         // usually knows. A count the seller already typed is left alone.
         pageCount:
           current.pageCount.trim() || !body.pageCount ? current.pageCount : String(body.pageCount),
+        // The year the edition was printed, from the same record. A year the seller typed is left
+        // alone, and a lookup that does not know it leaves the field empty rather than guessing.
+        publishedYear:
+          current.publishedYear.trim() || !body.publishedYear
+            ? current.publishedYear
+            : String(body.publishedYear),
         genre: genreFromSubjects(body.categories) ?? current.genre,
         coverUrl: body.coverUrl ?? current.coverUrl,
       }));
@@ -453,6 +462,7 @@ export function SellForm({
       publisher: candidate.publisher ?? current.publisher,
       isbn: candidate.isbn ?? current.isbn,
       pageCount: candidate.pageCount ? String(candidate.pageCount) : current.pageCount,
+      publishedYear: candidate.year ? String(candidate.year) : current.publishedYear,
       coverUrl: candidate.coverUrl ?? current.coverUrl,
       description: current.description.trim() ? current.description : candidate.description ?? "",
     }));
@@ -548,6 +558,7 @@ export function SellForm({
         publisher: form.publisher,
         edition: form.edition,
         pageCount: form.pageCount,
+        publishedYear: form.publishedYear,
         quantity: form.quantity,
         description: form.description,
         price: form.price,
@@ -664,6 +675,7 @@ export function SellForm({
       publisher: form.publisher.trim() || null,
       edition: form.edition.trim() || null,
       pageCount: Number(form.pageCount) || null,
+      publicationYear: Number(form.publishedYear) || null,
       coverUrl: form.coverUrl.trim() || null,
       priceEgp: exchangeOnly ? null : Number(form.price) || null,
       quantity: Number(form.quantity) || 1,
@@ -1364,6 +1376,24 @@ export function SellForm({
                   placeholder="208"
                 />
               </Field>
+              {/* Filled from the ISBN lookup, and editable: the lookup is often wrong about an old
+                  Arabic edition, and a seller who knows the year is the better source. */}
+              <Field id="sell-year" label={tr("sell.publishedYear")} error={errors.publishedYear}>
+                <input
+                  id="sell-year"
+                  name="publishedYear"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={form.publishedYear}
+                  onChange={(event) => {
+                    set("publishedYear", event.target.value.replace(/[^0-9]/g, "").slice(0, 4));
+                    clearField("publishedYear");
+                  }}
+                  aria-invalid={Boolean(errors.publishedYear)}
+                  className={cx(field, "tabular-nums")}
+                  placeholder={locale === "ar" ? "مثال: 2019" : "e.g. 2019"}
+                />
+              </Field>
               <Field id="sell-language" label={tr("sell.language")}>
                 <select
                   id="sell-language"
@@ -1650,6 +1680,7 @@ export function SellForm({
                 form.pageCount.trim()
                   ? `${form.pageCount.trim()} ${locale === "ar" ? "صفحة" : "pp."}`
                   : "",
+                form.publishedYear.trim(),
               ]
                 .filter(Boolean)
                 .join(" · ")}

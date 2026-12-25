@@ -32,6 +32,7 @@ export interface ApiListing {
   publisher: string | null;
   edition: string | null;
   pageCount: number | null;
+  publicationYear: number | null;
   catalogNo: number | null;
   /** Derived from the condition by the database, so every surface agrees on the plate tone. */
   coverPlateTone: string | null;
@@ -183,6 +184,7 @@ export function toBookListing(listing: ApiListing, names: ReferenceData): BookLi
     publisher: listing.publisher ?? undefined,
     edition: listing.edition ?? null,
     pageCount: listing.pageCount ?? null,
+    publishedYear: listing.publicationYear ?? null,
     catalogNo: listing.catalogNo ?? null,
     coverUrl: listing.coverUrl ?? null,
     // The photos the seller uploaded, in their order. Kept as URLs: the gallery shows them as they
