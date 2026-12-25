@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# One entry point for proving a change to Azbakeya works.
+#
+#   control doctor                      is anything worth driving right now?
+#   control launch                      build and start a local stack (needed for anything that writes)
+#   control run <feature...>            drive the app the way a reader or a seller does
+#   control report [dir]                reprint the summary of the last (or a named) run
+#   control cleanup                     stop what this run started, keep the evidence
+#
+# The stack is chosen, not asked for: a feature that only reads runs against the live site; a
+# feature that writes runs against the local stack, and `run` refuses rather than writing into
+# production. One exit code for the whole run: 0 only when every journey passed with nothing
+# recorded against it.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/../../.." && pwd)"
+VERIFY="$REPO/verify"
+LIVE_BASE="${LIVE_BASE:-https://azbakeya.com}"
+LOCAL_BASE="${LOCAL_BASE:-http://localhost:3000}"
+ART="$VERIFY/artifacts"
+
+# feature -> journeys, and whether it writes. Keep this the only place the mapping lives.
+feature_journeys() {
+  case "$1" in
+    home-shelf)            echo "home-shelf-moves-and-comes-back" ;;
+    browse-search-filters) echo "browse-filters-and-search" ;;
+    listing-detail)        echo "listing-detail-and-contact" ;;
+    language-and-404)      echo "not-found-and-mobile-layout,arabic-navigation-stays-arabic" ;;
+    sell-a-book)           echo "sell-publish-and-edit,photo-page-without-a-vision-key" ;;
+    *) return 1 ;;
+  esac
+}
+feature_writes() {
+  case "$1" in
+    sell-a-book) echo yes ;;
+    *) echo no ;;
+  esac
+}
+
+usage() { sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+
+cmd_doctor() {
+  local stack="${1:-auto}"
+  echo "repo:      $REPO"
+  echo "harness:   $VERIFY/verify.mjs"
+  echo "node:      $(node --version 2>/dev/null || echo missing)"
+  echo "chrome:    $([ -x /usr/bin/google-chrome ] && echo present || echo MISSING)"
+  echo "live:      $LIVE_BASE -> $(curl -sS -o /tmp/azb-doctor.json -w '%{http_code}' --max-time 15 "$LIVE_BASE/health" 2>/dev/null || echo 000)"
+  echo "  commit:  $(jq -r '.commit // "?"' /tmp/azb-doctor.json 2>/dev/null || echo '?')"
+  local local_code; local_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "$LOCAL_BASE/health" 2>/dev/null || true)
+  echo "local:     $LOCAL_BASE -> ${local_code:-000}"
+  echo "docker:    $(command -v docker >/dev/null && echo present || echo MISSING)"
+  echo
+  echo "features and the stack each one needs:"
+  for f in home-shelf browse-search-filters listing-detail language-and-404 sell-a-book; do
+    printf '  %-22s %s\n' "$f" "$([ "$(feature_writes "$f")" = yes ] && echo 'local stack (writes)' || echo 'live site (read only)')"
+  done
+  # The one thing that makes a run worthless: driving an instance nobody started.
+  if [ "$stack" = "local" ] && ! curl -sS -o /dev/null --max-time 5 "$LOCAL_BASE/health"; then
+    echo; echo "local stack is not answering: run 'control launch' first" >&2; return 1
+  fi
+  return 0
+}
+
+cmd_launch() {
+  if ! command -v docker >/dev/null; then
+    echo "no docker here: the local stack cannot be built on this machine" >&2
+    echo "read-only features still run against $LIVE_BASE" >&2
+    return 1
+  fi
+  cd "$REPO" || return 1
+  [ -f .env ] || { echo "no .env: copy .env.example and set the values the README lists" >&2; return 1; }
+  echo "building and starting the stack"
+  docker compose -f compose.prod.yml --env-file .env up -d --build || return 1
+  echo "waiting for the API to answer"
+  for _ in $(seq 1 60); do
+    if curl -sS -o /dev/null --max-time 3 "$LOCAL_BASE/health"; then echo "up: $LOCAL_BASE"; return 0; fi
+    sleep 5
+  done
+  echo "the stack never answered $LOCAL_BASE/health" >&2
+  return 1
+}
+
+cmd_run() {
+  local lang="both" width="both" stack="auto"
+  local features=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --lang) lang="$2"; shift 2 ;;
+      --width) width="$2"; shift 2 ;;
+      --stack) stack="$2"; shift 2 ;;
+      -h|--help) usage; return 0 ;;
+      *) features+=("$1"); shift ;;
+    esac
+  done
+  [ ${#features[@]} -gt 0 ] || { echo "name at least one feature (see control doctor)" >&2; return 2; }
+
+  local journeys="" writes=no
+  for f in "${features[@]}"; do
+    local j; j="$(feature_journeys "$f")" || { echo "unknown feature: $f" >&2; return 2; }
+    journeys="${journeys:+$journeys,}$j"
+    [ "$(feature_writes "$f")" = yes ] && writes=yes
+  done
+
+  if [ "$stack" = auto ]; then [ "$writes" = yes ] && stack=local || stack=live; fi
+  if [ "$stack" = live ] && [ "$writes" = yes ]; then
+    echo "refusing: ${features[*]} writes, and the live site is his database" >&2
+    return 2
+  fi
+  local base; [ "$stack" = local ] && base="$LOCAL_BASE" || base="$LIVE_BASE"
+  if ! curl -sS -o /dev/null --max-time 10 "$base/health"; then
+    echo "refusing: nothing answers $base/health" >&2; return 2
+  fi
+
+  local langs widths
+  [ "$lang" = both ] && langs="en ar" || langs="$lang"
+  [ "$width" = both ] && widths="desktop mobile" || widths="$([ "$width" = 390 ] && echo mobile || echo desktop)"
+
+  local stamp; stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  local dir="$ART/$stamp"; mkdir -p "$dir"
+  echo "proving: ${features[*]}" | tee "$dir/summary.txt"
+  echo "stack:   $stack ($base)" | tee -a "$dir/summary.txt"
+  echo "journeys: $journeys" | tee -a "$dir/summary.txt"
+  echo | tee -a "$dir/summary.txt"
+
+  local failed=0
+  for l in $langs; do for w in $widths; do
+    echo "--- $l / $w" | tee -a "$dir/summary.txt"
+    ONLY="$journeys" BASE="$base" LANG_UNDER_TEST="$l" RUN="$w" node "$VERIFY/verify.mjs" 2>&1 | tee -a "$dir/summary.txt" | grep -E '^(PASS|FAIL|[0-9]+ journeys|  )' || true
+    # The harness exits non-zero when anything was recorded, not only when a journey threw.
+    if [ "${PIPESTATUS[0]}" -ne 0 ]; then failed=$((failed + 1)); fi
+    cp "$VERIFY/results-$w-$l.json" "$dir/results-$w-$l.json" 2>/dev/null || true
+  done; done
+  # Evidence survives the cleanup: the failed screenshots are copied, not moved.
+  cp "$VERIFY"/shots/*-failed.png "$dir/" 2>/dev/null || true
+  echo "$stamp" > "$ART/last"
+  echo | tee -a "$dir/summary.txt"
+  if [ "$failed" -eq 0 ]; then
+    echo "VERIFIED: every journey passed with nothing recorded. evidence: $dir" | tee -a "$dir/summary.txt"
+    return 0
+  fi
+  echo "NOT VERIFIED: $failed of the runs recorded something. evidence: $dir" | tee -a "$dir/summary.txt"
+  return 1
+}
+
+cmd_report() {
+  local dir="${1:-}"; [ -n "$dir" ] || dir="$ART/$(cat "$ART/last" 2>/dev/null || true)"
+  [ -f "$dir/summary.txt" ] || { echo "no run at $dir" >&2; return 2; }
+  cat "$dir/summary.txt"
+}
+
+cmd_cleanup() {
+  if command -v docker >/dev/null && [ -f "$REPO/compose.prod.yml" ]; then
+    ( cd "$REPO" && docker compose -f compose.prod.yml --env-file .env down >/dev/null 2>&1 ) || true
+    echo "stopped the stack this skill started (if it was running)"
+  fi
+  echo "evidence kept under $ART"
+}
+
+case "${1:-}" in
+  doctor)  shift; cmd_doctor "$@" ;;
+  launch)  shift; cmd_launch "$@" ;;
+  run)     shift; cmd_run "$@" ;;
+  report)  shift; cmd_report "$@" ;;
+  cleanup) shift; cmd_cleanup "$@" ;;
+  *) usage; exit 2 ;;
+esac

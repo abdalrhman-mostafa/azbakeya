@@ -91,3 +91,7 @@ verify/*.png
 # Local previews of a page that has no real account behind it yet.
 azbakeya-frontend/src/app/preview-store/
 azbakeya-frontend/src/app/ar/preview-store/
+
+# Evidence a verification run leaves behind: read it, do not commit it.
+verify/artifacts/
+verify/shots/

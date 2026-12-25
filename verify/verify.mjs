@@ -7,6 +7,25 @@ import { chromium } from '../azbakeya-frontend/node_modules/playwright-core/inde
 const BASE = process.env.BASE || 'http://localhost:3000';
 const RUN = process.env.RUN || 'desktop';
 const VP = RUN === 'mobile' ? { width: 390, height: 844 } : { width: 1440, height: 900 };
+// Every journey that matters runs in both languages, at both widths: LANG_UNDER_TEST picks which
+// language this pass walks, and the journeys read their addresses and labels from L. Arabic is the
+// site at its bare address; English lives under /en.
+const LANG = (process.env.LANG_UNDER_TEST || 'en').toLowerCase() === 'ar' ? 'ar' : 'en';
+const AR = LANG === 'ar';
+const L = {
+  home: AR ? '/' : '/en',
+  browse: AR ? '/browse' : '/en/browse',
+  login: AR ? '/login' : '/en/login',
+  book: id => `${AR ? '' : '/en'}/books/${id}`,
+  missing: AR ? '/this-page-does-not-exist' : '/en/this-page-does-not-exist',
+};
+// Labels a journey presses, in both languages, so one journey proves both.
+const SAY = {
+  contactSeller: /Contact Seller|تواصل مع صاحب الكتاب/i,
+  contactDialog: /Sign in to message|Message on Azbakeya|سجّل الدخول للتواصل|راسل/i,
+  shelfPrev: /Previous books|الكتب السابقة/,
+  shelfNext: /More books|كتب أخرى/,
+};
 const PASS_WORD = 'Azbakeya2026';
 const FIX = new URL('./fixtures/', import.meta.url).pathname;
 const SHOTS = new URL('./shots/', import.meta.url).pathname;
@@ -71,7 +90,7 @@ async function flow(name, fn) {
   rec.ms = Date.now() - t0;
   Object.assign(rec, { console: [...new Set(bag.console)].slice(0, 5), pageerrors: [...new Set(bag.pageerrors)].slice(0, 3), failed: [...new Set(bag.failed)].slice(0, 3), http: [...new Set(bag.http)].slice(0, 5) });
   results.push(rec);
-  fs.writeFileSync(new URL(`./results-${RUN}.json`, import.meta.url), JSON.stringify(results, null, 1));
+  fs.writeFileSync(new URL(`./results-${RUN}-${LANG}.json`, import.meta.url), JSON.stringify(results, null, 1));
   console.log(`${rec.ok ? 'PASS' : 'FAIL'} ${name} (${rec.ms}ms) ${rec.notes.join(' ; ')}`);
   await context.close();
 }
@@ -197,28 +216,34 @@ await flow('home', async (page, rec, bag) => {
 
 await flow('browse-filters-and-search', async (page, rec, bag) => {
   bag.anon = true;
-  // The genre chips this journey reads are the uppercase English ones, and Arabic is the site at
-  // its bare address now, so the English catalogue is where they live.
-  await page.goto(BASE + '/en/browse', { waitUntil: 'domcontentloaded' });
+  // The chips are the genre filter's entry point in both languages: uppercase Latin on the English
+  // catalogue, Arabic on the Arabic one.
+  await page.goto(BASE + L.browse, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
-  const chips = () => page.locator('button').evaluateAll(bs => bs
+  const chipPattern = AR ? /^[\u0600-\u06FF][\u0600-\u06FF &]+ \d+$/ : /^[A-Z][A-Z &]+ \d+$/;
+  const chips = () => page.locator('button').evaluateAll((bs, re) => bs
     .map(b => b.innerText.replace(/\s+/g, ' ').trim())
-    .filter(t => /^[A-Z][A-Z &]+ \d+$/.test(t)));
+    .filter(t => new RegExp(re).test(t)), chipPattern.source);
   // The English catalogue links its books under /en, so the cards are found by the part of the
   // address that does not move rather than by the prefix that does.
   const before = await page.locator('a[href*="/books/"]').count();
   const genres = await chips();
-  if (!genres.length) fail('no genre chips on /en/browse');
+  if (!genres.length) fail('no genre chips on ' + L.browse);
   // The chips are the genre filter's entry point; the filter itself is the genre query the chip
   // writes, so this drives the same path without depending on which copy of the chip is on screen.
   const genre = genres[0].replace(/ \d+$/, '');
   const expected = Number(genres[0].match(/(\d+)$/)[1]);
-  await page.goto(BASE + '/en/browse?genre=' + encodeURIComponent(titleCase(genre)), { waitUntil: 'domcontentloaded' });
+  // The address carries the genre's English name whichever language the chip was written in, so the
+  // Arabic chip is translated through the same catalogue the API serves.
+  const catalogue = await (await page.request.get(BASE + '/api/genres')).json();
+  const entry = (catalogue.items || []).find(g => [g.nameEn, g.nameAr].some(n => (n || '').toLowerCase() === genre.toLowerCase()));
+  const queryName = entry ? entry.nameEn : titleCase(genre);
+  await page.goto(BASE + L.browse + '?genre=' + encodeURIComponent(queryName), { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
   const after = await page.locator('a[href*="/books/"]').count();
   // A page holds eight cards, so the count that proves the filter is the catalogue's total for the
   // genre, which is what the chip itself counted.
-  const filtered = await (await page.request.get(BASE + '/api/listings?genreId=' + (await genreId(page, genre)) + '&pageSize=1')).json();
+  const filtered = await (await page.request.get(BASE + '/api/listings?genreId=' + (entry ? entry.id : await genreId(page, genre)) + '&pageSize=1')).json();
   rec.notes.push(`${genre} chip says ${expected}, the API counts ${filtered.total} (unfiltered page showed ${before})`);
   if (after === 0) rec.issues.push('filtering by a genre that has listings showed none');
   if (filtered.total !== expected) rec.issues.push(`the ${genre} chip says ${expected} but the catalogue holds ${filtered.total}`);
@@ -234,20 +259,22 @@ await flow('browse-filters-and-search', async (page, rec, bag) => {
 await flow('listing-detail-and-contact', async (page, rec, bag) => {
   bag.anon = true;
   const listing = await firstListing(page);
-  // The button this journey clicks says "Contact Seller", which is the English label on the
-  // English page; the Arabic page at the bare address says something else.
-  await page.goto(BASE + '/en/books/' + listing.id, { waitUntil: 'domcontentloaded' });
+  // The same journey in either language: the button it presses is named in SAY, so the Arabic page
+  // proves the same thing the English one does.
+  await page.goto(BASE + L.book(listing.id), { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
   const body = await text(page);
-  if (!body.includes(listing.title.slice(0, 12))) fail('the listing page does not show its title');
+  // The page collapses runs of spaces and the API does not, so the title is compared the way a
+  // reader sees it rather than byte for byte.
+  if (!body.includes(flat(listing.title).slice(0, 12))) fail('the listing page does not show its title');
   // A seller who never set a district falls back to the listing's governorate on purpose, so this is
   // a note, not a failure: the seeded sellers do carry a district and the card shows their place.
   if (/Cairo · Joined/.test(body)) rec.notes.push('seller card used the listing place fallback');
-  await page.getByRole('button', { name: /Contact Seller/i }).first().click();
+  await page.getByRole('button', { name: SAY.contactSeller }).first().click();
   await page.waitForTimeout(800);
   const dialog = flat(await page.locator('[role=dialog]').first().innerText());
   rec.notes.push('contact dialog: ' + dialog.slice(0, 90));
-  if (!/Sign in to message|Message on Azbakeya/.test(dialog)) fail('the contact dialog offers no way to reach the seller');
+  if (!SAY.contactDialog.test(dialog)) fail('the contact dialog offers no way to reach the seller');
 });
 
 await flow('seller-profile-and-unknown-seller', async (page, rec, bag) => {
@@ -524,10 +551,10 @@ await flow('notifications-and-admin', async (page, rec, bag) => {
 await flow('not-found-and-mobile-layout', async (page, rec, bag) => {
   bag.anon = true;
   bag.expect.push(404);
-  const missing = await page.goto(BASE + '/this-page-does-not-exist', { waitUntil: 'domcontentloaded' });
+  const missing = await page.goto(BASE + L.missing, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1000);
   if (missing.status() !== 404) rec.issues.push('an unknown route does not answer 404');
-  for (const route of ['/', '/browse', '/login']) {
+  for (const route of [L.home, L.browse, L.login]) {
     await page.goto(BASE + route, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1200);
     const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, vw: window.visualViewport ? window.visualViewport.width : window.innerWidth }));
@@ -681,7 +708,7 @@ await flow('home-shelf-moves-and-comes-back', async (page, rec, bag) => {
   // only thing saying so.
   bag.anon = true;
   // The arrows are found by their English names, so this walks the English home.
-  await page.goto(BASE + '/en', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE + L.home, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
   const track = page.locator('.shelf-track').first();
   if (!(await track.count())) fail('the home page has no shelf to drag');
@@ -715,10 +742,10 @@ await flow('home-shelf-moves-and-comes-back', async (page, rec, bag) => {
 
   const start = await rail();
   if (!start) fail('the home page has no shelf to drag');
-  const prev = page.getByRole('button', { name: /Previous books/ }).first();
-  const next = page.getByRole('button', { name: /More books/ }).first();
+  const prev = page.getByRole('button', { name: SAY.shelfPrev }).first();
+  const next = page.getByRole('button', { name: SAY.shelfNext }).first();
   if (!(await prev.isDisabled())) rec.issues.push('Previous is enabled before the shelf has moved');
-  if (await next.isDisabled()) rec.issues.push('More books is disabled on a shelf with more than a screenful');
+  if (await next.isDisabled()) rec.issues.push('the forward arrow is disabled on a shelf with more than a screenful');
 
   const box = await track.boundingBox();
   if (!box) fail('the shelf has no box to drag');
