@@ -13,5 +13,15 @@
     "file": "src/components/SellForm.tsx",
     "target": "/books/${existing.id}",
     "reason": "SellForm.tsx is Eyad's until he finishes."
+  },
+  {
+    "file": "src/components/SellForm.tsx",
+    "target": "/books/",
+    "reason": "The same three SellForm links as the entries above, seen now that the guard reads the literal prefix before an interpolation. They go when SellForm goes through hrefFor."
+  },
+  {
+    "file": "src/components/SellForm.tsx",
+    "target": "/books/",
+    "reason": "Second occurrence in the same file (the review step). Same follow-up: hrefFor when Eyad's change lands."
   }
 ]

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Catalogue } from "@/components/Catalogue";
 import { CatalogueViewToggle } from "@/components/CatalogueView";
@@ -16,7 +17,9 @@ import {
   PAGE_SIZE,
   activeFilterChips,
   buildQuery,
+  describeDropped,
   readParam,
+  resolveBrowseParams,
   type BrowseParams,
 } from "@/lib/browse";
 
@@ -120,20 +123,26 @@ export default async function ArabicBrowsePage({
     if (place.nameAr) arabicNames.set(place.name, place.nameAr);
   }
 
-  // The filter UI sends names; the API filters by id, so names are resolved against the live list.
-  const governorate = params.governorate
-    ? locations.governorates.find((g) => g.name === params.governorate)
+  // Every filter value is resolved before anything reads it: what the page draws a chip from and
+  // what it asks the API for are the same object, so the count and the chips cannot disagree.
+  const resolved = resolveBrowseParams(params, {
+    genres,
+    governorates: locations.governorates,
+  });
+  const filters = resolved.params;
+  const governorate = filters.governorate
+    ? locations.governorates.find((g) => g.name === filters.governorate)
     : undefined;
   const district =
-    governorate && params.district
+    governorate && filters.district
       ? locations.districts.find(
-          (d) => d.governorateId === governorate.id && d.name === params.district,
+          (d) => d.governorateId === governorate.id && d.name === filters.district,
         )
       : undefined;
 
-  const page = Math.max(1, Number(params.page ?? 1) || 1);
+  const page = Number(filters.page ?? 1);
   const live = await liveListings(
-    toApiQuery(params, {
+    toApiQuery(filters, {
       page,
       pageSize: PAGE_SIZE,
       governorateId: governorate?.id,
@@ -143,14 +152,18 @@ export default async function ArabicBrowsePage({
   );
 
   const totalPages = Math.max(1, Math.ceil(live.total / PAGE_SIZE));
+  // A page past the end is not an empty catalogue. Send the reader to the last real page, filters
+  // and all, instead of telling them nothing matched while the header says how many books there are.
+  if (page > totalPages) {
+    redirect(`/browse${buildQuery(filters, { page: totalPages > 1 ? String(totalPages) : undefined })}`);
+  }
 
   // A page past the end (a hand-edited ?page=999, or a filter applied while deep in the list) used
   // to print "showing 7985-14": the first number came from the page and the second was clamped to
   // the total. Both ends are clamped now, and a range with nothing in it is not printed at all.
   const rangeFrom = Math.min((page - 1) * PAGE_SIZE + 1, live.total);
   const rangeTo = Math.min(page * PAGE_SIZE, live.total);
-  const chips = activeFilterChips(params);
-  const unknownGovernorate = Boolean(params.governorate) && !governorate;
+  const chips = activeFilterChips(filters);
 
   return (
     <div className="shell section phone-section pb-16">
@@ -194,7 +207,7 @@ export default async function ArabicBrowsePage({
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:mt-8 lg:grid-cols-[248px_1fr] lg:gap-10">
         <Filters
-          params={params}
+          params={filters}
           resultCount={live.total}
           locations={locations}
           genres={genres}
@@ -214,7 +227,7 @@ export default async function ArabicBrowsePage({
               )}
             </p>
             <div className="flex shrink-0 items-center gap-3">
-              <SortSelect params={params} />
+              <SortSelect params={filters} />
               {/* the phone: the view control rides the count line instead of a row of its own */}
               <CatalogueViewToggle size="sm" className="lg:hidden" />
             </div>
@@ -227,9 +240,9 @@ export default async function ArabicBrowsePage({
             </p>
           )}
 
-          {unknownGovernorate && (
+          {resolved.dropped.length > 0 && (
             <p className="t-body-sm mt-4 border border-rule bg-cream-2 px-4 py-3 text-brown-2">
-              لا توجد محافظة بهذا الاسم، فلم يُطبَّق الفلتر.
+              لم يُطبَّق فلتر لا يعرفه الموقع: {describeDropped(resolved.dropped)}.
             </p>
           )}
 
@@ -253,7 +266,7 @@ export default async function ArabicBrowsePage({
                 startIndex={(page - 1) * PAGE_SIZE}
                 placeNames={arabicNames}
               />
-              <Pagination params={params} page={page} totalPages={totalPages} />
+              <Pagination params={filters} page={page} totalPages={totalPages} />
             </>
           )}
         </div>

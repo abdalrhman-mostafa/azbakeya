@@ -1,4 +1,10 @@
 import type { BookListing, Seller, SellerType } from "@/data/types";
+import {
+  BOOK_LANGUAGE_WORD,
+  CONDITION_WORD,
+  LISTING_TYPE_WORD,
+  SELLER_TYPE_WORD,
+} from "@/lib/i18n/words";
 
 export const PAGE_SIZE = 8;
 
@@ -181,4 +187,101 @@ export function pageWindow(page: number, totalPages: number, span = 2): (number 
     previous = number;
   }
   return out;
+}
+
+/** The live lists a filter value is checked against. */
+export interface FilterRefs {
+  genres: { slug: string; nameEn: string; nameAr?: string | null }[];
+  governorates: { name: string }[];
+}
+
+/** A value the page could not resolve, kept so the page can say which one it ignored. */
+export interface DroppedFilter {
+  key: keyof BrowseParams;
+  value: string;
+}
+
+const CONDITION_VALUES = Object.keys(CONDITION_WORD);
+const LISTING_TYPE_VALUES = Object.keys(LISTING_TYPE_WORD);
+const SELLER_TYPE_VALUES = Object.keys(SELLER_TYPE_WORD);
+const LANGUAGE_VALUES = Object.keys(BOOK_LANGUAGE_WORD);
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const matchOne = (values: string[], value: string) => values.find((candidate) => same(candidate, value));
+
+/**
+ * Turns what the address bar says into filters the catalogue can actually apply.
+ *
+ * A value that resolves to nothing used to be passed on anyway: `?genre=fiction` (the slug the
+ * genre API publishes beside "Fiction") rendered a "fiction" chip, filtered nothing, and showed the
+ * whole catalogue under it, while the sidebar beside it said FICTION holds 7. A price that was not
+ * a number emptied the catalogue and told the reader nothing matched.
+ *
+ * So every value is matched here, case-insensitively and against both the slug and the display
+ * name, and anything that still resolves to nothing is dropped and reported. What comes back is the
+ * only thing the page may filter by or draw a chip from, so the chip strip and the count cannot
+ * disagree.
+ */
+export function resolveBrowseParams(
+  raw: BrowseParams,
+  refs: FilterRefs,
+): { params: BrowseParams; dropped: DroppedFilter[] } {
+  const params: BrowseParams = { ...raw };
+  const dropped: DroppedFilter[] = [];
+  const drop = (key: keyof BrowseParams) => {
+    const value = raw[key];
+    delete params[key];
+    if (value) dropped.push({ key, value });
+  };
+
+  if (raw.genre) {
+    const hit = refs.genres.find(
+      (genre) =>
+        same(genre.slug, raw.genre!) ||
+        same(genre.nameEn, raw.genre!) ||
+        (genre.nameAr ? same(genre.nameAr, raw.genre!) : false),
+    );
+    if (hit) params.genre = hit.nameEn;
+    else drop("genre");
+  }
+  if (raw.governorate) {
+    const hit = refs.governorates.find((place) => same(place.name, raw.governorate!));
+    if (hit) params.governorate = hit.name;
+    else drop("governorate");
+  }
+  for (const [key, values] of [
+    ["condition", CONDITION_VALUES],
+    ["listingType", LISTING_TYPE_VALUES],
+    ["sellerType", SELLER_TYPE_VALUES],
+    ["language", LANGUAGE_VALUES],
+  ] as [keyof BrowseParams, string[]][]) {
+    const value = raw[key];
+    if (!value) continue;
+    const hit = matchOne(values, value);
+    if (hit) params[key] = hit;
+    else drop(key);
+  }
+  for (const key of ["min", "max"] as const) {
+    const value = raw[key];
+    if (!value) continue;
+    const number = Number(value);
+    if (Number.isFinite(number) && number >= 0) params[key] = String(number);
+    else drop(key);
+  }
+  if (raw.sort) {
+    const hit = matchOne(SORT_OPTIONS.map((option) => option.value), raw.sort);
+    if (hit) params.sort = hit;
+    else drop("sort");
+  }
+  if (raw.page) {
+    const number = Number(raw.page);
+    if (Number.isInteger(number) && number >= 1) params.page = String(number);
+    else drop("page");
+  }
+  return { params, dropped };
+}
+
+/** How the page names the values it ignored, for the sentence it shows the reader. */
+export function describeDropped(dropped: DroppedFilter[]): string {
+  return dropped.map((entry) => `“${entry.value}”`).join(", ");
 }

@@ -86,6 +86,10 @@ function* walk(dir) {
 const PATTERNS = [
   // href="/x"  href='/x'  href={`/x`}  href={`/x?y=1`}
   { re: /href=(?:"([^"]*)"|'([^']*)'|\{`([^`]*)`\})/g, group: (m) => m[1] ?? m[2] ?? m[3] },
+  // href={`/x${...}`} - the literal prefix before the interpolation. This is how the English
+  // catalogue's filter chips pointed at the Arabic one: `/browse${buildQuery(...)}` matched nothing
+  // above, so the guard called the tree clean while a chip dropped the reader's language.
+  { re: /href=\{`(\/[^`$]*)\$\{/g, group: (m) => m[1] },
   // router.push("/x")  router.replace("/x")  redirect("/x")  permanentRedirect("/x")
   { re: /(?:router\.(?:push|replace)|redirect|permanentRedirect)\(\s*["'`]([^"'`]*)["'`]/g, group: (m) => m[1] },
 ];

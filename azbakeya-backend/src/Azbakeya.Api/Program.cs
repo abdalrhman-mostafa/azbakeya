@@ -366,7 +366,8 @@ if (isDevelopment)
 // Build__Commit, so a plain curl answers the question the deploy log used to be the only witness
 // for. A local run has no deploy behind it and says so rather than inventing a commit.
 var buildCommit = app.Configuration["Build:Commit"] is { Length: > 0 } sha ? sha : "unknown";
-app.MapGet("/health", () => Results.Ok(new { status = "ok", commit = buildCommit })).WithTags("Health");
+// HEAD as well as GET: a monitor that HEADs the health endpoint saw 405 on a healthy site.
+app.MapMethods("/health", new[] { "GET", "HEAD" }, () => Results.Ok(new { status = "ok", commit = buildCommit })).WithTags("Health");
 app.MapGet("/health/ready", async (IDbConnectionFactory factory, CancellationToken ct) =>
 {
     try
