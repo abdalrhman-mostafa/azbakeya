@@ -156,6 +156,12 @@ set_env_value GOOGLE_BOOKS_API_KEY "${GOOGLE_BOOKS_API_KEY:-}"
 # The watchdog's key for /health/report. Same rules: absent leaves the host alone, present replaces it.
 set_env_value WATCH_KEY "${WATCH_KEY:-}"
 
+# Caddy reads WATCH_KEY once, when it starts, and a recreate is the only thing that hands a running
+# container a new environment. The hash of the value that is in .env now is compared with the one
+# the running container was started with, so the edge is recreated when the key changes and on no
+# other deploy. It costs the same second or two of TLS downtime a Caddyfile change does.
+watch_key_hash() { sed -n 's/^WATCH_KEY=//p' .env | head -n1 | sha256sum | cut -d' ' -f1; }
+
 # 1. What is serving now.
 prev_api=""; prev_worker=""; prev_frontend=""
 if [ -f .images.env ]; then
@@ -214,14 +220,16 @@ done
 # Caddy's config is a file it reads at boot, so "did this deploy change it" is a question about the
 # bytes, not about the image. The hash of the file that was last loaded lives beside the image set.
 reload_caddy() {
-  local want
+  local want want_key mounted_key
   want="$(sha256sum Caddyfile | cut -d' ' -f1)"
+  want_key="$(watch_key_hash)"
+  mounted_key="$(cat .watch-key.mounted.sha 2>/dev/null || true)"
   # A different file name from the one the first version of this used: that one recorded the hash of
   # a Caddyfile the container never actually loaded (the reload reported success and read the bytes it
   # was started with), so trusting it would skip the recreate that is the whole point. The new name
   # starts empty, so the first deploy after this one recreates caddy once and records what it mounted.
-  if [ "$want" = "$(cat .caddyfile.mounted.sha 2>/dev/null || true)" ]; then
-    log "the Caddyfile is unchanged since it was last loaded; caddy keeps running"
+  if [ "$want" = "$(cat .caddyfile.mounted.sha 2>/dev/null || true)" ] && [ "$want_key" = "$mounted_key" ]; then
+    log "the Caddyfile and the watchdog key are unchanged since caddy last started; it keeps running"
     return 0
   fi
   # Recreate, not reload. compose.prod.yml mounts the Caddyfile as a single file
@@ -230,10 +238,15 @@ reload_caddy() {
   # reload reloads the same stale config and reports success. Recreating the container is what
   # re-resolves the mount. It costs a second or two of TLS downtime, the certificates live in a
   # volume, and it is the only thing that actually picks up a changed file.
-  log "the Caddyfile changed; recreating caddy so it mounts the new file"
+  if [ "$want" != "$(cat .caddyfile.mounted.sha 2>/dev/null || true)" ]; then
+    log "the Caddyfile changed; recreating caddy so it mounts the new file"
+  else
+    log "the watchdog key changed; recreating caddy so it starts with the new value"
+  fi
   if "${COMPOSE[@]}" up -d --no-build --force-recreate caddy; then
     printf '%s\n' "$want" > .caddyfile.mounted.sha
-    log "caddy recreated: the edge is running the Caddyfile from this deploy"
+    printf '%s\n' "$want_key" > .watch-key.mounted.sha
+    log "caddy recreated: the edge is running this deploy's Caddyfile and environment"
     return 0
   fi
   # If the recreate itself fails, a reload is still worth trying: it cannot pick up a rewritten
