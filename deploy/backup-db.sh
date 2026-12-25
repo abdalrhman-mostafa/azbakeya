@@ -255,6 +255,29 @@ put_object() { # put_object <path> <key>
   rm -f "$headers" "$body"
 }
 
+photo_bucket_guard() {
+  # The photo bucket serves its objects anonymously (found by fetching a cover straight from it), and
+  # the dumps used to land under backups/ in that same bucket. Nobody has established yet whether the
+  # policy that makes a cover readable covers backups/ too, and a dump of every user's email, phone
+  # number, address and password hash is not the thing to find that out with. So a destination that is
+  # the photo bucket is refused here, by name, rather than written to under a different prefix: a
+  # prefix is not a permission boundary, and renaming one would only hide the problem.
+  local photo_bucket photo_endpoint dest_endpoint region
+  photo_bucket="$(env_value STORAGE_BUCKET)"
+  [ -n "$photo_bucket" ] || return 0
+  photo_endpoint="$(env_value STORAGE_ENDPOINT)"
+  if [ -z "$photo_endpoint" ]; then
+    region="$(env_value STORAGE_REGION)"
+    region="${region:-eu-north-1}"
+    photo_endpoint="https://s3.${region}.amazonaws.com"
+  fi
+  photo_endpoint="${photo_endpoint%/}"
+  dest_endpoint="${D_ENDPOINT%/}"
+  if [ "$D_BUCKET" = "$photo_bucket" ] && [ "$dest_endpoint" = "$photo_endpoint" ]; then
+    die "destination $D_NUMBER is the bucket the photos are served from (s3://$D_BUCKET at $dest_endpoint). That bucket answers anonymous reads, so a dump written there may be readable by anyone who knows the key, and the key is a date and a timestamp. The dumps need their own bucket with public access blocked. Refusing to write a backup into it."
+  fi
+}
+
 upload_all() {
   local n
   for n in 1 2; do
@@ -268,6 +291,7 @@ upload_all() {
       fi
       continue
     fi
+    photo_bucket_guard
     probe_write_only
     SUMMARY_DESTINATIONS="${SUMMARY_DESTINATIONS:+$SUMMARY_DESTINATIONS, }s3://$D_BUCKET"
     put_object "$DUMP_PATH" "$D_PREFIX/$DATE_PATH/$DUMP_NAME"
@@ -602,6 +626,7 @@ destination_test() {
       warn "$D_LABEL is not configured; skipping it"
       continue
     fi
+    photo_bucket_guard
     probe_write_only
     put_object "$probe" "destination-test/$DATE_PATH/destination-test-$STAMP.txt"
   done

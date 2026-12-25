@@ -54,6 +54,14 @@ BACKUP2_OBJECT_LOCK_MODE=COMPLIANCE     # or GOVERNANCE
 BACKUP2_OBJECT_LOCK_DAYS=30
 ```
 
+**Neither destination may be the photo bucket.** That bucket answers anonymous reads (a cover can be
+fetched straight from it without credentials), and the dumps used to land under `backups/` inside
+it. Whether the policy that makes a cover readable also covers `backups/` has not been established,
+so the script refuses to write a dump into a destination whose bucket and endpoint match
+`STORAGE_BUCKET` / `STORAGE_ENDPOINT`, and says so by name. A prefix is not a permission boundary;
+renaming one would only hide the problem. The dumps get their own bucket, with public access
+blocked.
+
 Both credentials must be **PutObject and nothing else**. That is what makes a stolen host key a
 nuisance rather than a disaster: it cannot erase the backups that exist, and it cannot read them.
 
