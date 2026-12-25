@@ -26,15 +26,11 @@ tests/Azbakeya.IntegrationTests HTTP tests against the real database
   and a partial GIN index; it was developed against 16 and smoke-tested on 14.25)
 - Docker and Docker Compose, or a local PostgreSQL you point the connection string at
 
-## Run with Docker Compose
+## Run it
 
-```bash
-cp .env.example .env      # then set POSTGRES_PASSWORD
-docker compose up --build
-```
-
-The API listens on `http://localhost:8080`. Migrations run at startup because
-`Database__AutoMigrate` is `true` in the compose file.
+The steps to get it running, with every setting and its default, are in
+[RUN.md](../RUN.md) at the repository root: Docker Compose, a local PostgreSQL, the
+migrations, the API, the worker and the seed data.
 
 ## Run locally
 
