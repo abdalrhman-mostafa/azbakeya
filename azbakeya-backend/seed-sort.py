@@ -52,10 +52,22 @@ def register():
         "acceptedTerms": True,
     })
     assert status == 201, (status, body)
-    print(json.dumps({"seller": body["user"]["id"], "email": email}))
+    return {"seller": body["user"]["id"], "email": email}
 
 
 def seed(seller):
+    if not seller:
+        # Registered here, not in another process: the session cookie lives in this one, so the
+        # account and its listings have to be made by the same run.
+        seller = register()["seller"]
+    # The account is verified here rather than in the caller: the session cookie lives in this
+    # process, so registering and listing have to happen in one run.
+    import subprocess
+    subprocess.run([
+        __import__("os").path.expanduser("~/.local/lib/python3.10/site-packages/pgserver/pginstall/bin/psql"),
+        "-h", "127.0.0.1", "-p", "5433", "-U", "postgres", "-d", "azbakeya", "-q", "-c",
+        "update auth.users set email_verified_at = now() where id = '%s'" % seller,
+    ], check=True)
     token = csrf()
     locations = call("GET", "/api/locations/governorates")[1]
     governorate = locations["items"][0]["id"]
@@ -112,7 +124,7 @@ def query():
 
 
 if MODE == "register":
-    register()
+    print(json.dumps(register()))
 elif MODE == "seed":
     seed(SELLER)
 else:
