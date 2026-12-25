@@ -31,7 +31,7 @@ const reasonKey: Record<string, string> = {
   INAPPROPRIATE: "adm.reason.INAPPROPRIATE",
 };
 
-const statusKey: Record<string, string> = {
+const statusKey: Record<string, StringId> = {
   OPEN: "adm.status.OPEN",
   REVIEWED_VALID: "adm.status.REVIEWED_VALID",
   DISMISSED: "adm.status.DISMISSED",
@@ -248,7 +248,7 @@ export function AdminClient({ initial }: { initial: AdminReport[] }) {
                   </>
                 )}
                 <span className="ml-auto text-[11.5px] text-taupe">
-                  {statusKey[report.status] ? t(locale, statusKey[report.status] as StringId) : t(locale, "adm.status.unknown")}
+                  {statusKey[report.status] ? t(locale, statusKey[report.status]) : t(locale, "adm.status.unknown")}
                 </span>
               </div>
             </li>

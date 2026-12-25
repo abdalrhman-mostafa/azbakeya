@@ -178,9 +178,15 @@ export function sortListings(books: BookListing[], sort: string | undefined) {
       case "pages":
         return book.pageCount ?? null;
       // A listing carries no publication year yet, so the nearest order for that key is the one the
-      // catalogue is built on.
-      default:
+      // catalogue is built on. Both cases are named so a new sort key is a compile error here rather
+      // than a silent fall-through to the date order.
+      case "recent":
+      case "published":
         return book.listedAt;
+      default: {
+        const _exhaustive: never = key;
+        return _exhaustive;
+      }
     }
   };
 
