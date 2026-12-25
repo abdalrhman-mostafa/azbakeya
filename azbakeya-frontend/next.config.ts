@@ -30,8 +30,8 @@ function securityHeaders(): { key: string; value: string }[] {
   const contentSecurityPolicy = [
     "default-src 'self'",
     production
-      ? "script-src 'self' 'unsafe-inline'"
-      : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      ? "script-src 'self' 'unsafe-inline' https://gc.zgo.at"
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://gc.zgo.at",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
@@ -39,8 +39,8 @@ function securityHeaders(): { key: string; value: string }[] {
     // Sentry's browser SDK sends its events to the project's own ingestion host, which is a
     // different origin from this one, so that host is named here and nothing else is.
     production
-      ? "connect-src 'self' https://o4512663496163328.ingest.de.sentry.io"
-      : "connect-src 'self' ws: wss: https://o4512663496163328.ingest.de.sentry.io",
+      ? "connect-src 'self' https://o4512663496163328.ingest.de.sentry.io https://azbakeya.goatcounter.com"
+      : "connect-src 'self' ws: wss: https://o4512663496163328.ingest.de.sentry.io https://azbakeya.goatcounter.com",
     "media-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

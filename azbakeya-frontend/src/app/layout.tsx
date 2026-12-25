@@ -5,6 +5,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { LocaleDocument } from "@/components/LocaleDocument";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { SiteNav } from "@/components/SiteNav";
+import { Analytics } from "@/components/Analytics";
 import { SkipLink } from "@/components/SkipLink";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SessionProvider } from "@/components/session";
@@ -95,6 +96,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <LanguageSync />
           <NotificationsProvider>
           <FavoritesProvider>
+            <Analytics />
             <LocaleDocument />
             <SkipLink />
             <SiteNav />
