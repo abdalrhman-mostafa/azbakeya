@@ -75,6 +75,13 @@ services:
     mem_limit: 1536m
     # See the note at the top: set by the deploy, empty for a local build.
     image: ${API_IMAGE:-azbakeya-api:local}
+    # How long Docker waits after SIGTERM before it SIGKILLs this container. The API shuts down
+    # gracefully - it logs "Application is shutting down" and finishes what it has in hand - but the
+    # default is 10 seconds, and a deploy that stops this container kills any request still running
+    # after that. 30 seconds is the host's own shutdown window, so the process decides, not the
+    # container runtime. This is half of the answer to a deploy surfacing as a 502; the other half is
+    # the retry window in the Caddyfile.
+    stop_grace_period: 30s
     build:
       context: ./azbakeya-backend
       dockerfile: Dockerfile
@@ -180,6 +187,9 @@ services:
         # Baked into the build: next.config.ts compiles the /api rewrite from this value.
         API_ORIGIN: http://api:8080
     restart: unless-stopped
+    # Same reason as the api service above: Next answers in-flight requests on SIGTERM, and 10
+    # seconds is not always enough for a page that is still streaming.
+    stop_grace_period: 30s
     depends_on:
       api:
         condition: service_started

@@ -1,114 +1,177 @@
 # Database backups
 
-A dump of the production database and an archive of the photo bucket, taken once a day, stored off
-AWS as two assets on one **private GitHub release** in this repository, with the newest 14 kept.
+A dump of the production database and an archive of the photo bucket, taken once a day, **encrypted
+on the server to a public key**, and written to two S3-compatible destinations with credentials that
+can only put an object. `deploy/backup-db.sh` does the work; `.github/workflows/backup.yml` starts it
+over SSM, the same way a deploy is started (no SSH, no new port).
 
-Both halves matter. The dump holds the rows; the photos are objects in S3 (`azbakeya-photos` in
-eu-north-1, the bucket the upload path writes to), and the database only stores their URLs. Restore
-the dump alone and the site comes back with every listing missing its picture. `.github/workflows/backup.yml` reaches
-the server the same way a deploy does (an SSM command, no SSH, no new port) and runs
-`deploy/backup-db.sh` there.
+The design assumes the server is the thing that gets compromised. A dump is every user's email,
+phone number, address and password hash, so the host that holds it is not allowed to be able to read
+it back or delete the copies of it.
 
-The dump contains real user data. That is the whole reason for the rules below.
+## The key
+
+**Lose the private key and every backup on both destinations is unreadable. Permanently. There is no
+escrow and no recovery path.** Two people hold it, in two places, and that is the whole plan.
+
+```bash
+# Once, on a machine that is not the server. The public half goes into the deployment's .env.
+age-keygen -o ~/.azbakeya/backup.key          # prints: Public key: age1...
+```
+
+- `BACKUP_AGE_RECIPIENT=age1...` in `/srv/azbakeya/.env` is the public key. The server encrypts with
+  it and cannot decrypt anything.
+- The private key file never goes on the server, never into `.env`, never into this repository, and
+  never into a message. It belongs in the password manager of each of the two people who hold it,
+  plus one offline copy each.
+- Rotating the key means: generate a new pair, put the new public key in `.env`, and keep the old
+  private key until every backup encrypted to it has expired. Backups encrypted to the old key do
+  not become readable with the new one.
 
 ## What runs, and when
 
 | Mode | What it does | When |
 | --- | --- | --- |
-| `backup` | `pg_dump` in custom format plus a tar of every photo object, sanity checks on both, upload as two assets on one release, delete the local copies, prune to the newest 14 | Nightly at 02:17 UTC (04:17 Cairo) |
-| `restore-test` | takes a fresh dump and photo archive, restores the dump into a throwaway database and compares every table's row count against live, extracts the archive and checks every object against its recorded size, then drops and deletes both | By hand, after any change to the script or the database |
-| `restore-newest` | downloads both assets of the newest release and does the same two comparisons | By hand, to prove the artefact on GitHub is restorable |
+| `backup` | `pg_dump` as plain SQL, gzip and age-encrypt it, encrypt a row-count manifest and a tar of every photo object, upload all three to both destinations, keep the newest 10 encrypted copies on the host | Nightly at 02:17 UTC (04:17 Cairo) |
+| `restore-test` | dumps, restores into a throwaway database, compares every table's row count against live, drops it | On a push that changes the script, and by hand when you want |
+| `destination-test` | writes one tiny object to each destination, with a one-day object lock on the second, and prints the admin checks | Once, when a bucket or a credential is created or changed |
 
-The photo archive carries a `manifest.tsv` of every key and its byte size, and the restore test checks
-the extracted files against it. The bucket's object count and total size are printed on every run, so
-its growth is visible in the log rather than a surprise.
+The object names carry a UTC timestamp, `azbakeya-2026-12-25T0300Z.sql.gz.age`, and every upload
+sends `If-None-Match: *`, so a second run in the same minute cannot replace the first one's object
+even with a credential that could write it.
 
-`BACKUP_ENABLED` is a kill switch. The nightly run happens unless that repository variable
-(**Settings → Secrets and variables → Actions → Variables**) is set to `false`. It was left off until
-a restore had actually been proved, which the run history for the commit that added this workflow
-shows.
+## The two destinations
 
-To run one by hand: **Actions → Database backup → Run workflow**, choosing the mode. A change to
-`deploy/backup-db.sh` or to the workflow also runs the whole path once, on the push that changes it.
-
-## Where the dump lives at each step
-
-1. **On the server**, for a few seconds: `~/.azbakeya-backups/azbakeya-<timestamp>.dump` and
-   `azbakeya-photos-<timestamp>.tar.gz`, in a directory only the `ubuntu` user can read (`0700`), as
-   files only they can read (`0600`). The staging copy of the objects is deleted as soon as the tar
-   exists.
-2. **On GitHub**, as the assets of a release tagged `db-backup-<timestamp>`, inside this private
-   repository. Only people who can already read the repository can see it.
-3. **Deleted** from the server as soon as the upload succeeds, or as soon as a restore test has
-   printed its comparison. Nothing is kept on the host, and nothing is ever committed.
-
-The script asks the GitHub API whether the repository is private before it uploads anything. If the
-repository is ever made public, backups stop with an error instead of publishing user data.
-
-## One-time setup
-
-Nothing, beyond the repository variable above. The workflow uses the secrets the deploy already
-uses (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `DEPLOY_PATH`) and the run's own
-`GITHUB_TOKEN`, which expires with the run.
-
-## Restoring, for real
-
-A restore is a decision, not a routine step: it replaces live data with a snapshot. The commands
-below are the ones the restore test runs, without the throwaway database.
+Each is described entirely by its own variables in `.env`, so the second can be a different provider
+from the first:
 
 ```bash
-# 1. On the server, download the dump you want (the tag is listed under Releases).
-ssh ubuntu@13.63.243.54
-cd /srv/azbakeya
-umask 077 && mkdir -p ~/.azbakeya-backups && chmod 700 ~/.azbakeya-backups
+BACKUP_S3_ENDPOINT=  BACKUP_S3_REGION=  BACKUP_S3_BUCKET=
+BACKUP_S3_ACCESS_KEY=  BACKUP_S3_SECRET_KEY=
+BACKUP2_S3_ENDPOINT= BACKUP2_S3_REGION= BACKUP2_S3_BUCKET=
+BACKUP2_S3_ACCESS_KEY= BACKUP2_S3_SECRET_KEY=
+BACKUP2_OBJECT_LOCK_MODE=COMPLIANCE     # or GOVERNANCE
+BACKUP2_OBJECT_LOCK_DAYS=30
+```
+
+Both credentials must be **PutObject and nothing else**. That is what makes a stolen host key a
+nuisance rather than a disaster: it cannot erase the backups that exist, and it cannot read them.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:PutObject"],
+      "Resource": "arn:aws:s3:::azbakeya-backups/*"
+    }
+  ]
+}
+```
+
+No `s3:DeleteObject`, no `s3:GetObject`, no `s3:ListBucket`. The script checks the delete half of
+this on every run: it deletes a key that does not exist, which S3 answers `204` for when the
+credential may delete and `403` when it may not. A `204` fails the run at the end with the policy
+named, because that is the one mistake that is silent until the day it matters.
+
+**Nothing on the server deletes a backup.** Retention belongs to the destination, not to the machine
+being protected: a write-only token could not prune even if the script asked it to. The only
+deletion in this system is the server's own local copies, pruned to the newest ten.
+
+## Object Lock on the second destination
+
+The second destination is the copy that survives a mistake by the first one, so it is the one that
+holds its objects against deletion:
+
+1. **At bucket creation**, and only then: versioning and Object Lock. Neither can be turned on for a
+   bucket that already exists. `aws s3api create-bucket --bucket <name> --object-lock-enabled-for-bucket`
+   (plus the region flags your provider wants), and versioning on.
+2. **Retention 30 days, not years.** In `COMPLIANCE` mode nobody can delete an object early, not
+   even support, and the storage is billed until the retention ends. Thirty days is enough to
+   survive a bad afternoon and short enough that a mistake costs one month of storage, not five
+   years. `GOVERNANCE` mode can be lifted early by an identity with `s3:BypassGovernanceRetention`;
+   choose it if being unable to delete anything for a month is worse than the protection.
+3. **Try it on one small file first.** `MODE=destination-test` writes a 43-byte object with a
+   one-day lock and prints the key. Then, with an admin credential:
+
+   ```bash
+   aws s3api get-bucket-versioning --bucket <bucket>            # Status: Enabled
+   aws s3api get-object-lock-configuration --bucket <bucket>    # ObjectLockEnabled: Enabled
+   aws s3api delete-object --bucket <bucket> --key <the key destination-test printed>
+   # must be refused while the lock holds
+   ```
+
+   The delete has to be tried with an admin key: the backup credential is refused for the wrong
+   reason (no permission), which would tell you nothing about the lock.
+
+A bucket without Object Lock rejects the upload outright, and the backup fails with the bucket's
+`InvalidRequest: Bucket is missing ObjectLockConfiguration`. That is deliberate: a second copy that
+can be deleted is not the copy that survives a compromised server.
+
+## The monthly restore drill
+
+Run from the machine that holds the private key, never from the server. It is the only thing that
+proves the key, the encryption and the restore together.
+
+```bash
+export AGE_IDENTITY=$HOME/.azbakeya/backup.key
+export DRILL_S3_ENDPOINT=https://s3.eu-north-1.amazonaws.com
+export DRILL_S3_REGION=eu-north-1
+export DRILL_S3_BUCKET=azbakeya-backups
+export DRILL_S3_ACCESS_KEY=...        # a credential that can read, on this machine only
+export DRILL_S3_SECRET_KEY=...
+export DRILL_PSQL="psql -h localhost -U postgres"
+export DRILL_EXPECT_RECIPIENT=age1... # optional: fails if you are holding the wrong key
+
+./deploy/restore-drill.sh
+```
+
+It finds the newest `*.sql.gz.age`, decrypts it with the key in hand, restores it into a scratch
+database on the local server, and compares every table against the manifest the backup wrote. It
+prints `THE BACKUP RESTORES` or the tables that came back short, then drops the scratch database.
+`--key <object>` drills a specific backup; `--keep` leaves the restored database behind.
+
+Put it in the calendar for the first of the month. It takes a few minutes and it is the difference
+between having backups and believing you have backups.
+
+## Restoring for real
+
+A restore is a decision, not a routine step: it replaces live data with a snapshot.
+
+```bash
+# 1. On the machine with the private key, fetch and decrypt the dump you want.
+age --decrypt --identity ~/.azbakeya/backup.key azbakeya-2026-12-25T0300Z.sql.gz.age | gunzip > restore.sql
 
 # 2. Stop the two writers so nothing changes mid-restore.
-docker compose -f compose.prod.yml stop api worker
+ssh ubuntu@<host> 'cd /srv/azbakeya && docker compose -f compose.prod.yml stop api worker'
 
-# 3. Take the dump into the postgres container and restore it over the live database.
-#    (Substitute the asset's download URL from the release page.)
-docker compose -f compose.prod.yml exec -T postgres \
-  pg_restore -U postgres -d azbakeya --clean --if-exists --no-owner < dump.dump
+# 3. Restore over the live database. The dump carries --clean --if-exists, so this replaces the
+#    objects in it rather than merging with them.
+docker compose -f compose.prod.yml exec -T postgres psql -U azbakeya -d azbakeya -v ON_ERROR_STOP=1 < restore.sql
 
 # 4. Start them again and check the site answers.
 docker compose -f compose.prod.yml start api worker
 curl -fsS https://azbakeya.com/health
 ```
 
-`--clean --if-exists` drops the objects in the dump before recreating them, which is what makes this
-a restore rather than a merge. The database and role names come from the postgres container's own
-environment; confirm them with
-`docker compose -f compose.prod.yml exec -T postgres printenv POSTGRES_DB POSTGRES_USER`.
-
-After a real restore, run **Actions → Database backup → Run workflow** with mode `restore-test`: it
-takes a fresh dump of the restored database and proves it round-trips.
+After a real restore, run the drill again: it proves the database that is now live is the one the
+backup describes.
 
 ## Retention
 
-The newest `14` releases tagged `db-backup-` are kept; older ones are deleted, tag and all, at the
-end of every successful backup. Change the number in the workflow's `retention` input for a manual
-run, or the `RETENTION` default in `deploy/backup-db.sh`.
-
-## Putting the photos back
-
-The archive has been extracted and checked, but a sync back into the bucket has not been exercised;
-treat this as the documented shape of the step rather than a rehearsed one.
-
-```bash
-mkdir -p ~/photo-restore && tar -xzf azbakeya-photos-<timestamp>.tar.gz -C ~/photo-restore
-# then, with the STORAGE_* values from .env:
-AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
-  aws s3 sync ~/photo-restore/ s3://azbakeya-photos/ --exclude manifest.tsv
-```
-
-A restore that only adds missing objects is safe; one that deletes objects the archive does not have
-is not, so `--delete` belongs nowhere near this.
+- **On the host:** the newest `LOCAL_RETENTION` (default 10) encrypted dumps, manifests and photo
+  archives, in `~/.azbakeya-backups`, directory `0700`, files `0600`.
+- **At the destinations:** whatever the object lock holds, plus whatever an administrator chooses to
+  delete after that. Nothing in this repository deletes a backup.
 
 ## What is not covered
 
-- **`.env` and `compose.prod.yml` on the host** are not in either asset. They are in this
-  repository's deployment notes, not in the backup.
-- **Point-in-time recovery.** This is a daily snapshot, so the worst case is losing the day since the
-  last dump. Continuous archiving would be a separate piece of work.
-- **A photo bucket past the size limit.** See above: past 512 MB the run warns and skips the archive
-  until it is replaced by an incremental sync.
+- **`.env` and `compose.prod.yml` on the host** are in neither the dump nor the archive. The age
+  private key especially: it is not in the backup, by design.
+- **Point-in-time recovery.** This is a daily snapshot, so the worst case is losing the day since
+  the last dump.
+- **A photo bucket past the size limit.** Past 512 MB the run warns and skips the photo archive until
+  it is replaced by an incremental sync.
+- **The `age` binary.** It has to be installed on the server; the backup refuses to run without it
+  rather than uploading anything unencrypted.

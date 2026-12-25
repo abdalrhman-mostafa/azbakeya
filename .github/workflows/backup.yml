@@ -1,15 +1,19 @@
 # Azbakeya database backup.
 #
-# A daily pg_dump of the production database, uploaded as an asset on a private GitHub release on
-# this repository, keeping the newest 14 and pruning the rest. It reaches the server the same way a
-# deploy does - an SSM command, no SSH and no new port - and runs deploy/backup-db.sh there.
+# A daily pg_dump of the production database, compressed and encrypted to an age public key on the
+# server and uploaded to two S3-compatible destinations with write-only credentials. It reaches the
+# server the same way a deploy does - an SSM command, no SSH and no new port - and runs
+# deploy/backup-db.sh there.
 #
 # Two things about this file that are deliberate:
 #
-#   * The repository is private. A dump of this database contains real user data, so
-#     deploy/backup-db.sh asks the API whether the repository is private before it uploads anything
-#     and refuses if it is not. If the repository is ever made public, backups stop instead of
-#     publishing his users' data.
+#   * The dump leaves this host encrypted and nothing here can read it back. The private key is held
+#     offline by the two people who run the site, so the repository being public, or the bucket
+#     policy being wide, no longer decides whether a backup is safe to store: the bytes are ciphertext
+#     either way. What protects it from deletion is a write-only credential on each destination and,
+#     on the second one, a 30-day object lock.
+#   * Nothing here deletes a backup. Retention belongs to the destination (the object lock) and to
+#     the server's own local copies; a token that can put an object and nothing else cannot prune.
 #   * BACKUP_ENABLED is a kill switch, not a switch to turn on: the nightly run happens unless that
 #     repository variable (Settings -> Secrets and variables -> Actions -> Variables) is set to
 #     false. It was left off until a restore had been proved, and that proof is in the run history
@@ -19,8 +23,8 @@
 #   on the server   ~/.azbakeya-backups/<name>.dump and <name>-photos.tar.gz, directory 0700, files
 #                   0600, deleted as soon as they are uploaded, or as soon as a restore test has
 #                   compared them
-#   on GitHub       both assets on one private release, inside a private repository, kept for the
-#                   newest 14 runs
+#   on the two destinations  ciphertext, under db/<date>/ and photos/<date>/, written with a
+#                   credential that cannot read or delete, the second copy held by a 30-day lock
 #   never           in the repository, in a message, or anywhere world readable
 
 name: Database backup
@@ -41,14 +45,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'backup uploads a dump; restore-test dumps and restores locally; restore-newest restores the newest uploaded dump'
+        description: 'backup dumps, encrypts and uploads; restore-test dumps and restores locally; destination-test writes one small object to each destination'
         type: choice
-        options: [backup, restore-test, restore-newest]
+        options: [backup, restore-test, destination-test]
         default: backup
       retention:
-        description: 'How many uploaded dumps to keep'
+        description: 'How many encrypted copies to keep on the server'
         type: string
-        default: '14'
+        default: '10'
 
 # A backup run reads the database while a deploy may be recreating containers, so the two must not
 # overlap. The same group name as the deploy job in ci.yml serialises them across workflows.
@@ -69,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write        # creating the release and uploading the asset
+      contents: read         # nothing is uploaded to GitHub any more; the dumps go to the two destinations
     env:
       AWS_REGION: eu-north-1
       EC2_INSTANCE_ID: i-02e762676660f5521
@@ -77,9 +81,8 @@ jobs:
       BACKUP_MODE: ${{ inputs.mode || 'backup' }}
       # A push proves the whole path end to end; a manual or nightly run does what it was asked.
       BACKUP_PROVE: ${{ github.event_name == 'push' && '1' || '0' }}
-      BACKUP_RETENTION: ${{ inputs.retention || '14' }}
+      BACKUP_RETENTION: ${{ inputs.retention || '10' }}
       BACKUP_SHA: ${{ github.sha }}
-      REPOSITORY: ${{ github.repository }}
 
     steps:
       - uses: actions/checkout@v5
@@ -138,9 +141,6 @@ jobs:
 
       - name: Send backup command through SSM
         env:
-          # The run's own token, which expires with the run and can only write this repository's
-          # releases. It travels inside the SSM command parameters; nothing is stored on the host.
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -151,14 +151,16 @@ jobs:
           git fetch origin main
           git checkout --force "$BACKUP_SHA"
           if [ "$BACKUP_PROVE" = 1 ]; then
-            echo "===== 1/3 dump, restore it into a throwaway database, compare ====="
+            echo "===== 1/3 write one small object to each destination ====="
+            MODE=destination-test bash deploy/backup-db.sh
+            echo "===== 2/3 dump, restore it into a throwaway database, compare ====="
             MODE=restore-test bash deploy/backup-db.sh
-            echo "===== 2/3 take a dump and upload it ====="
+            echo "===== 3/3 take a dump, encrypt it and upload it ====="
             MODE=backup bash deploy/backup-db.sh
-            echo "===== 3/3 download that upload and restore it ====="
-            MODE=restore-newest bash deploy/backup-db.sh
+            echo "the download half is the monthly drill (deploy/restore-drill.sh), which runs where the private key is:"
+            echo "the server holds only the public key and cannot read back what it wrote."
           else
-            # MODE and RETENTION are already in the environment.
+            # MODE and LOCAL_RETENTION are already in the environment.
             bash deploy/backup-db.sh
           fi
           REMOTE_SCRIPT
@@ -181,9 +183,7 @@ jobs:
             printf 'sudo -u ubuntu -H env'
             printf ' DEPLOY_PATH=%q' "$DEPLOY_PATH"
             printf ' MODE=%q' "$BACKUP_MODE"
-            printf ' RETENTION=%q' "$BACKUP_RETENTION"
-            printf ' GITHUB_REPOSITORY=%q' "$REPOSITORY"
-            printf ' GH_TOKEN=%q' "$GH_TOKEN"
+            printf ' LOCAL_RETENTION=%q' "$BACKUP_RETENTION"
             printf ' BACKUP_SHA=%q' "$BACKUP_SHA"
             printf ' BACKUP_PROVE=%q' "$BACKUP_PROVE"
             printf " bash -c '"
