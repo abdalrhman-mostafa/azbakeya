@@ -36,7 +36,9 @@ export default async function ProfilePage() {
       <ProfileForm user={me.user} locations={locations} />
 
       {/* What reaches this person, next to the details of the account it reaches. */}
-      <NotificationPreferences />
+      {/* Whether the site can put a notification on a device at all is a fact about this host's
+          environment, so it is read here and the switch is only offered when it is true. */}
+      <NotificationPreferences pushAvailable={Boolean(process.env.VAPID_PUBLIC_KEY?.trim())} />
     </div>
   );
 }

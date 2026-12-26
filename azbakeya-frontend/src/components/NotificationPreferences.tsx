@@ -23,7 +23,7 @@ interface Preferences {
 
 type SaveState = "idle" | "saving" | "saved" | "failed";
 
-export function NotificationPreferences() {
+export function NotificationPreferences({ pushAvailable = true }: { pushAvailable?: boolean } = {}) {
   const locale = useLocale();
   const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [state, setState] = useState<SaveState>("idle");
@@ -71,12 +71,24 @@ export function NotificationPreferences() {
       <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-taupe">{t(locale, "prefs.lead")}</p>
 
       <div className="mt-4 border border-rule bg-cream-2">
-        <Row
-          label={t(locale, "prefs.push")}
-          hint={t(locale, "prefs.pushHint")}
-          on={preferences.pushEnabled}
-          onToggle={() => void save({ pushEnabled: !preferences.pushEnabled })}
-        />
+        {/* With no VAPID key on the site there is nothing to subscribe to, so the switch is not
+            offered at all: an on switch that cannot put a notification on any device is a lie told
+            in the shape of a control. The row stays, saying why. */}
+        {pushAvailable ? (
+          <Row
+            label={t(locale, "prefs.push")}
+            hint={t(locale, "prefs.pushHint")}
+            on={preferences.pushEnabled}
+            onToggle={() => void save({ pushEnabled: !preferences.pushEnabled })}
+          />
+        ) : (
+          <Row
+            label={t(locale, "prefs.push")}
+            hint={t(locale, "prefs.pushUnavailable")}
+            on={false}
+            unavailable
+          />
+        )}
         <Row
           label={t(locale, "prefs.email")}
           hint={t(locale, "prefs.emailHint")}
@@ -105,13 +117,17 @@ function Row({
   on,
   onToggle,
   divided = false,
+  unavailable = false,
 }: {
   label: string;
   hint: string;
   on: boolean;
-  onToggle: () => void;
+  onToggle?: () => void;
   divided?: boolean;
+  /** No control at all: the thing this row switches is not offered on this site right now. */
+  unavailable?: boolean;
 }) {
+  const locale = useLocale();
   return (
     <div
       className={cx(
@@ -124,7 +140,12 @@ function Row({
         <p className="mt-1 text-[12.5px] leading-relaxed text-taupe">{hint}</p>
       </div>
 
-      {/* A switch, not a checkbox: it takes effect the moment it moves, and it says so out loud. */}
+      {unavailable ? (
+        <span className="mt-1 shrink-0 text-[11px] tracking-[0.14em] uppercase text-muted">
+          {t(locale, "prefs.unavailableTag")}
+        </span>
+      ) : (
+      /* A switch, not a checkbox: it takes effect the moment it moves, and it says so out loud. */
       <button
         type="button"
         role="switch"
@@ -144,6 +165,7 @@ function Row({
           )}
         />
       </button>
+      )}
     </div>
   );
 }

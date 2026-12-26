@@ -35,7 +35,8 @@ export default async function ArabicProfilePage() {
       <ProfileForm user={me.user} locations={locations} />
 
       {/* What reaches this person, next to the details of the account it reaches. */}
-      <NotificationPreferences />
+      {/* Same rule as the English page: no key on this host, no switch to offer. */}
+      <NotificationPreferences pushAvailable={Boolean(process.env.VAPID_PUBLIC_KEY?.trim())} />
     </div>
   );
 }

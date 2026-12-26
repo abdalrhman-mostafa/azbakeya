@@ -9,8 +9,10 @@ namespace Azbakeya.Infrastructure.Email;
 /// </summary>
 public sealed record EmailCopy(string Subject, string TextBody, string HtmlBody)
 {
-    public const string SignatureArabic = "أزبكية — سوق الكتب المستعملة في القاهرة";
-    public const string SignatureEnglish = "Azbakeya — Cairo's second-hand book market";
+    // The site says Egypt, not Cairo: the shops are in Cairo, the readers are not. A signature is
+    // the one line every email carries, so it is the one that has to match the site.
+    public const string SignatureArabic = "أزبكية — سوق الكتب المستعملة في مصر";
+    public const string SignatureEnglish = "Azbakeya — Egypt's second-hand book market";
 
     /// <summary>True for the Arabic reader. Anything else reads English, which is the default.</summary>
     public static bool IsArabic(string? language) =>
