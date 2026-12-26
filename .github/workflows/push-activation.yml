@@ -1,0 +1,93 @@
+name: Push activation
+
+# Web Push switched on, by hand and never by a push.
+#
+# The VAPID pair belongs to the host, not to the repository: this job writes it into the host's .env,
+# restarts only the API and the frontend so they read it, and prints the proof. The private half is
+# never printed and never lands in a log line; the job shows lengths and the public key only.
+#
+# It is not part of the deploy path, and it changes nothing but those three lines of .env and those
+# two services.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  activate:
+    name: Write the pair, restart, prove
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: push-activation
+      cancel-in-progress: false
+    env:
+      AWS_REGION: eu-north-1
+      EC2_INSTANCE_ID: i-02e762676660f5521
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-north-1
+
+      - name: Send the activation through SSM
+        run: |
+          set -euo pipefail
+
+          # The script lives in the repository so it can be read before it runs, and it is shipped as
+          # base64 so no quoting layer can mangle it.
+          encoded=$(base64 -w0 deploy/push-activation.sh)
+          remote_command="sudo -u ubuntu -H env DEPLOY_PATH=$(printf '%q' "$DEPLOY_PATH") bash -c 'echo $encoded | base64 -d | bash'"
+
+          jq -n --arg command "$remote_command" \
+            '{commands: [$command], executionTimeout: ["900"]}' > "$RUNNER_TEMP/ssm-parameters.json"
+
+          command_id=$(aws ssm send-command \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Web Push activation" \
+            --timeout-seconds 60 \
+            --parameters "file://$RUNNER_TEMP/ssm-parameters.json" \
+            --query 'Command.CommandId' \
+            --output text)
+
+          echo "SSM command ID: $command_id"
+
+          for attempt in $(seq 1 90); do
+            status=$(aws ssm get-command-invocation \
+              --command-id "$command_id" \
+              --instance-id "$EC2_INSTANCE_ID" \
+              --query 'Status' --output text 2>/dev/null || echo Pending)
+            case "$status" in
+              Success)
+                aws ssm get-command-invocation --command-id "$command_id" --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardOutputContent' --output text
+                echo "===== stderr ====="
+                aws ssm get-command-invocation --command-id "$command_id" --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardErrorContent' --output text
+                echo "Web Push activation completed."
+                exit 0
+                ;;
+              Failed|Cancelled|TimedOut)
+                echo "Web Push activation ended with status: $status" >&2
+                aws ssm get-command-invocation --command-id "$command_id" --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardOutputContent' --output text >&2 || true
+                aws ssm get-command-invocation --command-id "$command_id" --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardErrorContent' --output text >&2 || true
+                exit 1
+                ;;
+            esac
+            echo "SSM status: ${status:-Pending} (attempt $attempt/90)"
+            sleep 10
+          done
+
+          echo "Timed out waiting for SSM." >&2
+          exit 1
