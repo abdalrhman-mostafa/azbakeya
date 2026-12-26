@@ -23,7 +23,8 @@ export default async function ArabicMessagesPage({ searchParams }: PageProps<"/m
   const me = await liveMe();
   if (!me) redirect("/login?next=/messages");
   const threads = await liveConversationsFor((await cookies()).toString(), me.id, t("ar", "msg.userFallback"));
-  const books = await liveListingsByIds(threads.map((thread) => thread.listingId));
+  // A direct thread has no listing, so only the ones that have one are asked for.
+  const books = await liveListingsByIds(threads.flatMap((thread) => (thread.listingId ? [thread.listingId] : [])));
   const conversationId = readParam(sp.c);
   const selected = threads.find((thread) => thread.id === conversationId);
   const listing = books.find((book) => book.id === selected?.listingId);

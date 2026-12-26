@@ -3,8 +3,8 @@ import type { Conversation, Message } from "@/data/types";
 
 interface ApiConversation {
   id: string;
-  listingId: string;
-  listingTitle: string;
+  listingId: string | null;
+  listingTitle: string | null;
   counterpartId: string;
   counterpartName: string | null;
   unread: number;

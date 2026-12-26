@@ -286,30 +286,54 @@ export function MessagesClient({
             const last = thread.messages[thread.messages.length - 1];
             return (
               <li key={thread.id}>
-                <button
-                  type="button"
-                  onClick={() => open(thread.id)}
+                {/* The name and the initials are the person, so they open the person's page; the line
+                    under them is the thread, so it opens the thread. One button wrapping a link is
+                    not markup a browser can be trusted with, which is why the row is split here. */}
+                <div
                   aria-current={thread.id === activeId ? "true" : undefined}
                   className={cx(
-                    "flex w-full items-start gap-3 rounded-none p-3 text-left transition-colors duration-[140ms] ease-out",
+                    "flex w-full items-start gap-3 rounded-none p-3 transition-colors duration-[140ms] ease-out",
                     thread.id === activeId ? "bg-oatmeal" : "hover:bg-ivory",
                   )}
                 >
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-none bg-lavender/15 text-[12px] font-bold text-lavender">
-                    {initials(thread.buyerName, locale)}
-                  </span>
+                  {thread.counterpartId ? (
+                    <Link
+                      href={hrefFor(locale, `/sellers/${thread.counterpartId}`)}
+                      aria-label={`${tr("msg.viewProfile")}: ${thread.buyerName}`}
+                      className="flex size-9 shrink-0 items-center justify-center rounded-none bg-lavender/15 text-[12px] font-bold text-lavender"
+                    >
+                      {initials(thread.buyerName, locale)}
+                    </Link>
+                  ) : (
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-none bg-lavender/15 text-[12px] font-bold text-lavender">
+                      {initials(thread.buyerName, locale)}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[13.5px] font-semibold text-charcoal">
-                        {thread.buyerName}
-                      </span>
+                      {thread.counterpartId ? (
+                        <Link
+                          href={hrefFor(locale, `/sellers/${thread.counterpartId}`)}
+                          className="truncate text-[13.5px] font-semibold text-charcoal hover:underline"
+                        >
+                          {thread.buyerName}
+                        </Link>
+                      ) : (
+                        <span className="truncate text-[13.5px] font-semibold text-charcoal">
+                          {thread.buyerName}
+                        </span>
+                      )}
                       <span className="shrink-0 text-[11px] text-taupe tabular-nums">
                         {last ? relativeDays(last.at, undefined, locale) : ""}
                       </span>
                     </span>
-                    <span className="mt-0.5 block truncate text-[12px] text-taupe">
-                      {book?.title ?? tr("msg.listing")}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => open(thread.id)}
+                      className="mt-0.5 block w-full truncate text-left text-[12px] text-taupe"
+                    >
+                      {book?.title ?? (thread.listingId ? tr("msg.listing") : tr("msg.direct"))}
+                    </button>
                     <span className="mt-0.5 block truncate text-[12px] text-taupe">
                       {last?.body}
                     </span>
@@ -319,7 +343,7 @@ export function MessagesClient({
                       {thread.unread}
                     </span>
                   )}
-                </button>
+                </div>
               </li>
             );
           })}
@@ -342,20 +366,34 @@ export function MessagesClient({
               <ChevronLeftIcon size={17} />
             </button>
             <div className="min-w-0">
-              <p className="truncate text-[14px] font-semibold text-charcoal">
-                {active.buyerName}
-              </p>
-              <Link
-                href={hrefFor(locale, `/books/${active.listingId}`)}
-                className="block truncate text-[12px] text-taupe hover:underline"
-              >
-                {books.find((item) => item.id === active.listingId)?.title
-                  ? tr("msg.about").replace(
-                      "{title}",
-                      books.find((item) => item.id === active.listingId)?.title ?? "",
-                    )
-                  : tr("msg.aboutListing")}
-              </Link>
+              {/* The person's name opens their public page: the same place the admin console sends a
+                  reader, so there is one destination for "who is this". */}
+              {active.counterpartId ? (
+                <Link
+                  href={hrefFor(locale, `/sellers/${active.counterpartId}`)}
+                  className="block truncate text-[14px] font-semibold text-charcoal hover:underline"
+                >
+                  {active.buyerName}
+                </Link>
+              ) : (
+                <p className="truncate text-[14px] font-semibold text-charcoal">{active.buyerName}</p>
+              )}
+              {active.listingId ? (
+                <Link
+                  href={hrefFor(locale, `/books/${active.listingId}`)}
+                  className="block truncate text-[12px] text-taupe hover:underline"
+                >
+                  {books.find((item) => item.id === active.listingId)?.title
+                    ? tr("msg.about").replace(
+                        "{title}",
+                        books.find((item) => item.id === active.listingId)?.title ?? "",
+                      )
+                    : tr("msg.aboutListing")}
+                </Link>
+              ) : (
+                // A direct thread has no book to name, so it says what it is instead of pointing at one.
+                <span className="block truncate text-[12px] text-taupe">{tr("msg.direct")}</span>
+              )}
             </div>
             {active.counterpartId && (
               <button

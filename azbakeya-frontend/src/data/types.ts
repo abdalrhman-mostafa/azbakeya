@@ -151,7 +151,8 @@ export interface BookListing {
 
 export interface Conversation {
   id: string;
-  listingId: string;
+  /** Null for a direct thread: one that a shop, an admin or a reader started with no book behind it. */
+  listingId: string | null;
   sellerId: string;
   /** The other person in the thread: the one a block is aimed at. Absent in the demo data. */
   counterpartId?: string;

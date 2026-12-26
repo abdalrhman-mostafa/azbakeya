@@ -6,7 +6,8 @@ import { t } from "@/lib/i18n/dictionary";
 import { useEffect, useState } from "react";
 import { FacebookMark, WhatsAppMark } from "@/components/brand-icons";
 import { useSession } from "@/components/session";
-import { apiGet } from "@/lib/api";
+import { apiGet, apiMutate } from "@/lib/api";
+import { useRouter } from "next/navigation";
 import { facebookHref, whatsAppHref } from "@/lib/contact";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
 import { hrefFor } from "@/lib/i18n/locales";
@@ -155,6 +156,52 @@ export function SellerContact({
           <FacebookMark size={16} />
           Facebook
         </a>
+      )}
+      <MessageSeller sellerId={sellerId} />
+    </>
+  );
+}
+
+/**
+ * A message inside the site, beside the phone number and never instead of it.
+ *
+ * It opens the direct thread between this reader and this seller, creating it the first time: the
+ * same conversation the inbox lists, with no book behind it. The API decides whether that is allowed
+ * (a verified address, no block, not yourself), so a refusal comes back as a sentence here rather
+ * than as a button that silently does nothing.
+ */
+function MessageSeller({ sellerId }: { sellerId: string }) {
+  const locale = useLocale();
+  const router = useRouter();
+  const [state, setState] = useState<"idle" | "opening" | "failed">("idle");
+
+  const open = async () => {
+    if (state === "opening") return;
+    setState("opening");
+    try {
+      const answer = await apiMutate<{ conversationId: string }>("/api/chat/conversations/direct", "POST", {
+        userId: sellerId,
+      });
+      router.push(hrefFor(locale, `/messages?c=${answer.conversationId}`));
+    } catch {
+      setState("failed");
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void open()}
+        disabled={state === "opening"}
+        className={cx(pillBase, pillSize.md, pill.outline, state === "opening" && "opacity-60")}
+      >
+        {state === "opening" ? t(locale, "contact.openingMessage") : t(locale, "contact.message")}
+      </button>
+      {state === "failed" && (
+        <span className="text-[12px] text-coral" role="status">
+          {t(locale, "contact.messageFailed")}
+        </span>
       )}
     </>
   );
