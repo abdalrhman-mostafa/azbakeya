@@ -67,6 +67,13 @@ export function MessagesClient({
   // a thread is open except by this person's own hand.
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
   const [blockPending, setBlockPending] = useState(false);
+  // True from the moment Send is pressed until the server answers: the button is disabled on it and
+  // the handler returns on it, so two presses cannot become two messages. The ref is the guard and
+  // the state is the label: a state update does not reach a handler that is already running, so two
+  // presses in the same tick would both read `false` and both send. A ref is set the moment the first
+  // press is handled, which is what makes the second press see it.
+  const sendingRef = useRef(false);
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -219,7 +226,12 @@ export function MessagesClient({
 
   async function send() {
     const body = draft.trim();
-    if (!body || !active) return;
+    // The guard, not a delay: a second press while the first is in flight returns here, and so does
+    // the form's Enter key if it arrives with a click. `sending` is set before the await, so nothing
+    // can slip between the press and the state that disables the button.
+    if (!body || !active || sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
 
     try {
       const saved = await apiMutate<{ id: string; createdAt: string; body: string }>(
@@ -244,6 +256,9 @@ export function MessagesClient({
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tr("msg.sendFailed"));
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
     }
   }
 
@@ -446,9 +461,10 @@ export function MessagesClient({
             />
             <button
               type="submit"
-              className="h-11 shrink-0 rounded-none bg-coral px-5 text-[13.5px] font-semibold text-white transition-[transform,background-color] duration-[140ms] ease-out hover:bg-coral-deep active:scale-[0.97]"
+              disabled={sending}
+              className="h-11 shrink-0 rounded-none bg-coral px-5 text-[13.5px] font-semibold text-white transition-[transform,background-color] duration-[140ms] ease-out hover:bg-coral-deep active:scale-[0.97] disabled:pointer-events-none disabled:opacity-60"
             >
-              {tr("msg.send")}
+              {sending ? tr("msg.sending") : tr("msg.send")}
             </button>
           </form>
           )}

@@ -8,6 +8,8 @@ import { SiteNav } from "@/components/SiteNav";
 import { Analytics } from "@/components/Analytics";
 import { SkipLink } from "@/components/SkipLink";
 import { SiteFooter } from "@/components/SiteFooter";
+import { SiteFooterGate } from "@/components/SiteFooterGate";
+import { ownsScreen } from "@/lib/chrome";
 import { SessionProvider } from "@/components/session";
 import { LanguageSync } from "@/components/LanguageSync";
 import { FavoritesProvider } from "@/components/favorites-store";
@@ -70,9 +72,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // The conversation page owns the whole screen: its composer sits on the bottom edge of the card,
   // and the footer came up underneath it, so a reader scrolled past the thread into the site's
   // links. Every other page keeps the footer.
+  // The same rule the client gate applies on every navigation, from one function, so the first paint
+  // and every page after it cannot disagree.
   const pathname = requestHeaders.get("x-pathname") ?? "/";
-  const barePath = pathname.replace(/^\/en(?=\/|$)/, "") || "/";
-  const showsFooter = barePath !== "/messages";
+  const showsFooter = !ownsScreen(pathname);
 
 
   return (
@@ -103,7 +106,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <main id="main" className="flex-1">
               {children}
             </main>
-            {showsFooter && <SiteFooter />}
+            {showsFooter && (
+              <SiteFooterGate>
+                <SiteFooter />
+              </SiteFooterGate>
+            )}
           </FavoritesProvider>
           </NotificationsProvider>
           </LocaleProvider>
