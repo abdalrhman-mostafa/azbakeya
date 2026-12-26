@@ -9,9 +9,42 @@ import type { BookListing } from "@/data/types";
 import type { Conversation, Message } from "@/data/types";
 import { formatTime, initials, relativeDays } from "@/lib/format";
 import { cx, field } from "@/lib/ui";
+import { splitMessageLinks } from "@/lib/message-links";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { hrefFor } from "@/lib/i18n/locales";
+
+/**
+ * A message, with the addresses in it pressable.
+ *
+ * The text arrives as pieces rather than as HTML (see `splitMessageLinks`), so nothing a sender types
+ * can become markup: every word is a text node, and only an http or https address becomes an anchor.
+ * The anchor opens in a new tab and carries `nofollow`, because a message is a stranger's link and
+ * not something this site vouches for. The bubble already breaks a long word anywhere, so a pasted
+ * address wraps inside it instead of stretching the bubble off the screen.
+ */
+function MessageText({ body, mine }: { body: string; mine: boolean }) {
+  const pieces = splitMessageLinks(body);
+  return (
+    <>
+      {pieces.map((piece, index) =>
+        piece.kind === "link" ? (
+          <a
+            key={index}
+            href={piece.value}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            className={cx("underline underline-offset-2 break-all", mine ? "text-white" : "text-brown")}
+          >
+            {piece.value}
+          </a>
+        ) : (
+          <span key={index}>{piece.value}</span>
+        ),
+      )}
+    </>
+  );
+}
 
 export function MessagesClient({
   seed,
@@ -358,7 +391,7 @@ export function MessagesClient({
                         : "rounded-bl-md bg-oatmeal text-charcoal",
                     )}
                   >
-                    {message.body}
+                    <MessageText body={message.body} mine={message.from === "me"} />
                   </div>
                   <p
                     className={cx(
