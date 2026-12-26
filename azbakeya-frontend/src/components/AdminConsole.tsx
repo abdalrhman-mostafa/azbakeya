@@ -210,12 +210,12 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
           ) : (
             <ul className="mt-4 divide-y divide-rule border border-rule bg-white">
               {users.map((user) => (
-                <li key={user.id}>
+                <li key={user.id} className="flex items-center gap-2 pe-3">
                   <button
                     type="button"
                     onClick={() => void openUser(user.id)}
                     aria-label={`Open ${user.fullName}`}
-                    className="flex w-full cursor-pointer flex-wrap items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-oatmeal/60"
+                    className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-oatmeal/60"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] font-medium text-charcoal">{user.fullName}</span>
@@ -227,6 +227,27 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
                     <span className="text-[12px] text-taupe">joined {day(user.createdAt)}</span>
                     <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-accent">{t(locale, "adm.open")}</span>
                   </button>
+                  {/* The public page for this account, in a new tab so the console keeps its place
+                      and its search. Every existing account has one at /sellers/{id}; an account
+                      that has been deleted has no public page, so the action says that instead of
+                      pointing at a 404. */}
+                  {user.accountStatus.toUpperCase() === "DELETED" ? (
+                    <span
+                      title="A deleted account has no public page."
+                      className="shrink-0 text-[11px] uppercase tracking-[0.12em] text-muted"
+                    >
+                      No profile
+                    </span>
+                  ) : (
+                    <a
+                      href={hrefFor(locale, `/sellers/${user.id}`)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 border border-rule-2 px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-brown-2 transition-colors hover:border-brown hover:text-brown"
+                    >
+                      Show profile
+                    </a>
+                  )}
                 </li>
               ))}
             </ul>
