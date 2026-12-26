@@ -133,14 +133,18 @@ export function SellerContact({
     );
   }
 
+  // One structure in both languages. The labels are different widths - "WHATSAPP" beside "واتساب" -
+  // so a plain wrapping row fitted three buttons in Arabic and two plus a stray in English. Here the
+  // row is explicit: stacked and full width on a phone, three equal peers from sm up, with WhatsApp
+  // still the filled one because it is the action this shop chose to offer first.
   return (
-    <>
+    <div className="flex w-full max-w-md flex-col gap-2 sm:flex-row sm:items-stretch">
       {waHref && (
         <a
           href={waHref}
           target="_blank"
           rel="noreferrer noopener"
-          className={cx(pillBase, pillSize.md, pill.accent)}
+          className={cx(pillBase, pillSize.md, pill.accent, "w-full justify-center sm:w-auto sm:flex-1")}
         >
           <WhatsAppMark size={16} />
           WhatsApp
@@ -151,14 +155,14 @@ export function SellerContact({
           href={fbHref}
           target="_blank"
           rel="noreferrer noopener"
-          className={cx(pillBase, pillSize.md, pill.outline)}
+          className={cx(pillBase, pillSize.md, pill.outline, "w-full justify-center sm:w-auto sm:flex-1")}
         >
           <FacebookMark size={16} />
           Facebook
         </a>
       )}
       <MessageSeller sellerId={sellerId} />
-    </>
+    </div>
   );
 }
 
@@ -194,7 +198,13 @@ function MessageSeller({ sellerId }: { sellerId: string }) {
         type="button"
         onClick={() => void open()}
         disabled={state === "opening"}
-        className={cx(pillBase, pillSize.md, pill.outline, state === "opening" && "opacity-60")}
+        className={cx(
+          pillBase,
+          pillSize.md,
+          pill.outline,
+          "w-full justify-center sm:w-auto sm:flex-1",
+          state === "opening" && "opacity-60",
+        )}
       >
         {state === "opening" ? t(locale, "contact.openingMessage") : t(locale, "contact.message")}
       </button>
