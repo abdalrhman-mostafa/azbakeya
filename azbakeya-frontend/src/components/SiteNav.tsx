@@ -366,6 +366,16 @@ export function SiteNav() {
                 {link.count ? `${tr(link.id)} (${link.count})` : tr(link.id)}
               </Link>
             ))}
+            <Link
+              href={hrefFor(locale, "/guide")}
+              onClick={() => setMobileOpen(false)}
+              className={cx(
+                "flex min-h-12 items-center border-b border-rule text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown",
+                locale === "ar" ? "" : "tracking-[0.18em] uppercase",
+              )}
+            >
+              {tr("nav.guide")}
+            </Link>
           </nav>
 
           <div className="mt-auto flex flex-col gap-2 pt-6">
