@@ -65,7 +65,32 @@ mv "$temporary" "$ENV_FILE"
 echo "wrote $ENV_FILE (mode before: $mode_before, after: $(stat -c '%a' "$ENV_FILE"))"
 
 echo "===== restarting only the services that read it ====="
-docker compose -f compose.prod.yml up -d --no-deps api frontend
+# The released image tags are NOT in .env: the deploy job passes them as environment variables, so a
+# bare `up -d` falls back to the compose defaults (`azbakeya-api:local`, `azbakeya-frontend:local`) and
+# puts a stale image left on the host into production. That is exactly what this script did on its
+# first run, and it rolled the site back to an old build. So each service is pinned to the image it is
+# already running, and the image is checked again afterwards.
+running_image() {
+  docker compose -f compose.prod.yml ps -q "$1" | head -n1 | xargs -r docker inspect --format '{{.Config.Image}}'
+}
+API_IMAGE_NOW=$(running_image api)
+FRONTEND_IMAGE_NOW=$(running_image frontend)
+if [ -z "$API_IMAGE_NOW" ] || [ -z "$FRONTEND_IMAGE_NOW" ]; then
+  echo "could not read the running images, so restarting could pull in a stale one; stopping" >&2
+  exit 1
+fi
+echo "api image: $API_IMAGE_NOW"
+echo "frontend image: $FRONTEND_IMAGE_NOW"
+
+API_IMAGE="$API_IMAGE_NOW" FRONTEND_IMAGE="$FRONTEND_IMAGE_NOW" \
+  docker compose -f compose.prod.yml up -d --no-deps api frontend
+
+echo "api image after: $(running_image api)"
+echo "frontend image after: $(running_image frontend)"
+if [ "$(running_image api)" != "$API_IMAGE_NOW" ] || [ "$(running_image frontend)" != "$FRONTEND_IMAGE_NOW" ]; then
+  echo "a service came back on a different image than it was running; that is a rollback, not a restart" >&2
+  exit 1
+fi
 docker compose -f compose.prod.yml ps api frontend
 
 # The API is a container that has just been recreated, so wait for it to answer an exec before
@@ -97,3 +122,15 @@ curl -s https://azbakeya.com/en/notifications | grep -c "$PUBLIC_KEY" || true
 printf 'health: '
 curl -s https://azbakeya.com/health
 echo
+
+echo "===== is the released build the one answering? ====="
+# The host's checkout is the commit that was deployed, and /health answers with the commit the running
+# image was built from. If they differ, the containers are on some other image, which is the rollback
+# this script caused on its first run: fail loudly rather than report success.
+RELEASED=$(git -C "${DEPLOY_PATH}" rev-parse HEAD 2>/dev/null || echo unknown)
+echo "released commit on the host: $RELEASED"
+HEALTH=$(curl -s https://azbakeya.com/health)
+case "$HEALTH" in
+  *"$RELEASED"*) echo "the live build is the released commit" ;;
+  *) echo "THE LIVE BUILD IS NOT THE RELEASED COMMIT. /health said: $HEALTH" >&2; exit 1 ;;
+esac
