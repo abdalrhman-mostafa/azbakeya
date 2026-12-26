@@ -119,17 +119,22 @@ export function SellerContact({
   }
 
   if (!waHref && !fbHref) {
-    // The shop's name sits inside the sentence, and it can be in the other script from the one the
-    // reader is in: an Arabic page naming a shop in Latin letters, or the reverse. The name is
-    // isolated so the sentence's own direction decides where the full stop lands, instead of the
-    // name's direction dragging it to the front of the line.
+    // No phone number and no Facebook page is not the same as unreachable: a seller with neither still
+    // has a thread here, so the profile offers Message instead of telling the reader to go and open a
+    // listing first. The name sits inside the sentence, and it can be in the other script from the one
+    // the reader is in, so it is isolated and the sentence's own direction places the full stop.
     const [before, after] = t(locale, "contact.noChannel").split("{name}");
     return (
-      <p className="t-meta max-w-[260px] text-muted">
-        {before}
-        <bdi>{sellerName}</bdi>
-        {after}
-      </p>
+      <div className="w-full max-w-md">
+        <p className="t-meta text-muted">
+          {before}
+          <bdi>{sellerName}</bdi>
+          {after}
+        </p>
+        <div className="mt-3 flex w-full flex-col gap-2 sm:flex-row sm:items-stretch">
+          <MessageSeller sellerId={sellerId} />
+        </div>
+      </div>
     );
   }
 
