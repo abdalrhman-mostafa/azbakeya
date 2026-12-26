@@ -369,9 +369,12 @@ export function SiteNav() {
             <Link
               href={hrefFor(locale, "/guide")}
               onClick={() => setMobileOpen(false)}
-              className="flex min-h-12 items-center border-b border-rule text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown"
+              className={cx(
+                "flex min-h-12 items-center border-b border-rule text-[11px] text-brown-2 transition-colors duration-[140ms] hover:text-brown",
+                locale === "ar" ? "" : "tracking-[0.18em] uppercase",
+              )}
             >
-              {locale === "ar" ? "كيف تستخدم أزبكية" : "How to use Azbakeya"}
+              {tr("nav.guide")}
             </Link>
           </nav>
 
