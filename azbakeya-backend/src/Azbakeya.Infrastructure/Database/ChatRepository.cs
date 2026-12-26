@@ -36,6 +36,27 @@ public sealed class ChatRepository : IChatRepository
             """, new { listingId, buyerId, sellerId });
     }
 
+    public async Task<ConversationRecord> GetOrCreateDirectConversationAsync(Guid one, Guid other, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        // One direct thread per pair, in either direction. The insert is allowed to lose the race and
+        // do nothing, because the partial unique index decides which row survives; the select then
+        // returns whichever one exists, including the one the other side created.
+        await db.ExecuteAsync(@"
+            insert into chat.conversations (listing_id, buyer_id, seller_id)
+            values (null, @one, @other)
+            on conflict (least(buyer_id, seller_id), greatest(buyer_id, seller_id)) where listing_id is null
+            do nothing
+            ", new { one, other });
+        return await db.QuerySingleAsync<ConversationRecord>(@"
+            select id as Id, listing_id as ListingId, buyer_id as BuyerId, seller_id as SellerId
+              from chat.conversations
+             where listing_id is null
+               and least(buyer_id, seller_id) = least(@one, @other)
+               and greatest(buyer_id, seller_id) = greatest(@one, @other)
+            ", new { one, other });
+    }
+
     public async Task<IReadOnlyList<ConversationSummary>> ListConversationsAsync(Guid userId, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
@@ -47,7 +68,8 @@ public sealed class ChatRepository : IChatRepository
                    case when c.buyer_id = @userId then c.buyer_unread else c.seller_unread end as Unread,
                    c.last_message_at as LastMessageAt, c.created_at as CreatedAt
               from chat.conversations c
-              join catalog.listings l on l.id = c.listing_id
+              -- A direct thread has no listing, so the title comes back null rather than the row vanishing.
+              left join catalog.listings l on l.id = c.listing_id
               join auth.users u on u.id = case when c.buyer_id = @userId then c.seller_id else c.buyer_id end
              where c.buyer_id = @userId or c.seller_id = @userId
              order by c.last_message_at desc

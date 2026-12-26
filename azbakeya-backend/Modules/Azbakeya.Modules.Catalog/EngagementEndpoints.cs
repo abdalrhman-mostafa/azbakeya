@@ -9,12 +9,19 @@ using Microsoft.Extensions.Configuration;
 namespace Azbakeya.Modules.Catalog;
 
 public sealed record StartConversationRequest(Guid ListingId);
+
+/// <summary>A direct thread: who the caller wants to write to, with no listing behind it.</summary>
+public sealed record StartDirectConversationRequest(Guid UserId);
 public sealed record SendMessageRequest(string? Body);
 public sealed record MessageResponse(
     Guid Id, Guid ConversationId, Guid SenderId, string MessageType, string? Body,
     DateTimeOffset? ReadAt, DateTimeOffset CreatedAt);
+/// <summary>
+/// A thread in the inbox. `ListingId` and `ListingTitle` are null for a direct thread, which is one
+/// that has no book behind it.
+/// </summary>
 public sealed record ConversationResponse(
-    Guid Id, Guid ListingId, string ListingTitle, Guid CounterpartId, string? CounterpartName,
+    Guid Id, Guid? ListingId, string? ListingTitle, Guid CounterpartId, string? CounterpartName,
     int Unread, DateTimeOffset LastMessageAt);
 
 public static class EngagementEndpoints
@@ -115,6 +122,29 @@ public static class EngagementEndpoints
             return Results.Ok(new { conversationId = conversation.Id });
         }).RequireAuthorization(Policies.VerifiedEmail).RequireRateLimiting("member-write").WithName("StartConversation");
 
+        // A thread that is not about a book: a shop or an admin writing to a person, or a reader
+        // writing to a shop, before anything is listed. Same rules as the listing thread - a verified
+        // email, the member-write limiter, no self, and a block stops it in both directions - and one
+        // thread per pair, whichever side started it.
+        chat.MapPost("/conversations/direct", async (StartDirectConversationRequest request, HttpContext http,
+            IChatRepository repo, IUserRepository users, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+
+            if (request.UserId == Guid.Empty) return Results.ValidationProblem(Problem("userId", "Choose who to write to."));
+            if (request.UserId == userId)
+                return Results.Problem("You cannot open a conversation with yourself.", statusCode: 400);
+
+            var recipient = await users.FindByIdAsync(request.UserId, ct);
+            if (recipient is null) return Results.NotFound();
+
+            if (await repo.IsBlockedAsync(userId, request.UserId, ct))
+                return Results.Problem("You cannot start a conversation with this person.", statusCode: 403);
+
+            var conversation = await repo.GetOrCreateDirectConversationAsync(userId, request.UserId, ct);
+            return Results.Ok(new { conversationId = conversation.Id });
+        }).RequireAuthorization(Policies.VerifiedEmail).RequireRateLimiting("member-write").WithName("StartDirectConversation");
+
         chat.MapGet("/conversations/{id:guid}/messages", async (Guid id, HttpContext http, IChatRepository repo,
             DateTimeOffset? before, int? limit, CancellationToken ct) =>
         {
@@ -174,7 +204,9 @@ public static class EngagementEndpoints
             {
                 if (await repo.CountUnreadInConversationAsync(id, recipientId, ct) == 1)
                 {
-                    var listingTitle = (await listings.GetByIdAsync(conversation.ListingId, ct))?.Title ?? "";
+                    var listingTitle = conversation.ListingId is { } listingId
+                        ? (await listings.GetByIdAsync(listingId, ct))?.Title
+                        : null;
                     await notices.NewMessageAsync(recipientId, message.Id, listingTitle, ct);
                 }
             }

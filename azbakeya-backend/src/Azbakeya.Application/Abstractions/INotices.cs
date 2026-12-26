@@ -11,7 +11,7 @@ public interface INotices
     Task PublishedAsync(Listing listing, CancellationToken ct);
     Task RemovedAsync(Listing listing, CancellationToken ct);
     Task ReportReceiptAsync(Guid reporterId, Listing listing, Guid reportId, CancellationToken ct);
-    Task NewMessageAsync(Guid recipientId, Guid messageId, string listingTitle, CancellationToken ct);
+    Task NewMessageAsync(Guid recipientId, Guid messageId, string? listingTitle, CancellationToken ct);
 
     /// <summary>
     /// A buyer is holding the seller's book. It is the one reservation mail that needs an action,

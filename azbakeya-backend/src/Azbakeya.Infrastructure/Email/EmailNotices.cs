@@ -115,7 +115,7 @@ public sealed class EmailNotices : INotices
     /// caller decides that this message is the first unread one; the claim makes sure a retry of the
     /// same message sends nothing more.
     /// </summary>
-    public async Task NewMessageAsync(Guid recipientId, Guid messageId, string listingTitle, CancellationToken ct)
+    public async Task NewMessageAsync(Guid recipientId, Guid messageId, string? listingTitle, CancellationToken ct)
     {
         if (!await _gate.ClaimAsync(NewMessage, messageId, ct)) return;
 
@@ -123,12 +123,19 @@ public sealed class EmailNotices : INotices
         if (recipient?.Email is null) return;
         if (!await WantsEmailAsync(recipient.Id, ct)) return;
 
+        // A direct thread has no book to name, so the mail says what it is instead of quoting a title
+        // that does not exist.
+        var named = !string.IsNullOrWhiteSpace(listingTitle);
         var copy = EmailCopy.Build(
             recipient.PreferredLanguage,
-            $"A question about “{listingTitle}”",
-            $"Someone asked about “{listingTitle}”. Answer from the messages page.",
-            $"سؤال عن «{listingTitle}»",
-            $"وصلك سؤال عن «{listingTitle}». الرد من صفحة الرسائل.",
+            named ? $"A question about “{listingTitle}”" : "A new message on Azbakeya",
+            named
+                ? $"Someone asked about “{listingTitle}”. Answer from the messages page."
+                : "Someone wrote to you on Azbakeya. Answer from the messages page.",
+            named ? $"سؤال عن «{listingTitle}»" : "رسالة جديدة على أزبكية",
+            named
+                ? $"وصلك سؤال عن «{listingTitle}». الرد من صفحة الرسائل."
+                : "حد كتبلك على أزبكية. الرد من صفحة الرسائل.",
             "Open messages",
             EmailCopy.Link(Site, recipient.PreferredLanguage, "/messages"),
             "افتح الرسائل");

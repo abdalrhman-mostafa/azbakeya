@@ -1,7 +1,11 @@
 namespace Azbakeya.Application.Abstractions;
 
+/// <summary>
+/// A thread as the inbox lists it. `ListingId` and `ListingTitle` are null for a direct thread: one
+/// that a shop or an admin started with a person, with no book behind it.
+/// </summary>
 public sealed record ConversationSummary(
-    Guid Id, Guid ListingId, string ListingTitle, Guid BuyerId, Guid SellerId,
+    Guid Id, Guid? ListingId, string? ListingTitle, Guid BuyerId, Guid SellerId,
     Guid CounterpartId, string? CounterpartName, int Unread, DateTimeOffset LastMessageAt,
     DateTimeOffset CreatedAt);
 
@@ -9,7 +13,7 @@ public sealed record ChatMessage(
     Guid Id, Guid ConversationId, Guid SenderId, string MessageType, string? Body,
     DateTimeOffset? ReadAt, DateTimeOffset CreatedAt);
 
-public sealed record ConversationRecord(Guid Id, Guid ListingId, Guid BuyerId, Guid SellerId);
+public sealed record ConversationRecord(Guid Id, Guid? ListingId, Guid BuyerId, Guid SellerId);
 
 /// <summary>
 /// How much is waiting for one person: threads with something unread, and the messages in them.
@@ -24,6 +28,12 @@ public interface IChatRepository
 {
     Task<ConversationRecord?> GetConversationAsync(Guid id, CancellationToken ct);
     Task<ConversationRecord> GetOrCreateConversationAsync(Guid listingId, Guid buyerId, Guid sellerId, CancellationToken ct);
+
+    /// <summary>
+    /// The thread between two people that is not about a book: the caller and whoever they wrote to,
+    /// in either direction. One per pair, whichever side started it.
+    /// </summary>
+    Task<ConversationRecord> GetOrCreateDirectConversationAsync(Guid one, Guid other, CancellationToken ct);
     Task<IReadOnlyList<ConversationSummary>> ListConversationsAsync(Guid userId, CancellationToken ct);
     Task<IReadOnlyList<ChatMessage>> GetMessagesAsync(Guid conversationId, DateTimeOffset? before, int limit, CancellationToken ct);
     Task<ChatMessage> AddMessageAsync(Guid conversationId, Guid senderId, Guid recipientId, string body, CancellationToken ct);
