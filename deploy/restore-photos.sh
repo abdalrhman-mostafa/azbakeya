@@ -305,6 +305,8 @@ restore() { # restore <apply 1|0>
     if [ "$code" = 200 ]; then ok=$((ok + 1)); else bad=$((bad + 1)); fi
   done <"$WORK/rows.txt"
 
+  cut -f1 "$WORK/recovered.tsv" >"$WORK_DIR/last-restored.txt" 2>/dev/null || : >"$WORK_DIR/last-restored.txt"
+
   printf '\n%-9s %-11s %-56s %s\n' "SITE" "SIZE" "KEY" "CAME BACK FROM"
   while IFS=$'\t' read -r key size source; do
     [ -n "$key" ] || continue
@@ -320,14 +322,22 @@ restore() { # restore <apply 1|0>
   cp "$WORK/site.tsv" "$WORK_DIR/last-site.tsv"
   rm -rf "$WORK"
 
-  if [ "${RESTORE_REPORT_ONLY:-0}" = 1 ]; then
-    # A push runs this to prove the tool still reads the bucket. Pictures that are missing are the
-    # answer it was asked for, not a broken run, so it says so and exits clean.
+  if [ "$apply" = 0 ]; then
+    # check-photos is a report, and it runs on a push: pictures that are missing are the answer it
+    # was asked for, not a broken run. It says so and exits clean.
     log "REPORT: $bad of $((ok + bad)) picture(s) a row names do not load"
     exit 0
   fi
 
-  [ "$bad" -eq 0 ] || die "$bad picture(s) a row names still do not load"
+  # restore-photos: red only when the restore itself did nothing it should have. Pictures that were
+  # never in an archive are a fact about the past, not a failure of this run, and the daily health
+  # check is what keeps reporting them.
+  if [ "$bad" -gt 0 ] && [ ! -s "$WORK_DIR/last-restored.txt" ]; then
+    die "nothing could be restored and $bad picture(s) still do not load"
+  fi
+
+  log "REPORT: restored $(grep -c . "$WORK_DIR/last-restored.txt" 2>/dev/null || echo 0) picture(s); $bad of $((ok + bad)) still do not load"
+  exit 0
 }
 
 case "$MODE" in

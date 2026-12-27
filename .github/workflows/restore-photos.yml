@@ -8,9 +8,8 @@
 # names: the read route answers 404 when an object is missing, so a 200 there is the proof. The
 # output is the table of what came back and what did not.
 #
-# Two modes:
-#   check-photos    report only: what is missing, where it can come back from, what the site says
-#   restore-photos  put them back
+# Run by hand, it restores. A push runs the report only, unless the commit message says
+# [restore-photos].
 #
 # Run restore-photos only once the release carrying the `OrphanSweep` fix is live, or the sweep eats
 # the restored photo again a day later.
@@ -18,27 +17,18 @@
 name: Restore photographs
 
 on:
-  # A push that touches this tool runs the read-only mode, so a change to it is proved against the
-  # real bucket before anyone uses it: `check-photos` writes nothing. A push never restores.
+  # Run by hand: this restores. There is no mode to choose, because a click on a tool named after
+  # the restore meant to restore, and the first version asked for a dropdown that defaulted to the
+  # report - which is exactly how a real click came back red having changed nothing.
+  workflow_dispatch:
+  # A push runs the read-only report, so a change to the tool is proved against the real bucket
+  # before anyone uses it, and a push never writes. To restore from a push, put [restore-photos] in
+  # the commit message: that is deliberate, it is in the history, and the run deletes nothing.
   push:
     branches: [main]
     paths:
       - deploy/restore-photos.sh
       - .github/workflows/restore-photos.yml
-  workflow_dispatch:
-    inputs:
-      mode:
-        description: 'check-photos reports; restore-photos puts the missing pictures back'
-        type: choice
-        options: [check-photos, restore-photos]
-        default: check-photos
-  # So a second workflow can offer the restore as one button: ./.github/workflows/restore-photos-now.yml
-  workflow_call:
-    inputs:
-      mode:
-        description: 'check-photos reports; restore-photos puts the missing pictures back'
-        type: string
-        default: check-photos
 
 # A restore reads the database and the bucket while a deploy or a backup may be using them.
 concurrency:
@@ -57,10 +47,8 @@ jobs:
       AWS_REGION: eu-north-1
       EC2_INSTANCE_ID: i-02e762676660f5521
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-      RESTORE_MODE: ${{ github.event_name == 'push' && 'check-photos' || inputs.mode || 'check-photos' }}
-      # A push proves the tool reads the bucket and says what is missing; it does not fail because
-      # something is missing, or every push would carry a red X for a fact it was asked to report.
-      RESTORE_REPORT_ONLY: ${{ github.event_name == 'push' && '1' || '0' }}
+      # A click restores. A push reports, unless the commit message asks for the restore by name.
+      RESTORE_MODE: ${{ github.event_name != 'push' && 'restore-photos' || (contains(github.event.head_commit.message, '[restore-photos]') && 'restore-photos' || 'check-photos') }}
       RESTORE_SHA: ${{ github.sha }}
       REPOSITORY: ${{ github.repository }}
 
@@ -107,7 +95,7 @@ jobs:
           cd "$DEPLOY_PATH"
           git fetch origin main
           git checkout --force "$RESTORE_SHA"
-          MODE="$RESTORE_MODE" RESTORE_REPORT_ONLY="$RESTORE_REPORT_ONLY" bash deploy/restore-photos.sh
+          MODE="$RESTORE_MODE" bash deploy/restore-photos.sh
           REMOTE_SCRIPT
           sed -i 's/^          //' "$RUNNER_TEMP/remote.sh"
 
@@ -124,7 +112,6 @@ jobs:
             printf ' DEPLOY_PATH=%q' "$DEPLOY_PATH"
             printf ' RESTORE_MODE=%q' "$RESTORE_MODE"
             printf ' RESTORE_SHA=%q' "$RESTORE_SHA"
-            printf ' RESTORE_REPORT_ONLY=%q' "$RESTORE_REPORT_ONLY"
             printf ' GITHUB_REPOSITORY=%q' "$REPOSITORY"
             printf " bash -c '"
             cat "$RUNNER_TEMP/remote-clean.sh"
