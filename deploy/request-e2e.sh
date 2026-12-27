@@ -90,6 +90,9 @@ delete from chat.conversations where buyer_id in (select id from doomed);
 -- A hold the proof took leaves a row behind even after it is cancelled: the row is the record, the
 -- cancellation is a status. The account cannot go while it is referenced, so the holds go first.
 delete from catalog.reservations where buyer_id in (select id from doomed) or seller_id in (select id from doomed);
+-- The listings the account published are rows of its own, and the account cannot go while they
+-- still point at it: this is what stopped the first delete with listings_seller_fk.
+delete from catalog.listings where seller_id in (select id from doomed);
 delete from auth.users where id in (select id from doomed);
 select 'accounts left', count(*) from auth.users where lower(email) = lower('${E2E_EMAIL}');
 select 'threads left', count(*) from chat.conversations c
