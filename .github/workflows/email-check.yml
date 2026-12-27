@@ -22,7 +22,6 @@ on:
       - deploy/check-loop.sh
       - deploy/live-traffic.sh
       - deploy/traffic-cleanup.sh
-      - deploy/traffic-clear-before.sh
       - .github/workflows/email-check.yml
 
 concurrency:
@@ -70,7 +69,6 @@ jobs:
           echo
           bash deploy/traffic-cleanup.sh
           echo
-          bash deploy/traffic-clear-before.sh
           REMOTE_SCRIPT
           sed -i 's/^          //' "$RUNNER_TEMP/remote.sh"
           grep -v '^[[:space:]]*#' "$RUNNER_TEMP/remote.sh" > "$RUNNER_TEMP/remote-clean.sh"
