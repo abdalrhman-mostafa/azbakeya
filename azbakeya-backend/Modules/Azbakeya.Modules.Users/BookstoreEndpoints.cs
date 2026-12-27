@@ -131,7 +131,10 @@ public static class BookstoreEndpoints
             {
                 slug = profile.Slug,
                 url = profile.Slug is null ? null : $"/s/{profile.Slug}",
-                canChange = profile.Slug is not null && !changed,
+                // A shop with no address has nothing to change, so the once-only rule cannot
+                // apply to it: the first address is always allowed, and only a shop that already
+                // has one is held to one change.
+                canChange = profile.Slug is null || !changed,
             });
         }).RequireAuthorization().WithName("MyStoreSlug");
 

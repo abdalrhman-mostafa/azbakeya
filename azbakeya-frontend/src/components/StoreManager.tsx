@@ -62,7 +62,7 @@ export function StoreManager({
 
   // The shop's short address. It is shown before it is changed, and checked as it is typed, so the
   // shop never presses save to find out the address is taken.
-  const [handle, setHandle] = useState<{ slug: string; canChange: boolean } | null>(null);
+  const [handle, setHandle] = useState<{ slug: string | null; canChange: boolean } | null>(null);
   const [handleDraft, setHandleDraft] = useState("");
   const [handleCheck, setHandleCheck] = useState<{ slug: string; available: boolean; suggestion: string | null } | null>(null);
   const [handleState, setHandleState] = useState<"idle" | "saving" | "saved">("idle");
@@ -70,7 +70,7 @@ export function StoreManager({
 
   useEffect(() => {
     let live = true;
-    apiGet<{ slug: string; canChange: boolean }>("/api/bookstores/me/slug").then((answer) => {
+    apiGet<{ slug: string | null; canChange: boolean }>("/api/bookstores/me/slug").then((answer) => {
       if (!live || !answer) return;
       setHandle(answer);
       setHandleDraft(answer.slug ?? "");
@@ -364,7 +364,11 @@ export function StoreManager({
         <section className="border border-rule bg-white p-5">
           <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("store.handle")}</h2>
           <p className="mt-1.5 text-[13px] text-taupe">
-            {tr("store.handleHint").replace("{slug}", handle.slug)}
+            {/* A shop whose address is still null printed "azbakeya.com/s/null" and called it its
+                address. It has none yet, and the sentence says so instead. */}
+            {handle.slug
+              ? tr("store.handleHint").replace("{slug}", handle.slug)
+              : tr("store.handleNone")}
           </p>
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
             <span className="text-[13px] text-taupe" dir="ltr">
@@ -385,13 +389,13 @@ export function StoreManager({
             <button
               type="button"
               onClick={() => void saveHandle()}
-              disabled={!handle.canChange || handleDraft === handle.slug || handleState === "saving"}
+              disabled={!handle.canChange || (handle.slug !== null && handleDraft === handle.slug) || handleState === "saving"}
               className={cx(pillBase, pillSize.md, pill.accent, "disabled:opacity-50")}
             >
               {handleState === "saving" ? tr("store.handleSaving") : tr("store.handleSave")}
             </button>
           </div>
-          {!handle.canChange && (
+          {!handle.canChange && handle.slug !== null && (
             <p className="mt-2 text-[12.5px] text-taupe">{tr("store.handleOneChange")}</p>
           )}
           {handle.canChange && handleCheck && handleCheck.slug !== handle.slug && (

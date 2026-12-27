@@ -106,7 +106,11 @@ export function SellSitting({
         sellHref={hrefFor(locale, "/sell")}
       />
 
+      {/* Keyed by the book: moving from a new book to one already added is the same route, so
+          without a key the form kept the previous book's state and its "draft saved" card, and the
+          book the seller asked to edit never appeared. */}
       <SellForm
+        key={initial?.id ?? "new"}
         initial={initial}
         locations={locations}
         genres={genres}

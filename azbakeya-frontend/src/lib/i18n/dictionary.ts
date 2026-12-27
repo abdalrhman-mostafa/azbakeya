@@ -1088,6 +1088,8 @@ export const dictionary = {
     "store.cap": "Allowed on your plan",
     "store.branches": "Branches",
     "store.handle": "Your shop address",
+    "store.handleNone":
+      "Your shop has no address yet. Type the one you want and save it: this first one does not count as the one change.",
     "store.handleHint": "The address on your sticker: azbakeya.com/s/{slug}. It is made from your shop's name. You can change it once, and the old address keeps working.",
     "store.handlePlaceholder": "shop-address",
     "store.handleTaken": "That address is taken.",
@@ -2121,6 +2123,8 @@ export const dictionary = {
     "store.branches": "الفروع",
     "store.handle": "عنوان متجرك",
     "store.handleHint": "العنوان الذي يُطبع على ملصقك: azbakeya.com/s/{slug}. يُصنع من اسم متجرك، وتغيّره مرة واحدة، ويظل العنوان القديم يعمل.",
+    "store.handleNone":
+      "مكتبتك لسه من غير عنوان. اكتب العنوان اللي تحبه واحفظه: أول عنوان مش بيتحسب التغيير الوحيد.",
     "store.handlePlaceholder": "عنوان-المتجر",
     "store.handleTaken": "هذا العنوان محجوز.",
     "store.handleSuggestion": "جرّب {slug}",

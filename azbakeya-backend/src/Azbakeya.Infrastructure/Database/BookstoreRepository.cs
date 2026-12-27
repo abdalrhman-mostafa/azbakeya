@@ -92,13 +92,18 @@ public sealed class BookstoreRepository : IBookstoreRepository
 
         // The row is locked first: two saves of the same address at once would otherwise both read
         // "free" and one would lose on the unique index instead of being told plainly.
-        var row = await db.QuerySingleOrDefaultAsync<(string? Slug, DateTimeOffset? ChangedAt)>("""
-            select slug as Slug, slug_changed_at as ChangedAt
+        var row = await db.QuerySingleOrDefaultAsync<(bool Exists, string? Slug, DateTimeOffset? ChangedAt)>("""
+            select true as Exists, slug as Slug, slug_changed_at as ChangedAt
               from auth.bookstore_profiles where user_id = @userId for update
             """, new { userId }, tx);
-        if (row.Slug is null) return SlugChange.NoShop;
-        if (string.Equals(row.Slug, slug, StringComparison.Ordinal)) return SlugChange.Unchanged;
-        if (row.ChangedAt is not null) return SlugChange.AlreadyChanged;
+        // No row at all is an account that is not a shop: it has nothing to name.
+        if (!row.Exists) return SlugChange.NoShop;
+        if (row.Slug is not null && string.Equals(row.Slug, slug, StringComparison.Ordinal))
+            return SlugChange.Unchanged;
+        // A shop that never had an address is not being changed: it is being given one, and the
+        // once-only rule starts counting from there. Before this, a shop whose address was still
+        // null could never be given one at all, and the picker sat disabled with "/s/null" in it.
+        if (row.Slug is not null && row.ChangedAt is not null) return SlugChange.AlreadyChanged;
 
         var free = await db.ExecuteScalarAsync<bool>("""
             select not exists (select 1 from auth.bookstore_profiles where slug = @slug)
@@ -112,7 +117,9 @@ public sealed class BookstoreRepository : IBookstoreRepository
             """, new { slug = row.Slug, userId }, tx);
         await db.ExecuteAsync("""
             update auth.bookstore_profiles
-               set slug = @slug, slug_changed_at = now()
+               set slug = @slug,
+                   -- The first address does not spend the one change.
+                   slug_changed_at = case when slug is null then null else now() end
              where user_id = @userId
             """, new { slug, userId }, tx);
         tx.Commit();
