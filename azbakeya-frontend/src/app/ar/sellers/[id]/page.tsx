@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { BookCard } from "@/components/BookCard";
+import { ShopSearch } from "@/components/ShopSearch";
 import { Storefront } from "@/components/Storefront";
 import { MapPinIcon } from "@/components/icons";
 import { SellerTypePill, VerifiedPill } from "@/components/Badges";
 import { SellerBranches, SellerContact } from "@/components/SellerContact";
-import { liveListingsBySeller, liveSeller } from "@/lib/live";
+import { liveListingsBySeller, liveSeller, liveSellerStockTotal } from "@/lib/live";
 import { liveLocations } from "@/lib/live-locations";
 import { formatDate } from "@/lib/format";
 import { t } from "@/lib/i18n/dictionary";
@@ -53,17 +54,21 @@ export default async function ArabicSellerPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ page?: string | string[] }>;
+  searchParams: Promise<{ page?: string | string[]; q?: string | string[] }>;
 }) {
   const { id } = await params;
-  const { page } = await searchParams;
+  const { page, q } = await searchParams;
   const seller = await liveSeller(id);
   if (!seller) notFound();
 
   // للمتجر عنوان قصير الآن، وهو العنوان المطبوع على ملصقه: هذه الصفحة تحوّل إليه تحويلًا دائمًا.
   if (seller.type === "Bookstore" && seller.slug) permanentRedirect(`/s/${encodeURIComponent(seller.slug)}`);
 
-  const stock = await liveListingsBySeller(seller.id, wantedPage(page));
+  // `?q=` يبحث في رفّ هذا البائع وحده، بالحقل نفسه وقاعدة المطابقة نفسها التي يستخدمها بحث الموقع.
+  // حجم الرفّ يُسأل عنه منفصلًا حتى يظل العنوان يصف الرفّ لا جواب بحث واحد.
+  const query = (Array.isArray(q) ? q[0] : q)?.trim() ?? "";
+  const stock = await liveListingsBySeller(seller.id, wantedPage(page), query);
+  const shopTotal = query ? await liveSellerStockTotal(seller.id) : stock.total;
   const places = await liveLocations();
   // The API stores the English name; the reference knows the Arabic one. Same rule as the book page.
   const place = (name: string | null | undefined) => {
@@ -132,10 +137,22 @@ export default async function ArabicSellerPage({
           </Link>
         </div>
 
+        <div className="mt-5">
+          <ShopSearch
+            action={`/sellers/${seller.id}`}
+            query={query}
+            shopTotal={shopTotal}
+            matches={stock.total}
+            locale="ar"
+          />
+        </div>
+
         {stock.listings.length === 0 ? (
-          <p className="mt-4 rounded-none bg-oatmeal px-5 py-8 text-center text-[13.5px] text-taupe">
-            {t("ar", "seller.emptySeller")}
-          </p>
+          query ? null : (
+            <p className="mt-4 rounded-none bg-oatmeal px-5 py-8 text-center text-[13.5px] text-taupe">
+              {t("ar", "seller.emptySeller")}
+            </p>
+          )
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {stock.listings.map((book) => (

@@ -943,6 +943,8 @@ export const dictionary = {
     "aria.accountMenu": "Account menu",
     "aria.moreOptions": "More options",
     "aria.lastChat": "Open your last conversation",
+    "aria.basket": "Open your request basket",
+    "aria.basketCount": "Request basket, {n} books",
 
     "footer.tagline": "Give Books a Second Life. Egypt's archive of pre-loved books, kept by the people who read them.",
     "footer.prices":
@@ -1929,6 +1931,8 @@ export const dictionary = {
     "aria.accountMenu": "قائمة الحساب",
     "aria.moreOptions": "خيارات أخرى",
     "aria.lastChat": "افتح آخر محادثة لك",
+    "aria.basket": "افتح سلة الطلب",
+    "aria.basketCount": "سلة الطلب، {n} كتب",
 
     "footer.tagline": "سوق مصر للكتب المستعملة، يحفظها من قرأها.",
     "footer.prices": "السعر سعر صاحب الكتاب. لا نأخذ عمولة على البيع، ولا نغيّر سعر أحد.",

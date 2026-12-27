@@ -124,8 +124,11 @@ export function Shelf({
       }
       const dx = event.clientX - lastX;
       lastX = event.clientX;
-      // The rail follows the finger whichever way this browser counts scrollLeft.
-      track.scrollLeft += dragDelta(dx, sign.current);
+      // Arabic is flipped, by his instruction, twice, after trying it on his own phone: there a
+      // swipe towards the next book moves forward. The buttons and the arrow keys already did, and
+      // they are untouched. The measured convention stays underneath, so the flip is one direction
+      // for every browser rather than one per browser.
+      track.scrollLeft += (rtl ? -1 : 1) * dragDelta(dx, sign.current);
     };
     const onUp = (event: PointerEvent) => {
       down = false;

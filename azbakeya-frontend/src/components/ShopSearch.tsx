@@ -33,10 +33,10 @@ export function ShopSearch({
   const tr = (id: Parameters<typeof t>[1]) => t(locale, id);
   const searching = query.trim().length > 0;
 
-  // A shelf of five books does not need a search box in front of it, and putting one there would
-  // make a small shop look emptier than it is. It appears when the shop is worth searching, or the
-  // moment somebody is already searching.
-  if (!searching && shopTotal < 8) return null;
+  // The box is always here. It used to hide itself under eight books, on the reasoning that a small
+  // shelf does not need searching - but an individual seller's page then had no box at all while a
+  // bookshop's did, which reads as the page missing a thing the site has. Same box everywhere, and
+  // the shop's size still decides nothing about it.
 
   return (
     <div className="mb-6 border border-rule bg-cream px-4 py-4 sm:px-5">

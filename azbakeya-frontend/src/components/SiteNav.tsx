@@ -17,6 +17,7 @@ import {
 } from "@/components/icons";
 import { NotificationMenu } from "@/components/NotificationMenu";
 import { UnreadBadge } from "@/components/UnreadBadge";
+import { RequestBasketButton } from "@/components/RequestBasketButton";
 import { useNotifications } from "@/components/notifications-store";
 import { Wordmark, WordmarkLatin } from "@/components/Wordmark";
 import { hrefFor, LOCALE_LABEL, hasTranslation, otherLocale, otherLocalePath } from "@/lib/i18n/locales";
@@ -202,6 +203,10 @@ export function SiteNav() {
           </nav>
 
           <div className="flex items-center gap-1">
+            {/* The basket belongs to everyone: it is gathered in the browser, so a visitor who has
+                not signed in yet is exactly who needs it. It sits before the signed-in icons and
+                keeps its place on a phone, where the bell and the envelope are hidden. */}
+            <RequestBasketButton />
             {user ? (
               <>
                 <Link

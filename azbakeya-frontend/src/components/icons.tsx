@@ -331,3 +331,12 @@ export function ScanIcon(p: P) {
     </Svg>
   );
 }
+
+export function BasketIcon(p: P) {
+  return (
+    <Svg {...p}>
+      <path d="M3.5 9.5h17l-1.6 8.6a2 2 0 0 1-2 1.6H7.1a2 2 0 0 1-2-1.6L3.5 9.5Z" />
+      <path d="M8.6 9.5 11.2 4m5.2 5.5L13.8 4" />
+    </Svg>
+  );
+}
