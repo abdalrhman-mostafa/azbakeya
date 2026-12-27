@@ -6,6 +6,8 @@
 # the same questions the page asks its API, so "is it recording, and what does it say" has an answer
 # that does not depend on anybody logging in.
 #
+# One page load should be one row: a visit that produces more than that is a bug, not traffic.
+#
 # Read-only: every statement is a SELECT, and nothing personal is stored to print - a path, a count,
 # a referrer host.
 #
