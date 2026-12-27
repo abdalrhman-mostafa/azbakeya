@@ -10,6 +10,7 @@ import { t } from "@/lib/i18n/dictionary";
 import { CONDITION_WORD } from "@/lib/i18n/words";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { joinPath, localePrefix } from "@/lib/paths";
+import { dragDelta, measureScrollSign, stepDelta, type ScrollSign } from "@/lib/shelf-scroll";
 
 /**
  * The shelf: covers standing on one hairline rule, a spine set vertically between every third
@@ -61,6 +62,10 @@ export function Shelf({
   // a drag must not turn into a tap on the cover it started on
   const dragStartX = useRef(0);
   const dragged = useRef(false);
+  // Which way this browser counts scrollLeft in a right-to-left rail: measured on the element, never
+  // assumed. The two conventions disagree, and assuming one is what moves the rail the wrong way on
+  // the browsers that use the other.
+  const sign = useRef<ScrollSign>(1);
   const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
   const [settled, setSettled] = useState(0);
@@ -81,6 +86,13 @@ export function Shelf({
   useEffect(() => {
     const track = trackRef.current;
     if (!track) return;
+
+    // Measure once, before the first drag can use it. The snap is turned off for the one-pixel probe
+    // so it cannot pull the rail back before the reading is taken.
+    const snap = track.style.scrollSnapType;
+    track.style.scrollSnapType = "none";
+    sign.current = measureScrollSign(track);
+    track.style.scrollSnapType = snap;
 
     let down = false;
     let lastX = 0;
@@ -112,9 +124,8 @@ export function Shelf({
       }
       const dx = event.clientX - lastX;
       lastX = event.clientX;
-      // In a right-to-left track the rail starts at 0 on the right and counts backwards, so a
-      // leftward drag is a negative scrollLeft: the movement is added there and subtracted here.
-      track.scrollLeft += rtl ? dx : -dx;
+      // The rail follows the finger whichever way this browser counts scrollLeft.
+      track.scrollLeft += dragDelta(dx, sign.current);
     };
     const onUp = (event: PointerEvent) => {
       down = false;
@@ -146,9 +157,8 @@ export function Shelf({
     if (!track) return;
     const slide = track.firstElementChild as HTMLElement | null;
     if (!slide) return;
-    // A right-to-left scroller starts at 0 on the right edge and counts backwards, so the distance
-    // travelled is the absolute value either way.
-    const travelled = rtl ? Math.abs(track.scrollLeft) : track.scrollLeft;
+    // Distance from the start of the rail, whichever way this browser counts it.
+    const travelled = Math.abs(track.scrollLeft);
     const index = Math.round(travelled / Math.max(slide.offsetWidth, 1));
     setSettled(Math.max(0, Math.min(index, books.length - 1)));
     // The two arrows are told where the rail is here as well as in the drag engine's loop: without
@@ -164,7 +174,7 @@ export function Shelf({
     if (books.length < 2) return;
     const track = trackRef.current;
     if (!track) return;
-    const travelled = rtl ? Math.abs(track.scrollLeft) : track.scrollLeft;
+    const travelled = Math.abs(track.scrollLeft);
     const max = track.scrollWidth - track.clientWidth;
     setAtStart(travelled <= 1);
     setAtEnd(travelled >= max - 1);
@@ -174,10 +184,10 @@ export function Shelf({
     const track = trackRef.current;
     const slide = track?.firstElementChild as HTMLElement | null;
     if (!track || !slide) return;
-    // "Next" is towards the next book, and in Arabic the next book is to the left, which in an RTL
-    // scroller means a negative offset rather than a positive one.
+    // "Next" is towards the next book, and in Arabic the next book is to the left. Which sign of
+    // scrollLeft that is depends on the browser, so it comes from the measured convention.
     const distance = slide.offsetWidth + 20;
-    track.scrollBy({ left: rtl ? -direction * distance : direction * distance, behavior: "smooth" });
+    track.scrollBy({ left: stepDelta(direction, distance, sign.current), behavior: "smooth" });
   }, [rtl]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -198,7 +208,7 @@ export function Shelf({
     } else if (event.key === "End") {
       event.preventDefault();
       const track = trackRef.current;
-      if (track) track.scrollTo({ left: rtl ? -track.scrollWidth : track.scrollWidth, behavior: "smooth" });
+      if (track) track.scrollTo({ left: sign.current * track.scrollWidth, behavior: "smooth" });
     }
   };
 
