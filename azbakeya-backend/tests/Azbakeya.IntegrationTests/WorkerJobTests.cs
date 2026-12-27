@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Infrastructure.Database;
+using Azbakeya.Infrastructure.Storage;
 using Azbakeya.Worker.Jobs;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -18,17 +19,16 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
 
     public WorkerJobTests(ApiFactory factory) => _factory = factory;
 
-    private static WorkerJobs Jobs()
-    {
-        var configuration = new ConfigurationBuilder()
+    private static IConfiguration Configuration() =>
+        new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Postgres"] = ConnectionString
             })
             .Build();
 
-        return new WorkerJobs(new NpgsqlConnectionFactory(configuration), new UnconfiguredStorage());
-    }
+    private static WorkerJobs Jobs() =>
+        new WorkerJobs(new NpgsqlConnectionFactory(Configuration()), new UnconfiguredStorage());
 
     private static async Task ExecuteAsync(string sql, object? parameters = null)
     {
@@ -236,6 +236,35 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Upload_Cleanup_Keeps_The_Original_Of_A_Photo_A_Row_Still_Names()
+    {
+        var seller = await SignedInAsync(_factory);
+        var listingId = await ListingAsync(seller, "كتاب بصورة محفوظة", "SALE");
+
+        // A photo is two objects under one stem, and the row names the copy the site serves. The
+        // original beside it is named by nothing, which is how every cover older than a day used to
+        // be deleted: the original was swept, and a delete takes the whole stem with it.
+        var stem = $"listings/{listingId:N}/{Guid.NewGuid():N}";
+        var copy = $"{stem}.webp";
+        var original = $"{stem}.jpg";
+        await ExecuteAsync(
+            "insert into catalog.listing_photos (listing_id, image_url, sort_order) values (@Id, @Url, 90)",
+            new { Id = listingId, Url = $"/api/uploads/{copy}" });
+
+        // An upload nobody confirmed: the case the sweep exists for.
+        var abandoned = $"listings/{listingId:N}/{Guid.NewGuid():N}.jpg";
+        var storage = new MemoryStorage(original, copy, abandoned);
+        var jobs = new WorkerJobs(new NpgsqlConnectionFactory(Configuration()), storage);
+
+        var result = await jobs.CleanupOrphanedUploadsAsync(CancellationToken.None);
+
+        Assert.Equal(1, result.Affected);
+        Assert.True(storage.Holds(original));
+        Assert.True(storage.Holds(copy));
+        Assert.False(storage.Holds(abandoned));
+    }
+
+    [Fact]
     public async Task Viewing_A_Listing_Counts_One_Row_Per_Day()
     {
         var seller = await SignedInAsync(_factory);
@@ -293,5 +322,50 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
         public string PublicUrl(string objectKey) => objectKey;
         public Task<string> ServedKeyAsync(string objectKey, CancellationToken ct) => Task.FromResult(objectKey);
         public string? ObjectKeyFromUrl(string url) => null;
+    }
+
+    /// <summary>
+    /// A bucket in memory that deletes the way the real one does: the key, and every object under the
+    /// same stem. That second half is the point of the test above.
+    /// </summary>
+    private sealed class MemoryStorage : IObjectStorage
+    {
+        private readonly Dictionary<string, DateTimeOffset> _objects = new(StringComparer.Ordinal);
+
+        public MemoryStorage(params string[] keys)
+        {
+            foreach (var key in keys) _objects[key] = DateTimeOffset.UtcNow.AddDays(-3);
+        }
+
+        public bool Holds(string key) => _objects.ContainsKey(key);
+
+        public bool IsConfigured => true;
+
+        public PresignedUpload CreateUploadUrl(string objectKey, string contentType, long sizeBytes, TimeSpan lifetime) =>
+            new($"/api/uploads/{objectKey}", objectKey, DateTimeOffset.UtcNow.AddMinutes(15));
+
+        public Task<StoredObject?> StatAsync(string objectKey, CancellationToken ct) =>
+            Task.FromResult(_objects.ContainsKey(objectKey) ? new StoredObject(1, "image/webp") : null);
+
+        public Task DeleteAsync(string objectKey, CancellationToken ct)
+        {
+            var stem = OrphanSweep.StemOf(objectKey);
+            foreach (var key in _objects.Keys.Where(k => OrphanSweep.StemOf(k) == stem).ToList())
+                _objects.Remove(key);
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<StoredObjectInfo>> ListAsync(string prefix, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<StoredObjectInfo>>(_objects
+                .Where(pair => pair.Key.StartsWith(prefix, StringComparison.Ordinal))
+                .Select(pair => new StoredObjectInfo(pair.Key, 1, pair.Value))
+                .ToList());
+
+        public string PublicUrl(string objectKey) => $"/api/uploads/{objectKey}";
+
+        public Task<string> ServedKeyAsync(string objectKey, CancellationToken ct) => Task.FromResult(objectKey);
+
+        public string? ObjectKeyFromUrl(string url) =>
+            url.StartsWith("/api/uploads/", StringComparison.Ordinal) ? url["/api/uploads/".Length..] : null;
     }
 }

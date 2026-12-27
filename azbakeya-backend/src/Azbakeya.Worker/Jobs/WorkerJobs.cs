@@ -1,5 +1,6 @@
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Infrastructure.Database;
+using Azbakeya.Infrastructure.Storage;
 using Dapper;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -162,22 +163,35 @@ public sealed class WorkerJobs
         // while it was changing this comparison matched nothing and the job deleted objects that
         // listings still pointed at. So each row is reduced to its object key, through the same
         // helper the read path uses, and the keys are what the bucket listing is compared against.
-        HashSet<string> known;
+        //
+        // Both places a picture is drawn from are read: the photo rows, and the cover a listing
+        // carries. A cover can be set without a photo row behind it, and a picture the site shows is
+        // never an orphan.
+        HashSet<string> referenced;
         using (var db = await _factory.OpenAsync(ct))
         {
-            var urls = await db.QueryAsync<string>("select image_url from catalog.listing_photos");
-            known = urls
+            var urls = await db.QueryAsync<string>("""
+                select image_url from catalog.listing_photos
+                union all
+                select cover_url from catalog.listings where cover_url is not null and btrim(cover_url) <> ''
+                """);
+            referenced = urls
                 .Select(url => _storage.ObjectKeyFromUrl(url) ?? url)
                 .Where(key => !string.IsNullOrEmpty(key))
                 .ToHashSet(StringComparer.Ordinal);
         }
 
+        // A photo is two objects under one stem and the row names only the copy, so the stem is what
+        // a row protects. See OrphanSweep: deleting the unnamed original took the named copy with it.
+        var protectedStems = OrphanSweep.StemsOf(referenced);
+
         var deleted = 0;
         foreach (var item in objects)
         {
             if (item.LastModified > cutoff) continue;
-            // A key that cannot be read out of a row is never a reason to delete an object.
-            if (known.Contains(item.Key)) continue;
+            // A key that cannot be read out of a row is never a reason to delete an object, and
+            // neither is the other half of a photo a row still points at.
+            if (!OrphanSweep.MayDelete(item.Key, referenced, protectedStems)) continue;
 
             await _storage.DeleteAsync(item.Key, ct);
             deleted++;
