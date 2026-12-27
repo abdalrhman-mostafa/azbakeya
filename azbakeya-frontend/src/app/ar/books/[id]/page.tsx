@@ -12,6 +12,7 @@ import {
 import { FavoriteStat } from "@/components/FavoriteButton";
 import { HowToGetThere } from "@/components/HowToGetThere";
 import { ListingActions, ReportListingLink } from "@/components/ListingActions";
+import { AddToRequest } from "@/components/AddToRequest";
 import { MoreFromGenre } from "@/components/MoreFromGenre";
 import { ReservationPanel } from "@/components/ReservationPanel";
 import { ShareListing } from "@/components/ShareListing";
@@ -230,7 +231,19 @@ export default async function ArabicBookPage({
                 {tr("book.findSimilar")}
               </Link>
             ) : (
-              <ListingActions book={book} seller={seller} />
+              <>
+                <ListingActions book={book} seller={seller} />
+                {/* جمع كتب من نفس المكتبة في طلب واحد أرخص من رسالة لكل كتاب. */}
+                <AddToRequest
+                  book={{
+                    id: book.id,
+                    title: book.title,
+                    priceAsEntered: book.priceAsEntered,
+                    sellerId: book.sellerId,
+                  }}
+                  sellerName={seller.name}
+                />
+              </>
             )}
           </div>
 
