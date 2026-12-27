@@ -9,7 +9,8 @@
 # Read-only: every statement is a SELECT, and nothing personal is stored to print - a path, a count,
 # a referrer host.
 #
-# Run by .github/workflows/email-check.yml over SSM, after deploy/check-loop.sh.
+# Run by .github/workflows/email-check.yml over SSM, after deploy/check-loop.sh. Run it again after
+# any change to the traffic page, and after a real visit, to see what a real reader produced.
 
 set -uo pipefail
 
