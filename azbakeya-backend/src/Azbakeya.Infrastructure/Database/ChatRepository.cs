@@ -100,21 +100,24 @@ public sealed class ChatRepository : IChatRepository
         using var db = await _factory.OpenAsync(ct);
         using var tx = db.BeginTransaction();
 
-        // An ordinary message keeps exactly the statement it always used: a null parameter cast to
-        // jsonb was enough to fail the insert on the integration database, and a message is not the
-        // place to find that out. Only a request writes the payload column.
+        // The row comes back in the shape GetMessagesAsync reads it: the same eight columns, in the
+        // same names. Dapper picks a record's constructor by matching its parameters to the columns,
+        // so a returning clause missing payload left every message unmaterialisable and every send a
+        // 500. An ordinary message does not send the payload parameter at all - only a request has one.
         var message = payload is null
             ? await db.QuerySingleAsync<ChatMessage>("""
                 insert into chat.messages (conversation_id, sender_id, message_type, body)
                 values (@conversationId, @senderId, 'TEXT', @body)
                 returning id as Id, conversation_id as ConversationId, sender_id as SenderId,
-                          message_type as MessageType, body as Body, read_at as ReadAt, created_at as CreatedAt
+                          message_type as MessageType, body as Body, read_at as ReadAt, created_at as CreatedAt,
+                          payload::text as Payload
                 """, new { conversationId, senderId, body }, tx)
             : await db.QuerySingleAsync<ChatMessage>("""
                 insert into chat.messages (conversation_id, sender_id, message_type, body, payload)
                 values (@conversationId, @senderId, 'TEXT', @body, @payload::jsonb)
                 returning id as Id, conversation_id as ConversationId, sender_id as SenderId,
-                          message_type as MessageType, body as Body, read_at as ReadAt, created_at as CreatedAt
+                          message_type as MessageType, body as Body, read_at as ReadAt, created_at as CreatedAt,
+                          payload::text as Payload
                 """, new { conversationId, senderId, body, payload }, tx);
 
         await db.ExecuteAsync("""
