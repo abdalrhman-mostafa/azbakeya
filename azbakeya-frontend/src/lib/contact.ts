@@ -30,6 +30,53 @@ export function whatsAppHref(
     : `https://wa.me/${digits}`;
 }
 
+const INSTAGRAM_HOST = /^(www\.|m\.)?instagram\.com\//i;
+const INSTAGRAM_HANDLE = /^[A-Za-z0-9._]{1,30}$/;
+
+/**
+ * "nour", "@nour", "instagram.com/nour" and "https://www.instagram.com/nour/" all become one
+ * canonical "https://www.instagram.com/nour". Instagram's own rule for a username is letters, digits,
+ * dots and underscores up to thirty, so the same rule is the guard here. A value that names another
+ * site returns null instead of being rewritten into an Instagram link that goes nowhere. This mirrors
+ * ContactLinks.NormalizeInstagram on the backend.
+ */
+export function normaliseInstagram(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const value = raw.trim();
+  if (!value) return null;
+
+  let handle: string;
+  if (/^https?:\/\//i.test(value) || INSTAGRAM_HOST.test(value)) {
+    const url = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return null;
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    const host = parsed.hostname.toLowerCase();
+    if (host !== "instagram.com" && host !== "www.instagram.com" && host !== "m.instagram.com") {
+      return null;
+    }
+    handle = decodeURIComponent(parsed.pathname).replace(/^\/+|\/+$/g, "");
+    if (handle.includes("/")) return null;
+  } else {
+    handle = value.replace(/^@+/, "").replace(/^\/+|\/+$/g, "");
+    // A bare value that looks like an address on another site is not a handle.
+    if (/\.(com|net|org|me|io|co|eg|info|biz|app|dev|site|online|link|ly)$/i.test(handle)) return null;
+  }
+
+  if (!INSTAGRAM_HANDLE.test(handle)) return null;
+  if (handle.startsWith(".") || handle.endsWith(".")) return null;
+  return `https://www.instagram.com/${handle}`;
+}
+
+/** The link itself, or null when there is no usable handle. */
+export function instagramHref(raw: string | null | undefined): string | null {
+  return normaliseInstagram(raw);
+}
+
 const FACEBOOK_HOST = /^(www\.|m\.|web\.|mbasic\.)?(facebook\.com|fb\.com|fb\.me|m\.me)\//i;
 const FACEBOOK_PATH = /^[A-Za-z0-9._%?=&/-]+$/;
 

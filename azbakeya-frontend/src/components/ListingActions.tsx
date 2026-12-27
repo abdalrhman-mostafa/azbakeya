@@ -7,14 +7,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { Modal } from "@/components/Modal";
-import { FacebookMark, WhatsAppMark } from "@/components/brand-icons";
+import { FacebookMark, InstagramMark, WhatsAppMark } from "@/components/brand-icons";
 import { ArrowForwardIcon, CheckIcon, FlagIcon, MessageIcon, SwapIcon } from "@/components/icons";
 import { useSession } from "@/components/session";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import type { BookListing, Seller } from "@/data/types";
 import type { ApiListing } from "@/lib/live";
-import { contactMessage, facebookHref, whatsAppHref } from "@/lib/contact";
+import { contactMessage, facebookHref, instagramHref, whatsAppHref } from "@/lib/contact";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { hrefFor } from "@/lib/i18n/locales";
 
@@ -117,14 +117,18 @@ function ContactDialog({
   // anyone without a session.
   const [fetchedContact, setFetchedContact] = useState<{
     sellerId: string;
-    contact: { whatsappNumber: string | null; facebookUrl: string | null };
+    contact: { whatsappNumber: string | null; facebookUrl: string | null; instagramHandle: string | null };
   } | null>(null);
   useEffect(() => {
     if (!open || !hydrated || !user) return;
     let live = true;
     // Per listing, not per account: a seller who gives one number for a book in Cairo and another
     // for one in Alexandria must not have the second overwrite the first for buyers.
-    apiGet<{ whatsappNumber: string | null; facebookUrl: string | null }>(`/api/contact/listings/${book.id}`)
+    apiGet<{
+      whatsappNumber: string | null;
+      facebookUrl: string | null;
+      instagramHandle: string | null;
+    }>(`/api/contact/listings/${book.id}`)
       .then((value) => {
         if (live && value) setFetchedContact({ sellerId: book.sellerId, contact: value });
       });
@@ -141,7 +145,8 @@ function ContactDialog({
 
   const waHref = contact ? whatsAppHref(contact.whatsappNumber, message) : null;
   const fbHref = contact ? facebookHref(contact.facebookUrl) : null;
-  const hasExternal = Boolean(waHref || fbHref);
+  const igHref = contact ? instagramHref(contact.instagramHandle) : null;
+  const hasExternal = Boolean(waHref || fbHref || igHref);
 
   async function messageOnAzbakeya() {
     setStarting(true);
@@ -303,6 +308,29 @@ function ContactDialog({
                 </span>
                 <span className="block truncate text-[12.5px] text-muted">
                   {seller.facebook?.replace(/^https:\/\/(www\.)?facebook\.com\//, "facebook.com/")}
+                </span>
+              </span>
+              <ArrowForwardIcon size={17} className="ml-auto text-muted" />
+            </a>
+          </li>
+        )}
+        {igHref && (
+          <li>
+            <a
+              href={igHref}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="flex items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
+            >
+              <span className="flex size-10 items-center justify-center border border-brown text-brown">
+                <InstagramMark size={19} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[14px] font-semibold text-brown">
+                  {tr("listing.instagramRow")}
+                </span>
+                <span className="block truncate text-[12.5px] text-muted">
+                  {igHref.replace(/^https:\/\/www\.instagram\.com\//, "instagram.com/")}
                 </span>
               </span>
               <ArrowForwardIcon size={17} className="ml-auto text-muted" />

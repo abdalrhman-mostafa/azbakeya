@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/format";
 import { fieldErrors } from "@/components/AuthForms";
 import { districtsOf } from "@/components/use-locations";
 import { ApiError, apiGet, apiMutate } from "@/lib/api";
-import { facebookHref, whatsAppHref } from "@/lib/contact";
+import { facebookHref, instagramHref, whatsAppHref } from "@/lib/contact";
 import type { Locations } from "@/lib/live-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { useLocale } from "@/lib/i18n/use-locale";
@@ -24,6 +24,7 @@ export interface ProfileUser {
   phone: string | null;
   whatsappNumber: string | null;
   facebookUrl: string | null;
+  instagramHandle: string | null;
   accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN";
   districtId: number | null;
   createdAt: string;
@@ -49,6 +50,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
     name: user.fullName,
     whatsapp: user.whatsappNumber ?? "",
     facebook: user.facebookUrl ?? "",
+    instagram: user.instagramHandle ?? "",
     governorate: currentGovernorate,
     district: currentDistrict?.name ?? "",
   });
@@ -108,6 +110,8 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
       next.whatsapp = t(locale, "prof.errPhone");
     if (form.facebook.trim() && !facebookHref(form.facebook))
       next.facebook = t(locale, "prof.facebookHint");
+    if (form.instagram.trim() && !instagramHref(form.instagram))
+      next.instagram = t(locale, "prof.instagramHint");
 
     const district = districts.find((d) => d.name === form.district);
     if (form.governorate && !district) next.district = t(locale, "prof.errDistrict");
@@ -122,6 +126,7 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
         // An empty string clears the field on the API; null would mean "leave it as it was".
         whatsappNumber: form.whatsapp.trim(),
         facebookUrl: form.facebook.trim(),
+        instagramHandle: form.instagram.trim(),
         districtId: district?.id ?? null,
       });
       await refresh();
@@ -316,7 +321,29 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
             )}
             {!errors.facebook && form.facebook.trim() && facebookHref(form.facebook) && (
               <p className="mt-1.5 text-[11.5px] text-muted">
-                Saved as {facebookHref(form.facebook)}.
+                {t(locale, "prof.savedAs")} {facebookHref(form.facebook)}.
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="profile-instagram" className={label}>{t(locale, "prof.instagram")}</label>
+            <input
+              id="profile-instagram"
+              name="instagram"
+              value={form.instagram}
+              onChange={(event) => setForm({ ...form, instagram: event.target.value })}
+              className={field}
+              placeholder={t(locale, "prof.instagramExample")}
+            />
+            {errors.instagram && (
+              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                {errors.instagram}
+              </p>
+            )}
+            {!errors.instagram && form.instagram.trim() && instagramHref(form.instagram) && (
+              <p className="mt-1.5 text-[11.5px] text-muted">
+                {t(locale, "prof.savedAs")} {instagramHref(form.instagram)}.
               </p>
             )}
           </div>

@@ -41,7 +41,10 @@ public static class ContactEndpoints
                     : listing.WhatsappNumber,
                 facebookUrl = string.IsNullOrWhiteSpace(listing.FacebookUrl)
                     ? profile.FacebookUrl
-                    : listing.FacebookUrl
+                    : listing.FacebookUrl,
+                // Instagram is the seller's account, never the listing's: a shop that runs one
+                // Instagram for all its stock should not have to paste it into every listing.
+                instagramHandle = profile.InstagramHandle
             });
         }).RequireAuthorization(Policies.VerifiedEmail)
           .RequireRateLimiting("seller-contact")
@@ -59,6 +62,7 @@ public static class ContactEndpoints
                 {
                     whatsappNumber = (string?)null,
                     facebookUrl = (string?)null,
+                    instagramHandle = (string?)null,
                     branches = Array.Empty<object>()
                 });
             }
@@ -69,6 +73,7 @@ public static class ContactEndpoints
             {
                 whatsappNumber = profile.WhatsappNumber,
                 facebookUrl = profile.FacebookUrl,
+                instagramHandle = profile.InstagramHandle,
                 branches = branches
                     .Where(b => !string.IsNullOrWhiteSpace(b.Phone))
                     .Select(b => new { id = b.Id, phone = b.Phone })

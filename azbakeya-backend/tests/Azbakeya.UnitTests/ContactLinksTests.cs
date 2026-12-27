@@ -155,4 +155,50 @@ public class ContactLinksTests
         Assert.Contains("still%20available", link);
         Assert.Null(ContactLinks.WhatsAppLink(null, "hello"));
     }
+
+    [Theory]
+    [InlineData("nour", "https://www.instagram.com/nour")]
+    [InlineData("@nour", "https://www.instagram.com/nour")]
+    [InlineData("nour.reads", "https://www.instagram.com/nour.reads")]
+    [InlineData("instagram.com/nour", "https://www.instagram.com/nour")]
+    [InlineData("https://instagram.com/nour/", "https://www.instagram.com/nour")]
+    [InlineData("https://www.instagram.com/nour?hl=en", "https://www.instagram.com/nour")]
+    [InlineData("  @nour.reads  ", "https://www.instagram.com/nour.reads")]
+    public void Instagram_Becomes_One_Canonical_Link(string input, string expected)
+    {
+        Assert.Equal(expected, ContactLinks.NormalizeInstagram(input));
+    }
+
+    [Theory]
+    [InlineData("facebook.com/nour")]          // another site, not a handle
+    [InlineData("example.com")]
+    [InlineData("https://www.facebook.com/nour")]
+    [InlineData("https://instagram.com/nour/p/abc")]  // a post, not a profile
+    [InlineData("nour reads")]                 // a space is not in Instagram's rule
+    [InlineData("nour!")]
+    [InlineData(".nour")]
+    [InlineData("nour.")]
+    [InlineData("averyveryverylongusernamethatgoesonandonandon")]  // over thirty
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public void Instagram_Refuses_What_Is_Not_A_Profile(string? input)
+    {
+        Assert.Null(ContactLinks.NormalizeInstagram(input));
+    }
+
+    [Theory]
+    [InlineData("nour")]
+    [InlineData("@nour")]
+    [InlineData("nour.reads_1")]
+    [InlineData("instagram.com/nour")]
+    [InlineData("https://www.instagram.com/nour")]
+    public void Every_Instagram_Value_Fits_The_Column_Constraint(string input)
+    {
+        // 034_instagram_contact.sql rejects anything else, so this must hold for every value written.
+        var canonical = ContactLinks.NormalizeInstagram(input);
+
+        Assert.NotNull(canonical);
+        Assert.Matches(@"^https://www\.instagram\.com/[A-Za-z0-9._]{1,30}$", canonical);
+    }
 }

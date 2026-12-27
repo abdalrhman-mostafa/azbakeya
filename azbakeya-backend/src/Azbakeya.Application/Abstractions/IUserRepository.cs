@@ -13,7 +13,8 @@ public sealed record PublicUserProfile(
     string? FacebookUrl,
     short? DistrictId,
     DateTimeOffset CreatedAt,
-    string? StoreName);
+    string? StoreName,
+    string? InstagramHandle);
 
 /// <summary>What happened when a Google identity met the user table.</summary>
 public enum GoogleLinkStatus
@@ -35,7 +36,7 @@ public interface IUserRepository
     Task<bool> EmailExistsAsync(string email, CancellationToken ct);
     Task<bool> PhoneExistsAsync(string phone, CancellationToken ct);
     Task<Guid> CreateAsync(NewUser user, CancellationToken ct);
-    Task UpdateProfileAsync(Guid userId, string fullName, string? whatsapp, string? facebook, short? districtId, CancellationToken ct);
+    Task UpdateProfileAsync(Guid userId, string fullName, string? whatsapp, string? facebook, string? instagram, short? districtId, CancellationToken ct);
     Task CreateBookstoreProfileAsync(Guid userId, string storeName, CancellationToken ct);
 
     /// <summary>The seller card a public page renders: name, store, contact, location.</summary>

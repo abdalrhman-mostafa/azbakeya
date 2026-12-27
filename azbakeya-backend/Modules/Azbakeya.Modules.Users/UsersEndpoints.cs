@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Azbakeya.Modules.Users;
 
-public sealed record ProfileUpdateRequest(string? FullName, string? WhatsappNumber, string? FacebookUrl, short? DistrictId);
+public sealed record ProfileUpdateRequest(string? FullName, string? WhatsappNumber, string? FacebookUrl, short? DistrictId, string? InstagramHandle = null);
 
 /// <summary>
 /// Closing your own account. The email is the deliberate act, typed out; the password is asked for
@@ -182,6 +182,7 @@ public static class UsersEndpoints
             var errors = new Dictionary<string, string[]>();
             var whatsapp = current.WhatsappNumber;
             var facebook = current.FacebookUrl;
+            var instagram = current.InstagramHandle;
 
             if (request.WhatsappNumber is not null)
             {
@@ -209,9 +210,22 @@ public static class UsersEndpoints
                     };
             }
 
+            if (request.InstagramHandle is not null)
+            {
+                instagram = string.IsNullOrWhiteSpace(request.InstagramHandle)
+                    ? null
+                    : ContactLinks.NormalizeInstagram(request.InstagramHandle);
+
+                if (!string.IsNullOrWhiteSpace(request.InstagramHandle) && instagram is null)
+                    errors["instagramHandle"] = new[]
+                    {
+                        "Paste your profile link (instagram.com/your.name) or just your username."
+                    };
+            }
+
             if (errors.Count > 0) return Results.ValidationProblem(errors);
 
-            await repo.UpdateProfileAsync(userId, fullName, whatsapp, facebook, request.DistrictId ?? current.DistrictId, ct);
+            await repo.UpdateProfileAsync(userId, fullName, whatsapp, facebook, instagram, request.DistrictId ?? current.DistrictId, ct);
             return Results.NoContent();
         }).RequireAuthorization().WithName("UpdateProfile");
 

@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { t } from "@/lib/i18n/dictionary";
 import { useEffect, useState } from "react";
-import { FacebookMark, WhatsAppMark } from "@/components/brand-icons";
+import { FacebookMark, InstagramMark, WhatsAppMark } from "@/components/brand-icons";
 import { useSession } from "@/components/session";
 import { apiGet, apiMutate } from "@/lib/api";
 import { useRouter } from "next/navigation";
-import { facebookHref, whatsAppHref } from "@/lib/contact";
+import { facebookHref, instagramHref, whatsAppHref } from "@/lib/contact";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
 import { hrefFor } from "@/lib/i18n/locales";
 
@@ -22,6 +22,7 @@ import { hrefFor } from "@/lib/i18n/locales";
 type Contact = {
   whatsappNumber: string | null;
   facebookUrl: string | null;
+  instagramHandle: string | null;
   branches: { id: string; phone: string | null }[];
 };
 
@@ -100,6 +101,7 @@ export function SellerContact({
 
   const waHref = contact ? whatsAppHref(contact.whatsappNumber) : null;
   const fbHref = contact ? facebookHref(contact.facebookUrl) : null;
+  const igHref = contact ? instagramHref(contact.instagramHandle) : null;
 
   if (!contact && failed) {
     return (
@@ -118,8 +120,8 @@ export function SellerContact({
     );
   }
 
-  if (!waHref && !fbHref) {
-    // No phone number and no Facebook page is not the same as unreachable: a seller with neither still
+  if (!waHref && !fbHref && !igHref) {
+    // No phone number, no Facebook page and no Instagram is not the same as unreachable: a seller with neither still
     // has a thread here, so the profile offers Message instead of telling the reader to go and open a
     // listing first. The name sits inside the sentence, and it can be in the other script from the one
     // the reader is in, so it is isolated and the sentence's own direction places the full stop.
@@ -164,6 +166,17 @@ export function SellerContact({
         >
           <FacebookMark size={16} />
           Facebook
+        </a>
+      )}
+      {igHref && (
+        <a
+          href={igHref}
+          target="_blank"
+          rel="noreferrer noopener"
+          className={cx(pillBase, pillSize.md, pill.outline, "w-full justify-center sm:w-auto sm:flex-1")}
+        >
+          <InstagramMark size={16} />
+          Instagram
         </a>
       )}
       <MessageSeller sellerId={sellerId} />

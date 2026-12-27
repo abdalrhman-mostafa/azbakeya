@@ -10,6 +10,7 @@ public sealed class UserRepository : IUserRepository
         id, full_name AS FullName, email, phone, password_hash AS PasswordHash,
         account_type AS AccountType, account_status AS AccountStatus, district_id AS DistrictId,
         avatar_url AS AvatarUrl, whatsapp_number AS WhatsappNumber, facebook_url AS FacebookUrl,
+        instagram_handle AS InstagramHandle,
         email_verified_at AS EmailVerifiedAt, created_at AS CreatedAt,
         onboarding_completed_at AS OnboardingCompletedAt, preferred_language AS PreferredLanguage
         """;
@@ -76,7 +77,7 @@ public sealed class UserRepository : IUserRepository
         });
     }
 
-    public async Task UpdateProfileAsync(Guid userId, string fullName, string? whatsapp, string? facebook, short? districtId, CancellationToken ct)
+    public async Task UpdateProfileAsync(Guid userId, string fullName, string? whatsapp, string? facebook, string? instagram, short? districtId, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
         await db.ExecuteAsync("""
@@ -84,10 +85,11 @@ public sealed class UserRepository : IUserRepository
                set full_name = @fullName,
                    whatsapp_number = @whatsapp,
                    facebook_url = @facebook,
+                   instagram_handle = @instagram,
                    district_id = @districtId,
                    updated_at = now()
              where id = @userId
-            """, new { userId, fullName, whatsapp, facebook, districtId });
+            """, new { userId, fullName, whatsapp, facebook, instagram, districtId });
     }
 
     public async Task CreateBookstoreProfileAsync(Guid userId, string storeName, CancellationToken ct)
@@ -111,6 +113,7 @@ public sealed class UserRepository : IUserRepository
                    bp.bio                       as Bio,
                    u.whatsapp_number            as WhatsappNumber,
                    u.facebook_url               as FacebookUrl,
+                   u.instagram_handle           as InstagramHandle,
                    u.district_id                as DistrictId,
                    u.created_at                 as CreatedAt,
                    bp.store_name                as StoreName
@@ -284,6 +287,7 @@ public sealed class UserRepository : IUserRepository
         public string? AvatarUrl { get; init; }
         public string? WhatsappNumber { get; init; }
         public string? FacebookUrl { get; init; }
+        public string? InstagramHandle { get; init; }
         public DateTimeOffset? EmailVerifiedAt { get; init; }
         public DateTimeOffset CreatedAt { get; init; }
         public DateTimeOffset? OnboardingCompletedAt { get; init; }
@@ -302,6 +306,7 @@ public sealed class UserRepository : IUserRepository
             AvatarUrl = AvatarUrl,
             WhatsappNumber = WhatsappNumber,
             FacebookUrl = FacebookUrl,
+            InstagramHandle = InstagramHandle,
             EmailVerifiedAt = EmailVerifiedAt,
             CreatedAt = CreatedAt,
             OnboardingCompletedAt = OnboardingCompletedAt,
@@ -318,13 +323,14 @@ public sealed class UserRepository : IUserRepository
         public string? Bio { get; init; }
         public string? WhatsappNumber { get; init; }
         public string? FacebookUrl { get; init; }
+        public string? InstagramHandle { get; init; }
         public short? DistrictId { get; init; }
         public DateTimeOffset CreatedAt { get; init; }
         public string? StoreName { get; init; }
 
         public PublicUserProfile ToPublic() => new(
             Id, DisplayName, AccountType, Verified, Bio, WhatsappNumber, FacebookUrl,
-            DistrictId, CreatedAt, StoreName);
+            DistrictId, CreatedAt, StoreName, InstagramHandle);
     }
 
     public async Task<bool> CloseAccountAsync(Guid userId, DateTimeOffset now, CancellationToken ct)

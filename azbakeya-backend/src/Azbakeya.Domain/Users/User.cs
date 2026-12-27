@@ -13,6 +13,7 @@ public sealed record User
     public string? AvatarUrl { get; init; }
     public string? WhatsappNumber { get; init; }
     public string? FacebookUrl { get; init; }
+    public string? InstagramHandle { get; init; }
     public DateTimeOffset? EmailVerifiedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 

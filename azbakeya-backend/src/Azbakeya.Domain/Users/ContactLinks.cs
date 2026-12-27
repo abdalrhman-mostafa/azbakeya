@@ -82,6 +82,50 @@ public static partial class ContactLinks
     /// site, and anything that is not a profile - a bare domain, a post, a photo, a reel, a group, a
     /// share link - is refused rather than rewritten into a wrong profile.
     /// </summary>
+    /// <summary>The one shape the instagram_handle column keeps.</summary>
+    public const string InstagramRoot = "https://www.instagram.com/";
+
+    /// <summary>
+    /// "nour", "@nour", "instagram.com/nour" and "https://www.instagram.com/nour/" all become one
+    /// canonical link. Instagram's own rule for a username is letters, digits, dots and underscores,
+    /// up to thirty, and not starting or ending with a dot - so the same rule is the guard here. A
+    /// value that names another site returns null rather than being turned into an Instagram link
+    /// that goes nowhere.
+    /// </summary>
+    public static string? NormalizeInstagram(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+
+        var value = raw.Trim();
+        string handle;
+
+        if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("www.instagram.com/", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("instagram.com/", StringComparison.OrdinalIgnoreCase))
+        {
+            var url = value.Contains("://", StringComparison.Ordinal) ? value : "https://" + value;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
+            if (uri.Scheme is not ("http" or "https")) return null;
+            var host = uri.Host.ToLowerInvariant();
+            if (host is not ("instagram.com" or "www.instagram.com" or "m.instagram.com")) return null;
+            handle = uri.GetComponents(UriComponents.Path, UriFormat.Unescaped).Trim('/');
+            if (handle.Contains('/')) return null;
+        }
+        else
+        {
+            handle = value.TrimStart('@').Trim('/');
+            if (OtherSiteEnding().IsMatch(handle)) return null;
+        }
+
+        if (!InstagramHandle().IsMatch(handle)) return null;
+        if (handle.StartsWith('.') || handle.EndsWith('.')) return null;
+        return InstagramRoot + handle;
+    }
+
+    [GeneratedRegex(@"^[A-Za-z0-9._]{1,30}$")]
+    private static partial Regex InstagramHandle();
+
     public static string? NormalizeFacebook(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
