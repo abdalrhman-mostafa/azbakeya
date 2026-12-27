@@ -221,6 +221,9 @@ services:
       CONTACT_FACEBOOK: ${CONTACT_FACEBOOK:-https://www.facebook.com/profile.php?id=61598200014186}
       # The account he made on 27 December, for the same reason as the page above.
       CONTACT_INSTAGRAM: ${CONTACT_INSTAGRAM:-https://www.instagram.com/azbakeya.eg/}
+      # Search Console's verification token for the site. Empty prints no tag at all; set it in
+      # .env and the meta tag appears on the next page load, with no rebuild.
+      GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
       # The public half of the same VAPID pair the API signs with. Read when a page is rendered, not
       # baked into the image, so rotating the pair needs a restart and no rebuild. Empty means the
       # opt-in row is not offered at all.

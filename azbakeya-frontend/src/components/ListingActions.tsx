@@ -1,6 +1,7 @@
 "use client";
 
 import { ApiError, apiGet, apiMutate } from "@/lib/api";
+import { track } from "@/lib/analytics";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -227,6 +228,7 @@ function ContactDialog({
           <li>
             <a
               href={waHref}
+              onClick={() => track("contact_seller_click", { channel: "whatsapp", listing_id: book.id })}
               target="_blank"
               rel="noreferrer noopener"
               className="flex min-h-11 items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
@@ -254,7 +256,10 @@ function ContactDialog({
             ) : user ? (
               <button
                 type="button"
-                onClick={() => void messageOnAzbakeya()}
+                onClick={() => {
+                  track("contact_seller_click", { channel: "azbakeya", listing_id: book.id });
+                  void messageOnAzbakeya();
+                }}
                 disabled={starting}
                 className="flex min-h-11 w-full items-center gap-3 bg-cream px-4 py-4 text-left transition-colors duration-[140ms] ease-out hover:bg-oatmeal disabled:opacity-60"
               >
@@ -295,6 +300,7 @@ function ContactDialog({
           <li>
             <a
               href={fbHref}
+              onClick={() => track("contact_seller_click", { channel: "facebook", listing_id: book.id })}
               target="_blank"
               rel="noreferrer noopener"
               className="flex items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"
@@ -318,6 +324,7 @@ function ContactDialog({
           <li>
             <a
               href={igHref}
+              onClick={() => track("contact_seller_click", { channel: "instagram", listing_id: book.id })}
               target="_blank"
               rel="noreferrer noopener"
               className="flex items-center gap-3 bg-cream px-4 py-4 transition-colors duration-[140ms] ease-out hover:bg-oatmeal"

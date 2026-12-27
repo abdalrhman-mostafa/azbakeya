@@ -7,6 +7,7 @@ import { BookLookup } from "@/components/BookLookup";
 import type { BookCandidate } from "@/app/lookup/books/route";
 import { CheckIcon, ChevronDownIcon, ScanIcon, SearchIcon, UploadIcon, XIcon } from "@/components/icons";
 import { ApiError, apiMutate } from "@/lib/api";
+import { track } from "@/lib/analytics";
 import {
   FIELD_IDS,
   firstInvalidField,
@@ -765,6 +766,8 @@ export function SellForm({
       const publishingNow = action === "publish" && listingId && (isNew || existing?.status === "Draft");
       if (publishingNow) {
         await apiMutate(`/api/listings/${listingId}/status`, "POST", { status: "ACTIVE" });
+        // Only once the API has said the listing is live: a save that failed is not a publication.
+        if (listingId) track("listing_published", { listing_id: listingId });
       }
 
       if (draftKey) {

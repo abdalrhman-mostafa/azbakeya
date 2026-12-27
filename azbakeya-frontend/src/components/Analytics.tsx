@@ -3,34 +3,71 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
+import {
+  GA_MEASUREMENT_ID,
+  countsPageView,
+  enableTracking,
+  pageViewFields,
+  tagReady,
+  track,
+} from "@/lib/analytics";
+
 /**
- * GoatCounter: one page view, no cookie and no identifier beyond what the service counts by itself.
+ * The two things the site counts with, in one place: GoatCounter and Google Analytics 4.
  *
- * The gate is the whole point of this file. The script is added from the browser, and only when all
- * three hold: the page is on the real domain, it is not an admin page, and the browser is not driven
- * by automation. That last one is what keeps our own noise out of his numbers: the verification
- * journeys run in a real Chrome against the live site, and every automation sets `navigator.webdriver`,
- * so their visits never reach GoatCounter, while a reader's do.
+ * GoatCounter: one page view, no cookie and no identifier beyond what the service counts by itself.
+ * It is added from the browser and stays loaded for the visit; the service reads the address off
+ * each document it is in.
+ *
+ * GA4: the same gate (see `lib/analytics.ts`), but a page view is sent by hand on every navigation,
+ * because the reader moves between pages without a document load. The tag's own first-load call is
+ * switched off (`send_page_view: false`) and replaced by that event, so a visit is counted once per
+ * page in both languages rather than once per document.
  */
-const SITE = "azbakeya.com";
 const ENDPOINT = "https://azbakeya.goatcounter.com/count";
 const SCRIPT = "https://gc.zgo.at/count.js";
+const GA_SCRIPT = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
 
 export function Analytics() {
   const pathname = usePathname();
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (window.location.hostname !== SITE) return; // localhost, a preview, CI
-    if (navigator.webdriver) return; // the verification journeys and any other automation
-    if (pathname.startsWith("/admin")) return; // the admin surface stays uncounted
-    if (document.querySelector(`script[src="${SCRIPT}"]`)) return;
+    if (!countsPageView({ hostname: window.location.hostname, webdriver: !!navigator.webdriver, pathname })) return;
 
-    const script = document.createElement("script");
-    script.async = true;
-    script.src = SCRIPT;
-    script.dataset.goatcounter = ENDPOINT;
-    document.head.appendChild(script);
+    // From here on the page may report events; before this nothing is collected at all.
+    enableTracking();
+
+    if (!window.gtag) {
+      // The tag's own queue, in the shape gtag.js reads: the standard snippet pushes the `arguments`
+      // object, not an array, and an entry it does not recognise is dropped without a word. Pushed
+      // as an array, the config never took: gtag.js loaded, created no client id, set no cookie and
+      // sent no page view at all.
+      const queue: unknown[] = (window.dataLayer = window.dataLayer ?? []);
+      window.gtag = function gtag() {
+        // eslint-disable-next-line prefer-rest-params -- gtag.js reads the snippet's `arguments` object, not an array
+        queue.push(arguments);
+      };
+      window.gtag("js", new Date());
+      window.gtag("config", GA_MEASUREMENT_ID, { send_page_view: false });
+
+      const script = document.createElement("script");
+      script.async = true;
+      script.src = GA_SCRIPT;
+      // What was counted while the tag was still downloading is sent once it can be.
+      script.onload = () => tagReady();
+      document.head.appendChild(script);
+    }
+
+    track(
+      "page_view",
+      pageViewFields({
+        pathname,
+        search: window.location.search,
+        href: window.location.href,
+        title: document.title,
+      }),
+    );
   }, [pathname]);
 
   return null;

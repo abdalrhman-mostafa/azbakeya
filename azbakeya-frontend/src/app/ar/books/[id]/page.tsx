@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookGallery } from "@/components/BookGallery";
+import { BookView } from "@/components/AnalyticsEvents";
 import {
   ConditionBadge,
   ListingTypeBadge,
@@ -125,6 +126,7 @@ export default async function ArabicBookPage({
 
   return (
     <div className="shell section pb-24">
+      <BookView listingId={book.id} />
       <JsonLd
         data={[
           bookJsonLd(book, seller.name, "ar"),

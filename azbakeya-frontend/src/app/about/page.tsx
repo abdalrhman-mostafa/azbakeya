@@ -166,6 +166,10 @@ export default function AboutPage() {
           are visible only to moderators, and a seller is never told who reported
           them.
         </p>
+        <p className="mt-2 text-[13.5px] leading-relaxed text-taupe">
+          We use Google Analytics cookies to see which pages get visited, and that
+          data is not sold.
+        </p>
       </section>
     </div>
   );

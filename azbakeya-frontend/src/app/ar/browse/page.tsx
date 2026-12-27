@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Catalogue } from "@/components/Catalogue";
+import { SearchEvent } from "@/components/AnalyticsEvents";
 import { CatalogueViewToggle } from "@/components/CatalogueView";
 import { EmptyState } from "@/components/EmptyState";
 import { Filters, FiltersButton } from "@/components/Filters";
@@ -170,6 +171,7 @@ export default async function ArabicBrowsePage({
 
   return (
     <div className="shell section phone-section pb-16">
+      <SearchEvent query={filters.q ?? ""} results={live.total} where="catalogue" />
       <div className="max-w-[600px]">
         <h1 className="t-h1 text-brown">تصفّح الكتب</h1>
         <p className="t-prose mt-3 text-brown-2">

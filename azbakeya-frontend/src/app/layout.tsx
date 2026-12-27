@@ -16,6 +16,15 @@ import { FavoritesProvider } from "@/components/favorites-store";
 import { NotificationsProvider } from "@/components/notifications-store";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/seo";
 
+/**
+ * Search Console's proof that the site is ours. The token comes from the host's environment and the
+ * tag is printed only when one is set, so a deployment that has none serves no empty meta tag.
+ */
+function siteVerification(): Metadata["verification"] {
+  const google = process.env.GOOGLE_SITE_VERIFICATION?.trim();
+  return google ? { google } : undefined;
+}
+
 /** One card for every page that does not draw its own: a link to the site shows the shop, not a blank box. */
 const OG_IMAGE = "/og/azbakeya.png";
 
@@ -27,6 +36,7 @@ export const metadata: Metadata = {
   description:
     "Azbakeya is Egypt's second-hand book marketplace. Discover pre-loved books, contact sellers directly, and list your own books for free.",
   metadataBase: new URL("https://azbakeya.com"),
+  verification: siteVerification(),
   openGraph: {
     title: "Azbakeya — Give Books a Second Life",
     description:

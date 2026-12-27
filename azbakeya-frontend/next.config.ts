@@ -12,8 +12,10 @@ import type { NextConfig } from "next";
  *   - a CSP that keeps script, connect, font and frame sources on this origin.
  *
  * `script-src` has to allow inline scripts because Next inlines its own bootstrap and hydration
- * data into the HTML. Everything else stays same-origin: the site loads no third-party script, no
- * external font (the woff2 files are served from /fonts) and no external stylesheet.
+ * data into the HTML. Apart from that the site loads exactly two scripts from outside this origin,
+ * both of them analytics and both named here one by one: GoatCounter (gc.zgo.at) and Google
+ * Analytics 4 (www.googletagmanager.com). No other third-party script, no external font (the woff2
+ * files are served from /fonts) and no external stylesheet is allowed.
  *
  * `script-src` also has to allow `eval` while the dev server runs: React's development build
  * reconstructs callstacks through `eval`, and without it every page throws "eval() is not supported
@@ -30,17 +32,19 @@ function securityHeaders(): { key: string; value: string }[] {
   const contentSecurityPolicy = [
     "default-src 'self'",
     production
-      ? "script-src 'self' 'unsafe-inline' https://gc.zgo.at"
-      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://gc.zgo.at",
+      ? "script-src 'self' 'unsafe-inline' https://gc.zgo.at https://www.googletagmanager.com"
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://gc.zgo.at https://www.googletagmanager.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     // The dev server's hot reload talks over a websocket on this origin; the built site does not.
     // Sentry's browser SDK sends its events to the project's own ingestion host, which is a
-    // different origin from this one, so that host is named here and nothing else is.
+    // different origin from this one, so that host is named here. GA4 posts each page view to a
+    // collector on google-analytics.com and loads the tag itself from googletagmanager.com, so
+    // those two hosts are named as well. Nothing else leaves this origin.
     production
-      ? "connect-src 'self' https://o4512663496163328.ingest.de.sentry.io https://azbakeya.goatcounter.com"
-      : "connect-src 'self' ws: wss: https://o4512663496163328.ingest.de.sentry.io https://azbakeya.goatcounter.com",
+      ? "connect-src 'self' https://o4512663496163328.ingest.de.sentry.io https://azbakeya.goatcounter.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com"
+      : "connect-src 'self' ws: wss: https://o4512663496163328.ingest.de.sentry.io https://azbakeya.goatcounter.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com",
     "media-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

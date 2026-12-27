@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BookCard } from "@/components/BookCard";
+import { SearchEvent } from "@/components/AnalyticsEvents";
 import { FollowStore } from "@/components/FollowStore";
 import { ShopSearch } from "@/components/ShopSearch";
 import { SellerBranches, SellerContact } from "@/components/SellerContact";
@@ -70,6 +71,7 @@ export function Storefront({
 
   return (
     <div className="shell section pb-24">
+      <SearchEvent query={query} results={total} where="shop" />
       <JsonLd
         data={[
           {
