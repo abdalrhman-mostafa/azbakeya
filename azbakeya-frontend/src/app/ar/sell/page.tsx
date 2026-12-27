@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { SellForm } from "@/components/SellForm";
+import { SellSitting } from "@/components/SellSitting";
 import { VerifyEmailNotice } from "@/components/VerifyEmailNotice";
 import { apiGetServer } from "@/lib/api-server";
 import { liveGenres, liveListing } from "@/lib/live";
@@ -47,6 +47,11 @@ export default async function ArabicSellPage({
   const editing = editingId ? await liveListing(editingId) : null;
   const refused = Boolean(editingId) && (!editing || editing.sellerId !== me?.user.id);
 
+  // How many books this seller has published right now, beside the queue. A count, not a ceiling:
+  // there is no cap on publishing, so it is information the seller can read and nothing blocks on.
+  const mine = await apiGetServer<{ items: { status?: string }[] }>("/api/listings/mine?pageSize=100");
+  const liveCount = (mine?.items ?? []).filter((item) => item.status === "ACTIVE").length;
+
   return (
     <div className="mx-auto max-w-[860px] px-4 py-10 sm:px-6">
       <h1 className={pageTitle}>{editing ? "تعديل العرض" : "اعرض كتابك"}</h1>
@@ -85,8 +90,9 @@ export default async function ArabicSellPage({
           <VerifyEmailNotice className="mt-6" />
 
           <div className="mt-6">
-            <SellForm
+            <SellSitting
               initial={editing ?? undefined}
+              liveCount={liveCount}
               locations={locations}
               genres={genres}
               contact={{

@@ -112,3 +112,38 @@ export async function publishQueue(
 
   return { items: current, published, stoppedAt: null };
 }
+
+/** The event a same-tab write fires: `storage` only reaches the other tabs. */
+export const QUEUE_EVENT = "azbakeya:sell-queue";
+
+/**
+ * The queue as the page reads it.
+ *
+ * `useSyncExternalStore` rather than a state copied out of storage in an effect: the server has no
+ * session storage, so its snapshot is empty and the first paint cannot disagree with the browser.
+ */
+export function queueSnapshot(): string {
+  try {
+    return window.sessionStorage.getItem(QUEUE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function subscribeQueue(onChange: () => void): () => void {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(QUEUE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(QUEUE_EVENT, onChange);
+  };
+}
+
+export function saveQueue(items: QueueBook[]): void {
+  try {
+    window.sessionStorage.setItem(QUEUE_KEY, writeQueue(items));
+  } catch {
+    // A browser that refuses storage still has the drafts: they are rows on the server.
+  }
+  window.dispatchEvent(new Event(QUEUE_EVENT));
+}

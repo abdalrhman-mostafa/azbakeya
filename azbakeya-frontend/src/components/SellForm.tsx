@@ -8,6 +8,7 @@ import type { BookCandidate } from "@/app/lookup/books/route";
 import { CheckIcon, ChevronDownIcon, ScanIcon, SearchIcon, UploadIcon, XIcon } from "@/components/icons";
 import { ApiError, apiMutate } from "@/lib/api";
 import { track } from "@/lib/analytics";
+import type { QueueBook } from "@/lib/sell-queue";
 import {
   FIELD_IDS,
   firstInvalidField,
@@ -167,6 +168,9 @@ export function SellForm({
   genres,
   contact,
   homeDistrictId,
+  queueCount,
+  onSaved,
+  onOpenQueue,
 }: {
   /**
    * The seller's own listing when this is the edit page. The page loads it and refuses one that
@@ -180,10 +184,12 @@ export function SellForm({
   contact?: { whatsapp: string | null; facebook: string | null };
   /** The district on the seller's own account, which is where most of their books are. */
   homeDistrictId?: number | null;
-  /**
-   * How many books this account may keep published, and how many it has. Shown before the form,
-   * because a ceiling a seller only meets at the end of a form is a refusal they cannot plan for.
-   */
+  /** How many books the sitting still has to publish. Undefined means there is no queue here. */
+  queueCount?: number;
+  /** Told about every book this form saved, so the sitting can keep it in its list. */
+  onSaved?: (book: QueueBook) => void;
+  /** Takes the seller to the queue, without leaving the page. */
+  onOpenQueue?: () => void;
 }) {
   const locale = useLocale();
   const tr = (id: StringId) => t(locale, id);
@@ -780,6 +786,18 @@ export function SellForm({
       setPhotoFailures(failures);
       setSavedListingId(listingId ?? null);
       setPublished(action === "save" ? "saved" : action === "draft" ? "draft" : "live");
+      // A new book joins the sitting the moment the server has it. An edit does not: editing is not
+      // adding, and a book already in the list is not added twice.
+      if (!existing && listingId) {
+        onSaved?.({
+          id: listingId,
+          title: form.title.trim(),
+          coverUrl: form.coverUrl.trim() || null,
+          priceEgp: exchangeOnly ? null : Number(form.price) || null,
+          condition: form.condition,
+          status: action === "publish" ? "published" : "draft",
+        });
+      }
       router.refresh();
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -879,6 +897,13 @@ export function SellForm({
             href="/dashboard"
             className={cx(pillBase, pillSize.md, pill.lavender)}
           >{tr("sell.goDashboard")}</Link>
+          {queueCount !== undefined && queueCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenQueue?.()}
+              className={cx(pillBase, pillSize.md, pill.lavender)}
+            >{tr("sell.queueOpen").replace("{n}", String(queueCount))}</button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -887,9 +912,18 @@ export function SellForm({
               setPhotos([]);
               setPhotoFailures([]);
               setForm({ ...form, title: "", author: "", isbn: "", description: "", price: "" });
+              // The next book starts blank, and the browser's copy of the last one goes with it:
+              // otherwise a reload a moment later would put the finished book back in the form.
+              if (draftKey) {
+                try {
+                  window.localStorage.removeItem(draftKey);
+                } catch {
+                  // Storage turned off: the form still works.
+                }
+              }
             }}
-            className={cx(pillBase, pillSize.md, pill.oatmeal)}
-          >{tr("sell.listAnother")}</button>
+            className={cx(pillBase, pillSize.md, queueCount === undefined ? pill.oatmeal : pill.accent)}
+          >{queueCount === undefined ? tr("sell.listAnother") : tr("sell.addAnother")}</button>
         </div>
       </div>
     );
