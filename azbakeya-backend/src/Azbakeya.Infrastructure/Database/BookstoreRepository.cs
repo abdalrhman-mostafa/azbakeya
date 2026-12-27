@@ -41,8 +41,82 @@ public sealed class BookstoreRepository : IBookstoreRepository
     public async Task<BookstoreProfile?> GetProfileBySlugAsync(string slug, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
-        return await db.QuerySingleOrDefaultAsync<BookstoreProfile>(
+        var current = await db.QuerySingleOrDefaultAsync<BookstoreProfile>(
             $"select {ProfileColumns} from auth.bookstore_profiles where slug = @slug", new { slug });
+        if (current is not null) return current;
+
+        // An address the shop has left behind still finds the shop: the page it lands on redirects to
+        // the current one, so a sticker printed last year is not a dead end.
+        return await db.QuerySingleOrDefaultAsync<BookstoreProfile>($"""
+            select {ProfileColumns} from auth.bookstore_profiles p
+              join auth.store_slug_history h on h.user_id = p.user_id
+             where h.slug = @slug
+            """, new { slug });
+    }
+
+    public async Task<bool> IsSlugFreeAsync(string slug, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return !await db.ExecuteScalarAsync<bool>("""
+            select exists (select 1 from auth.bookstore_profiles where slug = @slug)
+                or exists (select 1 from auth.store_slug_history where slug = @slug)
+            """, new { slug });
+    }
+
+    public async Task<string> SuggestSlugAsync(string slug, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var baseSlug = Slugify(slug);
+        for (var n = 2; n < 500; n++)
+        {
+            var candidate = $"{baseSlug}-{n}";
+            if (await IsSlugFreeAsync(candidate, ct)) return candidate;
+        }
+        return $"{baseSlug}-{Guid.NewGuid().ToString("N")[..6]}";
+    }
+
+    public async Task<bool> HasChangedSlugAsync(Guid userId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteScalarAsync<bool>(
+            "select slug_changed_at is not null from auth.bookstore_profiles where user_id = @userId",
+            new { userId });
+    }
+
+    public string NormaliseSlug(string slug) => Slugify(slug);
+
+    public async Task<SlugChange> ChangeSlugAsync(Guid userId, string slug, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        using var tx = db.BeginTransaction();
+
+        // The row is locked first: two saves of the same address at once would otherwise both read
+        // "free" and one would lose on the unique index instead of being told plainly.
+        var row = await db.QuerySingleOrDefaultAsync<(string? Slug, DateTimeOffset? ChangedAt)>("""
+            select slug as Slug, slug_changed_at as ChangedAt
+              from auth.bookstore_profiles where user_id = @userId for update
+            """, new { userId }, tx);
+        if (row.Slug is null) return SlugChange.NoShop;
+        if (string.Equals(row.Slug, slug, StringComparison.Ordinal)) return SlugChange.Unchanged;
+        if (row.ChangedAt is not null) return SlugChange.AlreadyChanged;
+
+        var free = await db.ExecuteScalarAsync<bool>("""
+            select not exists (select 1 from auth.bookstore_profiles where slug = @slug)
+               and not exists (select 1 from auth.store_slug_history where slug = @slug)
+            """, new { slug }, tx);
+        if (!free) return SlugChange.Taken;
+
+        await db.ExecuteAsync("""
+            insert into auth.store_slug_history (slug, user_id) values (@slug, @userId)
+            on conflict (slug) do nothing
+            """, new { slug = row.Slug, userId }, tx);
+        await db.ExecuteAsync("""
+            update auth.bookstore_profiles
+               set slug = @slug, slug_changed_at = now()
+             where user_id = @userId
+            """, new { slug, userId }, tx);
+        tx.Commit();
+        return SlugChange.Changed;
     }
 
     public async Task<BookstoreProfile> UpsertProfileAsync(Guid userId, string storeName, string? bio, CancellationToken ct)

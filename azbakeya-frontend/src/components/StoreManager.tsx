@@ -1,13 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { CheckIcon, PlusIcon, SpinnerIcon, TrashIcon } from "@/components/icons";
 import { fieldErrors } from "@/components/AuthForms";
 import { useShake } from "@/lib/motion";
 import { useSession } from "@/components/session";
 import { districtsOf } from "@/components/use-locations";
-import { apiMutate } from "@/lib/api";
+import { ApiError, apiGet, apiMutate } from "@/lib/api";
 import { normalisePhone } from "@/lib/phone";
 import type { Locations } from "@/lib/live-locations";
 import { workingHoursPayload, workingHoursText, type ApiBranch } from "@/lib/store-hours";
@@ -59,6 +59,62 @@ export function StoreManager({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  // The shop's short address. It is shown before it is changed, and checked as it is typed, so the
+  // shop never presses save to find out the address is taken.
+  const [handle, setHandle] = useState<{ slug: string; canChange: boolean } | null>(null);
+  const [handleDraft, setHandleDraft] = useState("");
+  const [handleCheck, setHandleCheck] = useState<{ slug: string; available: boolean; suggestion: string | null } | null>(null);
+  const [handleState, setHandleState] = useState<"idle" | "saving" | "saved">("idle");
+  const [handleError, setHandleError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    apiGet<{ slug: string; canChange: boolean }>("/api/bookstores/me/slug").then((answer) => {
+      if (!live || !answer) return;
+      setHandle(answer);
+      setHandleDraft(answer.slug ?? "");
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // Typing is checked after a pause, not on every keystroke.
+  useEffect(() => {
+    if (!handle || !handleDraft || handleDraft === handle.slug) {
+      setHandleCheck(null);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      apiGet<{ slug: string; available: boolean; suggestion: string | null }>(
+        `/api/bookstores/slug-available?slug=${encodeURIComponent(handleDraft)}`,
+      ).then((answer) => {
+        if (live && answer) setHandleCheck(answer);
+      });
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [handleDraft, handle]);
+
+  async function saveHandle() {
+    if (!handle || handleState === "saving") return;
+    setHandleState("saving");
+    setHandleError(null);
+    try {
+      const answer = await apiMutate<{ slug: string }>("/api/bookstores/me/slug", "PUT", { slug: handleDraft });
+      setHandle({ slug: answer.slug, canChange: false });
+      setHandleDraft(answer.slug);
+      setHandleState("saved");
+      router.refresh();
+    } catch (cause) {
+      setHandleError(cause instanceof ApiError ? cause.message : tr("reserve.error"));
+      setHandleState("idle");
+    }
+  }
 
   const [branches, setBranches] = useState<ApiBranch[]>(initialBranches);
   const [draft, setDraft] = useState(EMPTY_BRANCH);
@@ -304,6 +360,63 @@ export function StoreManager({
           )}
         </div>
       </section>
+
+      {handle && (
+        <section className="border border-rule bg-white p-5">
+          <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("store.handle")}</h2>
+          <p className="mt-1.5 text-[13px] text-taupe">
+            {tr("store.handleHint").replace("{slug}", handle.slug)}
+          </p>
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <span className="text-[13px] text-taupe" dir="ltr">
+              azbakeya.com/s/
+            </span>
+            <input
+              value={handleDraft}
+              onChange={(event) => {
+                setHandleDraft(event.target.value);
+                setHandleState("idle");
+              }}
+              disabled={!handle.canChange}
+              dir="ltr"
+              aria-label={tr("store.handle")}
+              placeholder={tr("store.handlePlaceholder")}
+              className={cx(field, "flex-1 text-start disabled:opacity-60")}
+            />
+            <button
+              type="button"
+              onClick={() => void saveHandle()}
+              disabled={!handle.canChange || handleDraft === handle.slug || handleState === "saving"}
+              className={cx(pillBase, pillSize.md, pill.accent, "disabled:opacity-50")}
+            >
+              {handleState === "saving" ? tr("store.handleSaving") : tr("store.handleSave")}
+            </button>
+          </div>
+          {!handle.canChange && (
+            <p className="mt-2 text-[12.5px] text-taupe">{tr("store.handleOneChange")}</p>
+          )}
+          {handle.canChange && handleCheck && handleCheck.slug !== handle.slug && (
+            <p className={cx("mt-2 text-[12.5px]", handleCheck.available ? "text-sage-ink" : "text-accent")}>
+              {handleCheck.available
+                ? tr("store.handleFree")
+                : handleCheck.suggestion
+                  ? tr("store.handleSuggestion").replace("{slug}", handleCheck.suggestion)
+                  : tr("store.handleTaken")}
+            </p>
+          )}
+          {handleError && (
+            <p role="alert" className="mt-2 text-[12.5px] text-accent">
+              {handleError}
+            </p>
+          )}
+          {handleState === "saved" && (
+            <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] text-sage-ink">
+              <CheckIcon size={14} />
+              {tr("store.handleSaved")}
+            </p>
+          )}
+        </section>
+      )}
 
       <section ref={storeRef} className="border border-rule bg-white p-5">
         <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("store.branches")}</h2>

@@ -42,6 +42,24 @@ public interface IBookstoreRepository
     /// <summary>The store that owns a short address, or null when nobody does.</summary>
     Task<BookstoreProfile?> GetProfileBySlugAsync(string slug, CancellationToken ct);
     Task<BookstoreProfile> UpsertProfileAsync(Guid userId, string storeName, string? bio, CancellationToken ct);
+
+    /// <summary>Whether a shop may take this address: free, and shaped like an address.</summary>
+    Task<bool> IsSlugFreeAsync(string slug, CancellationToken ct);
+
+    /// <summary>The first free address near this one, offered instead of a bare refusal.</summary>
+    Task<string> SuggestSlugAsync(string slug, CancellationToken ct);
+
+    /// <summary>
+    /// The shop takes this address. Its own current address is not a change; a second change is
+    /// refused, because the promise is one. The address it leaves keeps working.
+    /// </summary>
+    Task<SlugChange> ChangeSlugAsync(Guid userId, string slug, CancellationToken ct);
+
+    /// <summary>Whether this shop has already used its one change of address.</summary>
+    Task<bool> HasChangedSlugAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>A typed name turned into the address it would become, so the picker can show it.</summary>
+    string NormaliseSlug(string slug);
     Task<IReadOnlyList<BookstoreBranch>> GetBranchesAsync(Guid userId, CancellationToken ct);
     Task<BookstoreBranch> AddBranchAsync(Guid userId, string? label, string streetAddress, short? districtId,
         decimal? lat, decimal? lng, string? phone, string? workingHoursJson, string? directions, CancellationToken ct);
@@ -104,3 +122,13 @@ public sealed record PlanCatalogueRow(string Code, string Name, decimal PriceEgp
 /// <summary>An account's ceiling and plan as the console shows them. A null cap means no ceiling.</summary>
 public sealed record PlanState(int Published, int? Cap, string? PlanCode, string? PlanName,
     DateTimeOffset? EndsAt);
+
+/// <summary>What came of a shop trying to take a short address.</summary>
+public enum SlugChange
+{
+    Changed,
+    Unchanged,
+    Taken,
+    AlreadyChanged,
+    NoShop,
+}

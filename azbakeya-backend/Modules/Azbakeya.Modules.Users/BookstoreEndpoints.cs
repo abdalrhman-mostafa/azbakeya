@@ -119,6 +119,59 @@ public static class BookstoreEndpoints
             return Results.Ok(new { profile });
         }).RequireAuthorization(Policies.VerifiedEmail).WithName("SaveMyBookstore");
 
+        // The shop's own short address: what it is, whether it may still change, and what a typed
+        // address would come out as. The picker asks these before it offers a save button.
+        stores.MapGet("/me/slug", async (HttpContext http, IBookstoreRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            var profile = await repo.GetProfileAsync(userId, ct);
+            if (profile is null) return Results.NotFound();
+            var changed = await repo.HasChangedSlugAsync(userId, ct);
+            return Results.Ok(new
+            {
+                slug = profile.Slug,
+                url = profile.Slug is null ? null : $"/s/{profile.Slug}",
+                canChange = profile.Slug is not null && !changed,
+            });
+        }).RequireAuthorization().WithName("MyStoreSlug");
+
+        stores.MapGet("/slug-available", async (string? slug, IBookstoreRepository repo, CancellationToken ct) =>
+        {
+            var wanted = repo.NormaliseSlug(slug ?? "");
+            var free = await repo.IsSlugFreeAsync(wanted, ct);
+            return Results.Ok(new
+            {
+                slug = wanted,
+                available = free,
+                suggestion = free ? null : await repo.SuggestSlugAsync(wanted, ct),
+            });
+        }).WithName("SlugAvailable");
+
+        stores.MapPut("/me/slug", async (ChangeSlugRequest request, HttpContext http,
+            IBookstoreRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+            var wanted = repo.NormaliseSlug(request.Slug ?? "");
+            if (wanted.Length < 3)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["slug"] = ["An address needs at least three letters or digits."],
+                });
+
+            var outcome = await repo.ChangeSlugAsync(userId, wanted, ct);
+            return outcome switch
+            {
+                SlugChange.Changed => Results.Ok(new { slug = wanted, url = $"/s/{wanted}" }),
+                SlugChange.Unchanged => Results.Ok(new { slug = wanted, url = $"/s/{wanted}" }),
+                SlugChange.Taken => Results.Problem(
+                    $"That address is taken. Try {await repo.SuggestSlugAsync(wanted, ct)}.",
+                    statusCode: 409),
+                SlugChange.AlreadyChanged => Results.Problem(
+                    "The address can only be changed once.", statusCode: 409),
+                _ => Results.NotFound(),
+            };
+        }).RequireAuthorization().WithName("ChangeMyStoreSlug");
+
         stores.MapGet("/me/branches", async (HttpContext http, IBookstoreRepository repo, CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
@@ -243,3 +296,5 @@ public static class BookstoreEndpoints
     private static string? NormalizeDirections(string? raw) =>
         string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
 }
+
+public sealed record ChangeSlugRequest(string? Slug);

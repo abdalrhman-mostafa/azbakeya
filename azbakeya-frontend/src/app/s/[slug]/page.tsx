@@ -49,6 +49,10 @@ export default async function ShopPage({
 
   // A person selling their own books has no shop and so no short address; their page is where they
   // belong, and it is the only place that has one.
+  // An address the shop has left behind still resolves - the API answers with the shop - and the
+  // page sends the reader to the address that is current, so the old sticker keeps working.
+  if (seller.slug && seller.slug !== slug) permanentRedirect(`/en/s/${encodeURIComponent(seller.slug)}`);
+
   if (!seller.slug) permanentRedirect(`/en/sellers/${seller.id}`);
 
   // `?q=` is the shop's own search: the same field the site-wide search sends, narrowed to this

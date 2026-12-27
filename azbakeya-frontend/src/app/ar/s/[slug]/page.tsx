@@ -48,6 +48,10 @@ export default async function ShopPage({
   const seller = await liveSellerBySlug(slug);
   if (!seller) notFound();
 
+  // An address the shop has left behind still resolves - the API answers with the shop - and the
+  // page sends the reader to the address that is current, so the old sticker keeps working.
+  if (seller.slug && seller.slug !== slug) permanentRedirect(`/s/${encodeURIComponent(seller.slug)}`);
+
   if (!seller.slug) permanentRedirect(`/sellers/${seller.id}`);
 
   // `?q=` is the shop's own search, and it has to be read here as well as on the English page: the
