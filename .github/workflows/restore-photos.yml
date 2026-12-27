@@ -1,0 +1,173 @@
+# Putting photographs back into the bucket.
+#
+# A one-off recovery tool, run by hand and never on a schedule. It exists because the worker's
+# cleanup job deleted photo objects that listing rows still pointed at on 2026-12-27; the fix stops
+# it happening again, and this puts the covers already gone back.
+#
+# It deletes nothing and overwrites nothing, and it ends by asking the site for every picture a row
+# names: the read route answers 404 when an object is missing, so a 200 there is the proof. The
+# output is the table of what came back and what did not.
+#
+# Two modes:
+#   check-photos    report only: what is missing, where it can come back from, what the site says
+#   restore-photos  put them back
+#
+# Run restore-photos only once the release carrying the `OrphanSweep` fix is live, or the sweep eats
+# the restored photo again a day later.
+
+name: Restore photographs
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check-photos reports; restore-photos puts the missing pictures back'
+        type: choice
+        options: [check-photos, restore-photos]
+        default: check-photos
+
+# A restore reads the database and the bucket while a deploy or a backup may be using them.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    name: Photographs through SSM
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AWS_REGION: eu-north-1
+      EC2_INSTANCE_ID: i-02e762676660f5521
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      RESTORE_MODE: ${{ inputs.mode || 'check-photos' }}
+      RESTORE_SHA: ${{ github.sha }}
+      REPOSITORY: ${{ github.repository }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Validate settings
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY DEPLOY_PATH; do
+            if [ -z "${!name:-}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "Missing repository secret(s):$missing" >&2
+            exit 1
+          fi
+          echo "mode: $RESTORE_MODE, commit: $RESTORE_SHA"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-north-1
+
+      - name: Verify EC2 is managed by Systems Manager
+        run: |
+          set -euo pipefail
+          aws ssm describe-instance-information \
+            --filters "Key=InstanceIds,Values=$EC2_INSTANCE_ID" \
+            --query 'InstanceInformationList[0].PingStatus' \
+            --output text | grep -qx Online
+
+      - name: Send the restore through SSM
+        run: |
+          set -euo pipefail
+
+          cat > "$RUNNER_TEMP/remote.sh" <<'REMOTE_SCRIPT'
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          git fetch origin main
+          git checkout --force "$RESTORE_SHA"
+          MODE="$RESTORE_MODE" bash deploy/restore-photos.sh
+          REMOTE_SCRIPT
+          sed -i 's/^          //' "$RUNNER_TEMP/remote.sh"
+
+          # SSM hands the command to /bin/sh, which is dash on Ubuntu: the script is pasted in
+          # literally between single quotes, so it must contain no single quote of its own.
+          grep -v '^[[:space:]]*#' "$RUNNER_TEMP/remote.sh" > "$RUNNER_TEMP/remote-clean.sh"
+          if grep -q "'" "$RUNNER_TEMP/remote-clean.sh"; then
+            echo "the remote script must not contain a single quote" >&2
+            exit 1
+          fi
+
+          {
+            printf 'sudo -u ubuntu -H env'
+            printf ' DEPLOY_PATH=%q' "$DEPLOY_PATH"
+            printf ' RESTORE_MODE=%q' "$RESTORE_MODE"
+            printf ' RESTORE_SHA=%q' "$RESTORE_SHA"
+            printf ' GITHUB_REPOSITORY=%q' "$REPOSITORY"
+            printf " bash -c '"
+            cat "$RUNNER_TEMP/remote-clean.sh"
+            printf "'"
+          } > "$RUNNER_TEMP/command.txt"
+
+          jq -n \
+            --rawfile command "$RUNNER_TEMP/command.txt" \
+            '{commands: [$command], executionTimeout: ["2400"]}' > "$RUNNER_TEMP/ssm-parameters.json"
+
+          command_id=$(aws ssm send-command \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Azbakeya restore photographs $RESTORE_MODE" \
+            --timeout-seconds 60 \
+            --parameters "file://$RUNNER_TEMP/ssm-parameters.json" \
+            --query 'Command.CommandId' \
+            --output text)
+
+          echo "SSM command ID: $command_id"
+
+          for attempt in $(seq 1 240); do
+            status=$(aws ssm get-command-invocation \
+              --command-id "$command_id" \
+              --instance-id "$EC2_INSTANCE_ID" \
+              --query 'Status' \
+              --output text 2>/dev/null || true)
+
+            case "$status" in
+              Success)
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardOutputContent' \
+                  --output text
+                echo "Restore finished."
+                exit 0
+                ;;
+
+              Failed|Cancelled|TimedOut|Cancelling|DeliveryTimedOut|ExecutionTimedOut)
+                echo "SSM restore ended with status: $status" >&2
+                echo "===== Standard output ====="
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardOutputContent' \
+                  --output text || true
+                echo "===== Standard error ====="
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query 'StandardErrorContent' \
+                  --output text || true
+                exit 1
+                ;;
+            esac
+
+            echo "SSM status: ${status:-Pending} (attempt $attempt/240)"
+            sleep 10
+          done
+
+          echo "Timed out waiting for SSM after approximately 40 minutes." >&2
+          echo "Command ID: $command_id" >&2
+          exit 1
