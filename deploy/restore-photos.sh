@@ -319,6 +319,14 @@ restore() { # restore <apply 1|0>
 
   cp "$WORK/site.tsv" "$WORK_DIR/last-site.tsv"
   rm -rf "$WORK"
+
+  if [ "${RESTORE_REPORT_ONLY:-0}" = 1 ]; then
+    # A push runs this to prove the tool still reads the bucket. Pictures that are missing are the
+    # answer it was asked for, not a broken run, so it says so and exits clean.
+    log "REPORT: $bad of $((ok + bad)) picture(s) a row names do not load"
+    exit 0
+  fi
+
   [ "$bad" -eq 0 ] || die "$bad picture(s) a row names still do not load"
 }
 

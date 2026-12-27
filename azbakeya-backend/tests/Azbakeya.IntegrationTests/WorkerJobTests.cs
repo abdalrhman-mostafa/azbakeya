@@ -11,6 +11,9 @@ using Xunit;
 
 namespace Azbakeya.IntegrationTests;
 
+// The picture check writes the row /health/report reads, so it and the health test must not overlap:
+// a run of one in the middle of the other would answer 503 for a healthy site.
+[Collection("serial-content-checks")]
 public class WorkerJobTests : IClassFixture<ApiFactory>
 {
     private const string ConnectionString = "Host=127.0.0.1;Port=5433;Database=azbakeya;Username=postgres";
@@ -287,7 +290,10 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
         var failing = await ScalarAsync<int>("select failing from core.content_checks where name = 'listing-photos'");
         Assert.True(failing >= 1);
 
+        // Put the table back as it was: a row left saying "something fails" would turn the health
+        // answer of every test after this one red, which is exactly the mistake this test guards.
         await ExecuteAsync("delete from catalog.listing_photos where image_url = @Url", new { Url = url });
+        await ExecuteAsync("delete from core.content_checks where name = 'listing-photos'");
     }
 
     [Fact]

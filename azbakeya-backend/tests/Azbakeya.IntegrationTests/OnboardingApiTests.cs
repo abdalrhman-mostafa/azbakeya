@@ -302,6 +302,7 @@ public sealed class HealthReportFactory : WebApplicationFactory<Program>
     }
 }
 
+[Collection("serial-content-checks")]
 public class HealthReportApiTests : IClassFixture<HealthReportFactory>
 {
     private readonly HealthReportFactory _factory;

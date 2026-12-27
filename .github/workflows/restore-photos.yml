@@ -32,6 +32,13 @@ on:
         type: choice
         options: [check-photos, restore-photos]
         default: check-photos
+  # So a second workflow can offer the restore as one button: ./.github/workflows/restore-photos-now.yml
+  workflow_call:
+    inputs:
+      mode:
+        description: 'check-photos reports; restore-photos puts the missing pictures back'
+        type: string
+        default: check-photos
 
 # A restore reads the database and the bucket while a deploy or a backup may be using them.
 concurrency:
@@ -51,6 +58,9 @@ jobs:
       EC2_INSTANCE_ID: i-02e762676660f5521
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
       RESTORE_MODE: ${{ github.event_name == 'push' && 'check-photos' || inputs.mode || 'check-photos' }}
+      # A push proves the tool reads the bucket and says what is missing; it does not fail because
+      # something is missing, or every push would carry a red X for a fact it was asked to report.
+      RESTORE_REPORT_ONLY: ${{ github.event_name == 'push' && '1' || '0' }}
       RESTORE_SHA: ${{ github.sha }}
       REPOSITORY: ${{ github.repository }}
 
@@ -97,7 +107,7 @@ jobs:
           cd "$DEPLOY_PATH"
           git fetch origin main
           git checkout --force "$RESTORE_SHA"
-          MODE="$RESTORE_MODE" bash deploy/restore-photos.sh
+          MODE="$RESTORE_MODE" RESTORE_REPORT_ONLY="$RESTORE_REPORT_ONLY" bash deploy/restore-photos.sh
           REMOTE_SCRIPT
           sed -i 's/^          //' "$RUNNER_TEMP/remote.sh"
 
@@ -114,6 +124,7 @@ jobs:
             printf ' DEPLOY_PATH=%q' "$DEPLOY_PATH"
             printf ' RESTORE_MODE=%q' "$RESTORE_MODE"
             printf ' RESTORE_SHA=%q' "$RESTORE_SHA"
+            printf ' RESTORE_REPORT_ONLY=%q' "$RESTORE_REPORT_ONLY"
             printf ' GITHUB_REPOSITORY=%q' "$REPOSITORY"
             printf " bash -c '"
             cat "$RUNNER_TEMP/remote-clean.sh"
