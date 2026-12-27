@@ -65,8 +65,13 @@ function recordView(request: NextRequest, event: NextFetchEvent, response: NextR
     device: deviceOf(agent),
   });
 
+  // Straight to the API's own address, not through this server's /api rewrite. The rewrite is a
+  // build-time constant and the browser never exercises it - Caddy sends /api/* to the API - so a
+  // broken rewrite there is invisible until the day it is the only thing carrying a request.
+  const target = new URL("/api/traffic/hit", process.env.API_ORIGIN ?? request.nextUrl.origin);
+
   event.waitUntil(
-    fetch(new URL("/api/traffic/hit", request.nextUrl.origin), {
+    fetch(target, {
       method: "POST",
       // The reader's own user agent travels with the beacon. Node's fetch sends none, and the API
       // reads the header to tell a reader from a robot and to tell a phone from a laptop - so
@@ -74,9 +79,17 @@ function recordView(request: NextRequest, event: NextFetchEvent, response: NextR
       // as a robot, and every phone was counted as a desktop.
       headers: { "content-type": "application/json", "user-agent": agent ?? "" },
       body,
-    }).catch(() => {
-      // A visit that could not be counted is not worth a broken page.
-    }),
+    })
+      .then((answer) => {
+        // A visit that cannot be counted is not worth a broken page, but it is worth a line in the
+        // log: the first version of this swallowed the failure whole, and the site spent an evening
+        // reporting zero readers while nobody could tell why.
+        if (!answer.ok) console.error(`traffic beacon: ${target.href} answered ${answer.status}`);
+      })
+      .catch((cause: unknown) => {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        console.error(`traffic beacon: ${target.href} failed: ${message}`);
+      }),
   );
 }
 
