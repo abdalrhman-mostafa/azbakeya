@@ -55,8 +55,11 @@ export default function RequestPage() {
 
     Promise.all(
       books.map(async (book) => {
-        const listing = await apiGet<{ status?: string }>(`/api/listings/${book.id}`);
-        return [book.id, listing?.status === "ACTIVE" ? "available" : "gone"] as const;
+        // The API answers a single listing as { listing: { ... } }, not as the listing itself. Reading
+        // the status off the envelope made every book look gone, which is how the first live version
+        // told a buyer that books on the shelf were no longer available.
+        const answer = await apiGet<{ listing?: { status?: string } }>(`/api/listings/${book.id}`);
+        return [book.id, answer?.listing?.status === "ACTIVE" ? "available" : "gone"] as const;
       }),
     ).then((results) => {
       if (!live) return;
