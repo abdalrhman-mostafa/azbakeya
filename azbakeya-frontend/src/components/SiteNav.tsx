@@ -18,6 +18,7 @@ import {
 import { NotificationMenu } from "@/components/NotificationMenu";
 import { UnreadBadge } from "@/components/UnreadBadge";
 import { RequestBasketButton } from "@/components/RequestBasketButton";
+import { apiGet } from "@/lib/api";
 import { useNotifications } from "@/components/notifications-store";
 import { Wordmark, WordmarkLatin } from "@/components/Wordmark";
 import { hrefFor, LOCALE_LABEL, hasTranslation, otherLocale, otherLocalePath } from "@/lib/i18n/locales";
@@ -88,6 +89,23 @@ export function SiteNav() {
     locale,
     lastConversationId ? `/messages?c=${lastConversationId}` : "/messages",
   );
+  // Holds on this person's own books that nobody has answered. Read once per page, and again after
+  // a navigation, so confirming or releasing on the reservations page moves the number.
+  const [waitingHolds, setWaitingHolds] = useState(0);
+  useEffect(() => {
+    if (!user) {
+      setWaitingHolds(0);
+      return;
+    }
+    let live = true;
+    apiGet<{ waiting: number }>("/api/reservations/count").then((answer) => {
+      if (live) setWaitingHolds(answer?.waiting ?? 0);
+    });
+    return () => {
+      live = false;
+    };
+  }, [user, pathname]);
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   // the menu keeps its own open/close state so it can play its exit
@@ -200,6 +218,26 @@ export function SiteNav() {
                 </Link>
               );
             })}
+            {user && (
+              <Link
+                href={hrefFor(locale, "/reservations")}
+                aria-current={pathname.startsWith("/reservations") ? "page" : undefined}
+                className={cx(
+                  "flex h-11 items-center gap-1.5 border-b text-[11px] transition-colors duration-[140ms] ease-out",
+                  locale === "ar" ? "" : "tracking-[0.16em] uppercase",
+                  pathname.startsWith("/reservations")
+                    ? "border-accent text-brown"
+                    : "border-transparent text-brown-2 hover:border-rule-2 hover:text-brown",
+                )}
+              >
+                {tr("nav.reservations")}
+                {waitingHolds > 0 && (
+                  <span className="rounded-full bg-coral px-1.5 py-px text-[9px] font-bold leading-none text-white tabular-nums">
+                    {waitingHolds > 99 ? "99+" : waitingHolds}
+                  </span>
+                )}
+              </Link>
+            )}
           </nav>
 
           <div className="flex items-center gap-1">
@@ -354,6 +392,7 @@ export function SiteNav() {
                 id: "nav.messages" as const,
                 count: unreadMessages,
               },
+              { href: "/reservations", id: "nav.reservations" as const, count: waitingHolds || undefined },
               { href: "/exchanges", id: "nav.exchanges" },
               { href: "/notifications", id: "nav.notifications" },
               { href: "/profile", id: "nav.profile" },

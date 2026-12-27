@@ -36,6 +36,31 @@ public static class ReservationEndpoints
             });
         }).RequireAuthorization().WithName("MyReservations");
 
+        // Both sides of this person's holds, for the reservations page: the books they are holding and
+        // the books of theirs somebody is holding. The number the menu shows is the second list's
+        // length, and it is here rather than in the notifications payload so the badge means holds and
+        // nothing else.
+        catalog.MapGet("/reservations", async (HttpContext http, IReservationRepository repo,
+            CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
+            var (held, waiting) = await repo.ListForPersonAsync(userId, ct);
+            return Results.Ok(new
+            {
+                held = held.Select(ReservationOnBookResponse.From).ToList(),
+                waiting = waiting.Select(ReservationOnBookResponse.From).ToList(),
+                waitingCount = waiting.Count
+            });
+        }).RequireAuthorization().WithName("Reservations");
+
+        // The menu's number on its own, so a page load does not fetch two lists to print one digit.
+        catalog.MapGet("/reservations/count", async (HttpContext http, IReservationRepository repo,
+            CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
+            return Results.Ok(new { waiting = await repo.CountWaitingAsync(userId, ct) });
+        }).RequireAuthorization().WithName("ReservationsCount");
+
         catalog.MapPost("/listings/{id:guid}/reservation", async (Guid id, HttpContext http,
             IReservationRepository repo, IListingRepository listings, CancellationToken ct) =>
         {
@@ -134,4 +159,12 @@ public sealed record ReservationResponse(
     public static ReservationResponse From(ReservationRecord record) => new(
         record.Id, record.ListingId, record.BuyerId, record.Status, record.CreatedAt,
         record.ExpiresAt, record.EndedAt);
+}
+
+public sealed record ReservationOnBookResponse(
+    Guid ListingId, string ListingTitle, string CounterpartName,
+    DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt)
+{
+    public static ReservationOnBookResponse From(ReservationOnBook row) => new(
+        row.ListingId, row.ListingTitle, row.CounterpartName, row.CreatedAt, row.ExpiresAt);
 }

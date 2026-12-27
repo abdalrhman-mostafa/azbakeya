@@ -51,6 +51,17 @@ public interface IReservationRepository
     Task<IReadOnlyList<ReservationRecord>> ListLiveForBuyerAsync(Guid buyerId, CancellationToken ct);
 
     /// <summary>
+    /// Every live hold this person is part of, with the book and the other person named: the ones they
+    /// are holding as a buyer, and the ones somebody is holding on their own books. Two lists, because
+    /// the two sides are answered by different actions - a buyer lets go, a seller confirms or releases.
+    /// </summary>
+    Task<(IReadOnlyList<ReservationOnBook> Held, IReadOnlyList<ReservationOnBook> Waiting)>
+        ListForPersonAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>How many holds are sitting on this person's books unanswered. The menu's number.</summary>
+    Task<int> CountWaitingAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>
     /// Holds the listing for this buyer for twelve hours: locks the listing, counts the buyer's live
     /// holds inside the same transaction, inserts the row, moves the listing to RESERVED and tells
     /// the seller, all or nothing.
@@ -79,3 +90,11 @@ public interface IReservationRepository
     /// <summary>One pass of the sweep: every PENDING row whose twelve hours are up.</summary>
     Task<int> ExpireDueAsync(CancellationToken ct);
 }
+
+/// <summary>
+/// One live hold as the reservations page shows it: the book, the other person, and the two times.
+/// The same shape serves both sides; which side it is comes from the list it arrived in.
+/// </summary>
+public sealed record ReservationOnBook(
+    Guid ListingId, string ListingTitle, string CounterpartName,
+    DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);

@@ -71,6 +71,7 @@ export const TRANSLATED_ROUTES = new Set([
   "/profile",
   "/request",
   "/requests",
+  "/reservations",
 ]);
 
 /** Bare route prefixes that exist in both Arabic and English. */

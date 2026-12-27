@@ -148,6 +148,49 @@ public sealed class ReservationRepository : IReservationRepository
         return rows.ToList();
     }
 
+    public async Task<(IReadOnlyList<ReservationOnBook> Held, IReadOnlyList<ReservationOnBook> Waiting)>
+        ListForPersonAsync(Guid userId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+
+        // The books this person is holding. The other party is the shop, so the store name wins over
+        // the person's name, the same rule the thread list uses.
+        var held = await db.QueryAsync<ReservationOnBook>("""
+            select r.listing_id as ListingId, l.title as ListingTitle,
+                   coalesce(bp.store_name, u.full_name) as CounterpartName,
+                   r.created_at as CreatedAt, r.expires_at as ExpiresAt
+              from catalog.reservations r
+              join catalog.listings l on l.id = r.listing_id
+              join auth.users u on u.id = r.seller_id
+              left join auth.bookstore_profiles bp on bp.user_id = r.seller_id
+             where r.buyer_id = @userId and r.status = 'PENDING'
+             order by r.expires_at
+            """, new { userId });
+
+        // The books of theirs somebody is holding. Here the other party is a person, always.
+        var waiting = await db.QueryAsync<ReservationOnBook>("""
+            select r.listing_id as ListingId, l.title as ListingTitle,
+                   u.full_name as CounterpartName,
+                   r.created_at as CreatedAt, r.expires_at as ExpiresAt
+              from catalog.reservations r
+              join catalog.listings l on l.id = r.listing_id
+              join auth.users u on u.id = r.buyer_id
+             where r.seller_id = @userId and r.status = 'PENDING'
+             order by r.expires_at
+            """, new { userId });
+
+        return (held.ToList(), waiting.ToList());
+    }
+
+    public async Task<int> CountWaitingAsync(Guid userId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        return await db.ExecuteScalarAsync<int>("""
+            select count(*) from catalog.reservations
+             where seller_id = @userId and status = 'PENDING'
+            """, new { userId });
+    }
+
     public async Task<(ReserveOutcome Outcome, ReservationRecord? Reservation)> ReserveAsync(
         Guid listingId, Guid buyerId, CancellationToken ct)
     {
