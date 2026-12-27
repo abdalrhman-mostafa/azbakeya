@@ -89,21 +89,22 @@ export default function ReservationsPage() {
     const confirmKey = `confirm:/api/listings/${hold.listingId}/reservation/confirm`;
     const releaseKey = `release:/api/listings/${hold.listingId}/reservation/release`;
     return (
+      // One column, every line starting at the same edge. The name used to be pushed to the far end
+      // of the title's line, which reads as a second column in Arabic: the title, the dates and the
+      // buttons were flush with each other and the name sat alone on the opposite edge.
       <li key={hold.listingId} className="border-t border-rule py-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-          <Link
-            href={hrefFor(locale, `/books/${hold.listingId}`)}
-            className="text-[15px] font-semibold text-brown hover:underline"
-          >
-            {hold.listingTitle}
-          </Link>
-          <p className="t-meta text-muted">
-            {side === "held"
-              ? tr("reserve.fromSeller").replace("{name}", hold.counterpartName)
-              : tr("reserve.heldBy").replace("{name}", hold.counterpartName)}
-          </p>
-        </div>
-        <p className="t-meta mt-1 text-muted">
+        <Link
+          href={hrefFor(locale, `/books/${hold.listingId}`)}
+          className="text-[15px] font-semibold text-brown hover:underline"
+        >
+          {hold.listingTitle}
+        </Link>
+        <p className="t-meta mt-0.5 text-muted">
+          {side === "held"
+            ? tr("reserve.fromSeller").replace("{name}", hold.counterpartName)
+            : tr("reserve.heldBy").replace("{name}", hold.counterpartName)}
+        </p>
+        <p className="t-meta mt-0.5 text-muted">
           {tr("reserve.reservedAt").replace("{time}", when(hold.createdAt))}
           {" · "}
           {tr("reserve.endsAt").replace("{time}", `${when(hold.expiresAt)} · ${left(hold.expiresAt)}`)}
