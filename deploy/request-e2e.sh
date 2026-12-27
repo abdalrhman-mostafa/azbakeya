@@ -87,6 +87,9 @@ delete from notifications.notifications
     or entity_id in (select c.id from chat.conversations c where c.buyer_id in (select id from doomed));
 delete from chat.messages where conversation_id in (select c.id from chat.conversations c where c.buyer_id in (select id from doomed));
 delete from chat.conversations where buyer_id in (select id from doomed);
+-- A hold the proof took leaves a row behind even after it is cancelled: the row is the record, the
+-- cancellation is a status. The account cannot go while it is referenced, so the holds go first.
+delete from catalog.reservations where buyer_id in (select id from doomed) or seller_id in (select id from doomed);
 delete from auth.users where id in (select id from doomed);
 select 'accounts left', count(*) from auth.users where lower(email) = lower('${E2E_EMAIL}');
 select 'threads left', count(*) from chat.conversations c
