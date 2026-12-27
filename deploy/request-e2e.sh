@@ -68,3 +68,13 @@ q "select n.type, n.title_en, n.title_ar, to_char(n.created_at, 'HH24:MI:SS')
      join auth.users u on u.id = c.buyer_id
     where lower(u.email) = lower('${E2E_EMAIL}')
     order by n.created_at desc limit 5" | sed "s/^/  /"
+
+# The test buyer is deleted on request, with everything it wrote: the account, its threads and its
+# messages go with it through the foreign keys. Guarded, because this is the one statement here that
+# removes data.
+if [ "${E2E_DELETE:-0}" = "1" ]; then
+  log "deleting the test buyer"
+  q "delete from auth.users where lower(email) = lower('${E2E_EMAIL}') returning 'deleted ' || id::text" | sed "s/^/  /"
+  log "the account afterwards"
+  q "select count(*)::text from auth.users where lower(email) = lower('${E2E_EMAIL}')" | sed "s/^/  /"
+fi
