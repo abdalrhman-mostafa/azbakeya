@@ -54,6 +54,12 @@ q "select coalesce(referrer_host, 'direct'), count(*)::text from core.page_views
      where viewed_at >= date_trunc('day', now())
      group by 1 order by count(*) desc limit 5" | sed 's/^/  /'
 
+log "the last five rows, as they landed"
+q "select to_char(viewed_at, 'HH24:MI:SS'), path,
+          case when session_id is null then 'no session' else 'session' end,
+          coalesce(device, '?')
+     from core.page_views order by viewed_at desc limit 5" | sed 's/^/  /'
+
 log "instagram column"
 q "select 'auth.users.instagram_handle',
           coalesce((select data_type from information_schema.columns
