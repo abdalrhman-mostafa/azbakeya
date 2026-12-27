@@ -44,6 +44,9 @@ export default function RequestPage() {
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sent, setSent] = useState<SentAnswer | null>(null);
+  // How many requests this reader has already sent. The basket below is what they are about to send;
+  // this is what they have sent, and it is absent entirely when nobody is signed in.
+  const [sentCount, setSentCount] = useState<number | null>(null);
 
   const tr = (id: Parameters<typeof t>[1]) => t(locale, id);
 
@@ -72,6 +75,17 @@ export default function RequestPage() {
       live = false;
     };
   }, [books]);
+
+  useEffect(() => {
+    if (!hydrated || !user) return;
+    let live = true;
+    apiGet<{ requests: { messageId: string }[] }>("/api/chat/requests").then((answer) => {
+      if (live) setSentCount(answer?.requests?.length ?? 0);
+    });
+    return () => {
+      live = false;
+    };
+  }, [hydrated, user]);
 
   const shops = useMemo(() => {
     const grouped = new Map<string, { name: string; books: RequestedBook[] }>();
@@ -144,6 +158,20 @@ export default function RequestPage() {
     <div className="mx-auto max-w-[900px] px-4 py-12 sm:px-6">
       <h1 className={pageTitle}>{tr("request.title")}</h1>
       <p className="mt-3 max-w-prose text-[14px] leading-relaxed text-brown-2">{tr("request.lead")}</p>
+
+      {hydrated && user && sentCount !== null && sentCount > 0 && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border border-rule bg-cream px-4 py-3">
+          <span className="text-[13px] text-brown-2">
+            {sentCount === 1 ? tr("request.cardOne") : tr("request.card").replace("{n}", String(sentCount))}
+          </span>
+          <Link
+            href={hrefFor(locale, "/requests")}
+            className="text-[13px] font-medium text-brown underline decoration-rule underline-offset-4 hover:text-brown-2"
+          >
+            {tr("request.cardLink")}
+          </Link>
+        </div>
+      )}
 
       {gone.length > 0 && (
         <p className="mt-5 border border-coral bg-white px-4 py-3 text-[13px] leading-relaxed text-coral">

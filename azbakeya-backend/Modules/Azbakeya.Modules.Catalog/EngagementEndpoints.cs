@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Domain.Catalog;
 using Microsoft.AspNetCore.Builder;
@@ -82,6 +83,27 @@ public static class EngagementEndpoints
     /// test can set them to two and see the refusal, and so the numbers can be raised later without
     /// a code change.
     /// </summary>
+    /// <summary>The books a stored request names, read back from its payload.</summary>
+    private static IReadOnlyList<RequestBook> BooksOf(string payload)
+    {
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<RequestPayload>(payload, PayloadOptions);
+            return parsed?.Books ?? new List<RequestBook>();
+        }
+        catch
+        {
+            // A payload that cannot be read is a request with no book list, not a failed page.
+            return Array.Empty<RequestBook>();
+        }
+    }
+
+    private static readonly JsonSerializerOptions PayloadOptions = new(JsonSerializerDefaults.Web);
+
+    private sealed record RequestPayload(List<RequestBook>? Books);
+
+    private sealed record RequestBook(string Id, string Title, string? Price, string Url);
+
     /// <summary>The price as it is shown on the book's own page, or nothing when there is none.</summary>
     private static string? PriceOf(Listing listing) =>
         listing.PriceEgp is { } amount ? $"{amount:0.##} EGP" : null;
@@ -229,7 +251,14 @@ public static class EngagementEndpoints
                     books.Select(b => new RequestList.Line(b.Title, PriceOf(b), BookUrl(b.Id))).ToList(),
                     request.Locale);
 
-                var message = await repo.AddMessageAsync(conversation.Id, userId, sellerId, body, ct);
+                // The same books as data, for the buyer's own list of what they have asked for. The
+                // body stays what both sides read; this is not a second store, it is the same message.
+                var payload = JsonSerializer.Serialize(new
+                {
+                    books = books.Select(b => new { id = b.Id, title = b.Title, price = PriceOf(b), url = BookUrl(b.Id) })
+                });
+
+                var message = await repo.AddMessageAsync(conversation.Id, userId, sellerId, body, ct, payload);
 
                 try
                 {
@@ -245,6 +274,34 @@ public static class EngagementEndpoints
         }).RequireAuthorization(Policies.VerifiedEmail)
           .RequireRateLimiting("member-write")
           .WithName("StartRequest");
+
+        // Everything this buyer has asked for, newest first: the thread it opened, the shop, when it
+        // went, the books it named, and what that shop said last. The answer lives in the thread, so
+        // every row links to one.
+        chat.MapGet("/requests", async (HttpContext http, IChatRepository repo, int? limit,
+            CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+
+            var take = Math.Clamp(limit ?? 50, 1, 100);
+            var sent = await repo.ListSentRequestsAsync(userId, take, ct);
+
+            return Results.Ok(new
+            {
+                requests = sent.Select(item => new
+                {
+                    messageId = item.MessageId,
+                    conversationId = item.ConversationId,
+                    sellerId = item.SellerId,
+                    sellerName = item.SellerName,
+                    sentAt = item.SentAt,
+                    books = BooksOf(item.Payload),
+                    lastMessage = item.LastMessage,
+                    lastMessageAt = item.LastMessageAt,
+                    lastFromSeller = item.LastSenderId is { } sender && sender == item.SellerId
+                })
+            });
+        }).RequireAuthorization().WithName("SentRequests");
 
         chat.MapGet("/conversations/{id:guid}/messages", async (Guid id, HttpContext http, IChatRepository repo,
             DateTimeOffset? before, int? limit, CancellationToken ct) =>

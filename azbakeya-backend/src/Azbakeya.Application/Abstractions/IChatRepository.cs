@@ -24,6 +24,15 @@ public sealed record ChatUnread(int Conversations, int Messages)
     public static readonly ChatUnread None = new(0, 0);
 }
 
+/// <summary>
+/// A request a buyer has sent, as the "my requests" list shows it: the thread, the shop, when, the
+/// books by name and price, and the last thing that shop said in the same thread.
+/// </summary>
+public sealed record SentRequest(
+    Guid MessageId, Guid ConversationId, Guid SellerId, string? SellerName,
+    DateTimeOffset SentAt, string Payload, string? LastMessage, DateTimeOffset? LastMessageAt,
+    Guid? LastSenderId);
+
 public interface IChatRepository
 {
     Task<ConversationRecord?> GetConversationAsync(Guid id, CancellationToken ct);
@@ -36,7 +45,18 @@ public interface IChatRepository
     Task<ConversationRecord> GetOrCreateDirectConversationAsync(Guid one, Guid other, CancellationToken ct);
     Task<IReadOnlyList<ConversationSummary>> ListConversationsAsync(Guid userId, CancellationToken ct);
     Task<IReadOnlyList<ChatMessage>> GetMessagesAsync(Guid conversationId, DateTimeOffset? before, int limit, CancellationToken ct);
-    Task<ChatMessage> AddMessageAsync(Guid conversationId, Guid senderId, Guid recipientId, string body, CancellationToken ct);
+    /// <summary>
+    /// One message. `payload` is set only for a request for several books, and carries the same books
+    /// as data that the body carries as words; nothing else uses it.
+    /// </summary>
+    Task<ChatMessage> AddMessageAsync(Guid conversationId, Guid senderId, Guid recipientId, string body,
+        CancellationToken ct, string? payload = null);
+
+    /// <summary>
+    /// Every request this buyer has sent, newest first: the thread it opened, the shop, when it went,
+    /// the books it named and what that shop said last.
+    /// </summary>
+    Task<IReadOnlyList<SentRequest>> ListSentRequestsAsync(Guid buyerId, int limit, CancellationToken ct);
     Task MarkReadAsync(Guid conversationId, Guid readerId, CancellationToken ct);
 
     /// <summary>

@@ -93,17 +93,18 @@ public sealed class ChatRepository : IChatRepository
         return rows.Reverse().ToList();
     }
 
-    public async Task<ChatMessage> AddMessageAsync(Guid conversationId, Guid senderId, Guid recipientId, string body, CancellationToken ct)
+    public async Task<ChatMessage> AddMessageAsync(Guid conversationId, Guid senderId, Guid recipientId, string body,
+        CancellationToken ct, string? payload = null)
     {
         using var db = await _factory.OpenAsync(ct);
         using var tx = db.BeginTransaction();
 
         var message = await db.QuerySingleAsync<ChatMessage>("""
-            insert into chat.messages (conversation_id, sender_id, message_type, body)
-            values (@conversationId, @senderId, 'TEXT', @body)
+            insert into chat.messages (conversation_id, sender_id, message_type, body, payload)
+            values (@conversationId, @senderId, 'TEXT', @body, @payload::jsonb)
             returning id as Id, conversation_id as ConversationId, sender_id as SenderId,
                       message_type as MessageType, body as Body, read_at as ReadAt, created_at as CreatedAt
-            """, new { conversationId, senderId, body }, tx);
+            """, new { conversationId, senderId, body, payload }, tx);
 
         await db.ExecuteAsync("""
             update chat.conversations
@@ -211,6 +212,37 @@ public sealed class ChatRepository : IChatRepository
                 or (seller_id = @userId and seller_unread > 0)
             """, new { userId });
         return row;
+    }
+
+    public async Task<IReadOnlyList<SentRequest>> ListSentRequestsAsync(Guid buyerId, int limit, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var rows = await db.QueryAsync<SentRequest>("""
+            select m.id                as MessageId,
+                   m.conversation_id   as ConversationId,
+                   c.seller_id         as SellerId,
+                   coalesce(bp.store_name, u.full_name) as SellerName,
+                   m.created_at        as SentAt,
+                   m.payload::text     as Payload,
+                   last.body           as LastMessage,
+                   last.created_at     as LastMessageAt,
+                   last.sender_id      as LastSenderId
+              from chat.messages m
+              join chat.conversations c on c.id = m.conversation_id
+              join auth.users u on u.id = c.seller_id
+              left join auth.bookstore_profiles bp on bp.user_id = c.seller_id
+              left join lateral (
+                    select body, created_at, sender_id
+                      from chat.messages
+                     where conversation_id = m.conversation_id and id <> m.id
+                     order by created_at desc
+                     limit 1
+              ) last on true
+             where m.sender_id = @buyerId and m.payload is not null
+             order by m.created_at desc
+             limit @limit
+            """, new { buyerId, limit });
+        return rows.ToList();
     }
 
     public async Task<int> CountUnreadInConversationAsync(Guid conversationId, Guid readerId, CancellationToken ct)
