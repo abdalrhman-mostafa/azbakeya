@@ -73,8 +73,21 @@ q "select n.type, n.title_en, n.title_ar, to_char(n.created_at, 'HH24:MI:SS')
 # messages go with it through the foreign keys. Guarded, because this is the one statement here that
 # removes data.
 if [ "${E2E_DELETE:-0}" = "1" ]; then
-  log "deleting the test buyer"
-  q "delete from auth.users where lower(email) = lower('${E2E_EMAIL}') returning 'deleted ' || id::text" | sed "s/^/  /"
-  log "the account afterwards"
-  q "select count(*)::text from auth.users where lower(email) = lower('${E2E_EMAIL}')" | sed "s/^/  /"
+  log "deleting the test buyer and everything it wrote"
+  # In dependency order inside one transaction: the notice the shop received, the messages, the
+  # thread, then the account. A failed step rolls the lot back rather than leaving half of it.
+  docker exec -i "$PG_ID" psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 2>&1 <<SQL | sed "s/^/  /"
+begin;
+create temp table doomed as select id from auth.users where lower(email) = lower('${E2E_EMAIL}');
+delete from notifications.notifications
+ where recipient_id in (select id from doomed)
+    or entity_id in (select c.id from chat.conversations c where c.buyer_id in (select id from doomed));
+delete from chat.messages where conversation_id in (select c.id from chat.conversations c where c.buyer_id in (select id from doomed));
+delete from chat.conversations where buyer_id in (select id from doomed);
+delete from auth.users where id in (select id from doomed);
+select 'accounts left', count(*) from auth.users where lower(email) = lower('${E2E_EMAIL}');
+select 'threads left', count(*) from chat.conversations c
+  join auth.users u on u.id = c.buyer_id where lower(u.email) = lower('${E2E_EMAIL}');
+commit;
+SQL
 fi
