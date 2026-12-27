@@ -31,7 +31,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/message
     : "";
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-10 sm:px-6">
+    <div className="mx-auto max-w-[1100px] overflow-x-clip px-4 py-10 sm:px-6">
       <h1 className={pageTitle}>Messages</h1>
       <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-taupe">
         {t("en", "msg.intro")}

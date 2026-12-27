@@ -271,10 +271,14 @@ export function MessagesClient({
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
+    // min-w-0 at every step, and an explicit single column on a phone. A grid column with no
+    // template is an auto track, and an auto track is as wide as its content's min-content - which
+    // for a nowrap line is the whole line. That is a sideways scroll on a phone, and the rows are
+    // truncated already, so nothing needs the room.
+    <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
       <div
         className={cx(
-          "rounded-none bg-white p-2 border border-rule",
+          "min-w-0 rounded-none bg-white p-2 border border-rule",
           active ? "hidden lg:block" : "block",
         )}
       >
