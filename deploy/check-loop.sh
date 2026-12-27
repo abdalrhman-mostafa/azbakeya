@@ -75,4 +75,22 @@ for id in 01a2956e-7111-73a5-810f-8ddc82aa628d 01a29584-94de-7268-bcd5-22e0b691f
     || log "  (could not read ${id:0:8})"
 done
 
+# Who was actually told in the last week, by the name the site shows for them: the store name when
+# the account has one, the display name otherwise. Public names only, never an email.
+log "told in the last 7 days"
+q "select coalesce(b.store_name, u.full_name), n.type, count(*)::text, max(n.created_at)::text
+     from notifications.notifications n
+     join auth.users u on u.id = n.recipient_id
+     left join auth.bookstore_profiles b on b.user_id = u.id
+    where n.created_at > now() - interval '7 days'
+    group by 1, 2 order by 4 desc limit 12" | sed 's/^/  /' || log "  (could not read the join)"
+
+log "the reservations, with the seller each one told"
+q "select left(r.listing_id::text, 8), coalesce(b.store_name, u.full_name), r.created_at::text
+     from catalog.reservations r
+     join catalog.listings l on l.id = r.listing_id
+     join auth.users u on u.id = l.seller_id
+     left join auth.bookstore_profiles b on b.user_id = u.id
+    order by r.created_at desc limit 6" | sed 's/^/  /' || log "  (could not read reservations)"
+
 log "done"
