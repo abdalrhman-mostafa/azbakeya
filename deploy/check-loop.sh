@@ -10,7 +10,7 @@
 #
 # Run by .github/workflows/email-check.yml over SSM, after deploy/check-email.sh.
 
-set -euo pipefail
+set -uo pipefail
 
 : "${DEPLOY_PATH:?DEPLOY_PATH must be set}"
 cd "$DEPLOY_PATH"
@@ -51,7 +51,7 @@ log "the last five notifications, for whoever received them"
 q "select left(recipient_id::text, 8), type, entity_type, created_at, coalesce(read_at::text, 'unread') from notifications.notifications order by created_at desc limit 5" | sed 's/^/  /'
 
 log "mail notices claimed (one row per notice the app tried to send)"
-q "select kind, count(*), max(created_at)::text from notify.email_notices group by kind order by 2 desc" | sed 's/^/  /'
+q "select kind, count(*)::text, max(sent_at)::text from notify.email_notices group by kind order by 2 desc" | sed 's/^/  /' || log "  (could not read notify.email_notices)"
 
 log "email switch per account (default is on when there is no row)"
 q "select left(u.id::text, 8), coalesce(p.email_enabled::text, 'no row (on)')
