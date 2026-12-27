@@ -42,6 +42,15 @@ function recordView(request: NextRequest, event: NextFetchEvent, response: NextR
   if (pathname.startsWith("/admin")) return;
   if (request.headers.get("next-router-prefetch") || request.headers.get("purpose") === "prefetch") return;
   if ((request.headers.get("sec-purpose") ?? "").includes("prefetch")) return;
+  // Next's router asks for a page's own path before anybody opens it: a prefetch from a link on the
+  // page they are reading, or a navigation already handled inside the browser. Both arrive with
+  // next-url (the page they came from) and often rsc, and neither is a page anybody opened - one
+  // browse page with twenty links on it became twenty views. Only a document request is a page view.
+  if (request.headers.get("next-url") || request.headers.get("rsc")) return;
+  // A page is a document, and a document is what asks for HTML. A stylesheet, a script, a font, an
+  // image and an API call each announce themselves in this header, so this one test covers all of
+  // them without a list of names to keep extending - /fonts.css was being counted as a visit before.
+  if (!(request.headers.get("accept") ?? "").includes("text/html")) return;
 
   const agent = request.headers.get("user-agent");
   if (isBot(agent)) return;
