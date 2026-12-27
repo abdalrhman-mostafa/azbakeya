@@ -572,21 +572,27 @@ await flow('mobile-menu-opens-and-navigates', async (page, rec, bag) => {
   if (VP.width >= 1024) { rec.notes.push('skipped at ' + VP.width + ': the menu button is mobile-only'); return; }
   // The three-line button has to actually open the drawer, and the drawer has to be on screen:
   // on a phone the closed panel used to sit past the right edge and widen the page instead.
-  for (const from of ['/', '/browse']) {
+  // The addresses and the labels come from L and the journey's own language: this walked "/" and
+  // pressed an English label, so in the English pass it opened the Arabic home and found no button
+  // called "Open menu" - the site was right, the journey was reading the wrong language.
+  for (const from of [L.home, L.browse]) {
     await page.goto(BASE + from, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1000);
-    const menu = page.getByRole('button', { name: /Open menu/i }).first();
+    const menu = page.getByRole('button', { name: /Open menu|افتح القائمة/i }).first();
     if (!(await menu.isVisible().catch(() => false))) { rec.issues.push('no menu button on ' + from); continue; }
     await menu.click({ timeout: 8000 });
     await page.waitForTimeout(500);
     const panel = await page.evaluate(() => {
-      const p = document.querySelector('div.fixed.inset-0.z-60 div.absolute.inset-y-0.right-0');
+      // The drawer is the overlay's second child, placed with a logical inset (end-0) so it sits on
+      // the right in English and the left in Arabic. Matching "right-0" only worked while the
+      // drawer was written for one direction.
+      const p = document.querySelector('div.fixed.inset-0.z-60 div.absolute.inset-y-0');
       const r = p ? p.getBoundingClientRect() : null;
       return r ? { left: Math.round(r.left), right: Math.round(r.right), vw: window.innerWidth } : null;
     });
     if (!panel) { rec.issues.push('menu drawer missing on ' + from); continue; }
     if (panel.right > panel.vw + 1) rec.issues.push('menu drawer opens off screen on ' + from + ': right ' + panel.right + ' vs viewport ' + panel.vw);
-    const link = page.getByRole('link', { name: /Browse Books/i }).first();
+    const link = page.getByRole('link', { name: /Browse Books|تصفّح الكتب/i }).first();
     if (!(await link.isVisible().catch(() => false))) { rec.issues.push('menu links not visible after opening on ' + from); continue; }
     await link.click({ timeout: 8000 });
     await page.waitForTimeout(1200);
