@@ -11,7 +11,7 @@ public sealed record ConversationSummary(
 
 public sealed record ChatMessage(
     Guid Id, Guid ConversationId, Guid SenderId, string MessageType, string? Body,
-    DateTimeOffset? ReadAt, DateTimeOffset CreatedAt);
+    DateTimeOffset? ReadAt, DateTimeOffset CreatedAt, string? Payload = null);
 
 public sealed record ConversationRecord(Guid Id, Guid? ListingId, Guid BuyerId, Guid SellerId);
 

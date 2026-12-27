@@ -16,6 +16,7 @@ interface ApiMessage {
   senderId: string;
   body: string | null;
   createdAt: string;
+  books?: { id: string; title: string; price: string | null; url: string }[] | null;
 }
 
 /**
@@ -67,6 +68,7 @@ export async function liveConversationsFor(
           from: message.senderId === meId ? "me" : "them",
           body: message.body ?? "",
           at: message.createdAt,
+          books: message.books ?? null,
         })),
       };
     }),

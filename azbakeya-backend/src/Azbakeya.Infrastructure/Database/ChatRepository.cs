@@ -82,7 +82,8 @@ public sealed class ChatRepository : IChatRepository
         using var db = await _factory.OpenAsync(ct);
         var rows = await db.QueryAsync<ChatMessage>("""
             select id as Id, conversation_id as ConversationId, sender_id as SenderId,
-                   message_type as MessageType, body as Body, read_at as ReadAt, created_at as CreatedAt
+                   message_type as MessageType, body as Body, read_at as ReadAt, created_at as CreatedAt,
+                   payload::text as Payload
               from chat.messages
              where conversation_id = @conversationId
                and deleted_at is null

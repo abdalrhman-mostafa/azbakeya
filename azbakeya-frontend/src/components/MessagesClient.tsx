@@ -10,6 +10,7 @@ import type { Conversation, Message } from "@/data/types";
 import { formatTime, initials, relativeDays } from "@/lib/format";
 import { cx, field } from "@/lib/ui";
 import { splitMessageLinks } from "@/lib/message-links";
+import { RequestCard } from "@/components/RequestCard";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { hrefFor } from "@/lib/i18n/locales";
@@ -165,7 +166,13 @@ export function MessagesClient({
       if (document.visibilityState === "hidden") return;
 
       const body = await apiGet<{
-        items: { id: string; senderId: string; body: string | null; createdAt: string }[];
+        items: {
+          id: string;
+          senderId: string;
+          body: string | null;
+          createdAt: string;
+          books?: { id: string; title: string; price: string | null; url: string }[] | null;
+        }[];
       }>(`/api/chat/conversations/${activeId}/messages?limit=50`);
       if (cancelled || !body) return;
 
@@ -179,6 +186,7 @@ export function MessagesClient({
         from: item.senderId === meIdRef.current ? "me" : "them",
         body: item.body ?? "",
         at: item.createdAt,
+        books: item.books ?? null,
       }));
 
       setThreads((current) =>
@@ -444,7 +452,11 @@ export function MessagesClient({
                         : "rounded-bl-md bg-oatmeal text-charcoal",
                     )}
                   >
-                    <MessageText body={message.body} mine={message.from === "me"} />
+                    {message.books && message.books.length > 0 ? (
+                      <RequestCard books={message.books} mine={message.from === "me"} />
+                    ) : (
+                      <MessageText body={message.body} mine={message.from === "me"} />
+                    )}
                   </div>
                   <p
                     className={cx(

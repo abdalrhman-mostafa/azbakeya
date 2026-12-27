@@ -15,6 +15,9 @@ public sealed record StartConversationRequest(Guid ListingId);
 public sealed record StartDirectConversationRequest(Guid UserId);
 public sealed record SendMessageRequest(string? Body);
 
+/// <summary>One book a request names, as the thread renders it: a row that links to the book.</summary>
+public sealed record RequestBook(string Id, string Title, string? Price, string Url);
+
 /// <summary>
 /// A request for several books at once. The books are grouped by seller on the server, because that
 /// is the only thing that decides how many threads it becomes.
@@ -28,7 +31,9 @@ public sealed record RequestSkip(Guid ListingId, string Reason);
 public sealed record RequestThread(Guid SellerId, Guid ConversationId, int Books);
 public sealed record MessageResponse(
     Guid Id, Guid ConversationId, Guid SenderId, string MessageType, string? Body,
-    DateTimeOffset? ReadAt, DateTimeOffset CreatedAt);
+    DateTimeOffset? ReadAt, DateTimeOffset CreatedAt,
+    /// <summary>The books a request names, when this message is a request; null otherwise.</summary>
+    IReadOnlyList<RequestBook>? Books = null);
 /// <summary>
 /// A thread in the inbox. `ListingId` and `ListingTitle` are null for a direct thread, which is one
 /// that has no book behind it.
@@ -102,7 +107,7 @@ public static class EngagementEndpoints
 
     private sealed record RequestPayload(List<RequestBook>? Books);
 
-    private sealed record RequestBook(string Id, string Title, string? Price, string Url);
+
 
     /// <summary>The price as it is shown on the book's own page, or nothing when there is none.</summary>
     private static string? PriceOf(Listing listing) =>
@@ -317,7 +322,8 @@ public static class EngagementEndpoints
             return Results.Ok(new
             {
                 items = messages.Select(m => new MessageResponse(
-                    m.Id, m.ConversationId, m.SenderId, m.MessageType, m.Body, m.ReadAt, m.CreatedAt))
+                    m.Id, m.ConversationId, m.SenderId, m.MessageType, m.Body, m.ReadAt, m.CreatedAt,
+                    m.Payload is null ? null : BooksOf(m.Payload)))
             });
         }).WithName("GetMessages");
 

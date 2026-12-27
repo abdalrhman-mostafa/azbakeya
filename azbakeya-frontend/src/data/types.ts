@@ -166,6 +166,16 @@ export interface Message {
   from: "me" | "them";
   body: string;
   at: string;
+  /** Set when this message is a request for several books: the books it names, in order. */
+  books?: RequestBook[] | null;
+}
+
+/** One book a request names, as the thread shows it: a row that links to the book. */
+export interface RequestBook {
+  id: string;
+  title: string;
+  price: string | null;
+  url: string;
 }
 
 export interface ExchangeProposal {
