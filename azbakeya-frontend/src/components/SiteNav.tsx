@@ -93,10 +93,7 @@ export function SiteNav() {
   // a navigation, so confirming or releasing on the reservations page moves the number.
   const [waitingHolds, setWaitingHolds] = useState(0);
   useEffect(() => {
-    if (!user) {
-      setWaitingHolds(0);
-      return;
-    }
+    if (!user) return;
     let live = true;
     apiGet<{ waiting: number }>("/api/reservations/count").then((answer) => {
       if (live) setWaitingHolds(answer?.waiting ?? 0);
@@ -105,6 +102,9 @@ export function SiteNav() {
       live = false;
     };
   }, [user, pathname]);
+  // Signed out there is nothing to count, and clearing it in the effect would set state during
+  // render's own pass; the number is read as zero instead.
+  const shownHolds = user ? waitingHolds : 0;
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -231,9 +231,9 @@ export function SiteNav() {
                 )}
               >
                 {tr("nav.reservations")}
-                {waitingHolds > 0 && (
+                {shownHolds > 0 && (
                   <span className="rounded-full bg-coral px-1.5 py-px text-[9px] font-bold leading-none text-white tabular-nums">
-                    {waitingHolds > 99 ? "99+" : waitingHolds}
+                    {shownHolds > 99 ? "99+" : shownHolds}
                   </span>
                 )}
               </Link>
@@ -392,7 +392,7 @@ export function SiteNav() {
                 id: "nav.messages" as const,
                 count: unreadMessages,
               },
-              { href: "/reservations", id: "nav.reservations" as const, count: waitingHolds || undefined },
+              { href: "/reservations", id: "nav.reservations" as const, count: shownHolds || undefined },
               { href: "/exchanges", id: "nav.exchanges" },
               { href: "/notifications", id: "nav.notifications" },
               { href: "/profile", id: "nav.profile" },
