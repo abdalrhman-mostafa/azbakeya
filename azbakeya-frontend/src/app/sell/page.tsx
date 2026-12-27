@@ -44,7 +44,10 @@ export default async function SellPage({ searchParams }: PageProps<"/sell">) {
   // ?id= is the edit page. The listing is loaded here, on the server, and only the seller may edit
   // it: a form that posted a new listing instead would leave the seller with two copies of the
   // same book, and one that loaded somebody else's listing would show their details to edit.
-  const editing = editingId ? await liveListing(editingId) : null;
+  // Loaded as the viewer, not as the public: a draft is not on the site, so the public read
+  // answers 404 for it and the seller could not reopen the book the queue just added. The
+  // API still refuses anyone who is not its seller, and the check below refuses them again.
+  const editing = editingId ? await liveListing(editingId, true) : null;
   const refused = Boolean(editingId) && (!editing || editing.sellerId !== me?.user.id);
 
   // How many books this seller has published right now, beside the queue. A count, not a ceiling:

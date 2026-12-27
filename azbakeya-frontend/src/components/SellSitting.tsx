@@ -54,31 +54,18 @@ export function SellSitting({
   const queue = useMemo(() => readQueue(raw), [raw]);
   const [busy, setBusy] = useState(false);
   const [run, setRun] = useState<QueueRun | null>(null);
-  const [rowError, setRowError] = useState<string | null>(null);
 
   const drafts = queue.filter((item) => item.status === "draft").length;
 
+  /**
+   * A book the form saved joins the sitting - or, when it was already in it, takes the values the
+   * form just wrote, so a book edited through its own page comes back to the queue up to date.
+   */
   function addSaved(book: QueueBook) {
-    saveQueue(addBook(readQueue(queueSnapshot()), book));
+    const current = readQueue(queueSnapshot());
+    const known = current.some((item) => item.id === book.id);
+    saveQueue(known ? patchBook(current, book.id, book) : addBook(current, book));
     setRun(null);
-  }
-
-  async function saveRow(id: string, patch: Partial<QueueBook>) {
-    setRowError(null);
-    const before = readQueue(queueSnapshot()).find((item) => item.id === id);
-    saveQueue(patchBook(readQueue(queueSnapshot()), id, patch));
-    try {
-      await apiMutate(`/api/listings/${id}`, "PATCH", {
-        ...(patch.priceEgp !== undefined ? { priceEgp: patch.priceEgp } : {}),
-        ...(patch.condition !== undefined ? { condition: patch.condition } : {}),
-      });
-    } catch {
-      // The row is the draft, so a refused edit must not stay on screen as if it had been saved.
-      if (before) {
-        saveQueue(patchBook(readQueue(queueSnapshot()), id, { priceEgp: before.priceEgp, condition: before.condition }));
-      }
-      setRowError(t(locale, "sell.queueRowNotSaved"));
-    }
   }
 
   async function publishAll() {
@@ -113,12 +100,10 @@ export function SellSitting({
         drafts={drafts}
         busy={busy}
         run={run}
-        rowError={rowError}
         onRemove={(id) => saveQueue(removeBook(readQueue(queueSnapshot()), id))}
-        onPrice={(id, priceEgp) => void saveRow(id, { priceEgp })}
-        onCondition={(id, condition) => void saveRow(id, { condition })}
         onPublishAll={() => void publishAll()}
         dashboardHref={hrefFor(locale, "/dashboard")}
+        sellHref={hrefFor(locale, "/sell")}
       />
 
       <SellForm
@@ -128,7 +113,8 @@ export function SellSitting({
         contact={contact}
         homeDistrictId={homeDistrictId}
         queueCount={drafts}
-        onSaved={initial ? undefined : addSaved}
+        addAnother={!initial}
+        onSaved={addSaved}
         onOpenQueue={() => document.getElementById("sell-queue")?.scrollIntoView({ behavior: "smooth" })}
       />
     </div>

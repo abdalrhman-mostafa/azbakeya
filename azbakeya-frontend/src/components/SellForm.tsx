@@ -171,6 +171,7 @@ export function SellForm({
   queueCount,
   onSaved,
   onOpenQueue,
+  addAnother = true,
 }: {
   /**
    * The seller's own listing when this is the edit page. The page loads it and refuses one that
@@ -190,6 +191,8 @@ export function SellForm({
   onSaved?: (book: QueueBook) => void;
   /** Takes the seller to the queue, without leaving the page. */
   onOpenQueue?: () => void;
+  /** Whether the confirmation offers the next book. False while editing one that already exists. */
+  addAnother?: boolean;
 }) {
   const locale = useLocale();
   const tr = (id: StringId) => t(locale, id);
@@ -786,9 +789,10 @@ export function SellForm({
       setPhotoFailures(failures);
       setSavedListingId(listingId ?? null);
       setPublished(action === "save" ? "saved" : action === "draft" ? "draft" : "live");
-      // A new book joins the sitting the moment the server has it. An edit does not: editing is not
-      // adding, and a book already in the list is not added twice.
-      if (!existing && listingId) {
+      // The sitting is told about every save, so a book edited through its own page comes back to
+      // the queue with the values the form just wrote. Whether that adds a row or updates one is
+      // the sitting's decision, not the form's.
+      if (listingId) {
         onSaved?.({
           id: listingId,
           title: form.title.trim(),
@@ -904,6 +908,7 @@ export function SellForm({
               className={cx(pillBase, pillSize.md, pill.lavender)}
             >{tr("sell.queueOpen").replace("{n}", String(queueCount))}</button>
           )}
+          {addAnother && (
           <button
             type="button"
             onClick={() => {
@@ -924,6 +929,7 @@ export function SellForm({
             }}
             className={cx(pillBase, pillSize.md, queueCount === undefined ? pill.oatmeal : pill.accent)}
           >{queueCount === undefined ? tr("sell.listAnother") : tr("sell.addAnother")}</button>
+          )}
         </div>
       </div>
     );
