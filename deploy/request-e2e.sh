@@ -104,3 +104,5 @@ fi
 # Re-run after a re-registered test buyer: the check marks its address verified so a real send can be made.
 
 # touched to run the email check for the GA4 test account
+
+# touched to verify the queue test seller
