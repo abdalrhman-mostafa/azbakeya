@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Storefront } from "@/components/Storefront";
-import { liveListingsBySeller, liveSellerBySlug } from "@/lib/live";
+import { liveListingsBySeller, liveSellerBySlug, liveSellerStockTotal } from "@/lib/live";
 import { arabicPlaceNames } from "@/lib/live-locations";
 import { t } from "@/lib/i18n/dictionary";
 import { languageAlternates } from "@/lib/seo";
@@ -41,19 +41,25 @@ export default async function ShopPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ page?: string | string[] }>;
+  searchParams: Promise<{ page?: string | string[]; q?: string | string[] }>;
 }) {
   const { slug } = await params;
-  const { page } = await searchParams;
+  const { page, q } = await searchParams;
   const seller = await liveSellerBySlug(slug);
   if (!seller) notFound();
 
   if (!seller.slug) permanentRedirect(`/sellers/${seller.id}`);
 
+  // `?q=` is the shop's own search, and it has to be read here as well as on the English page: the
+  // Arabic page did not read it, so the box submitted, the address kept the query, and the shelf
+  // answered with the whole catalogue. The shop's size is asked for separately so the line above the
+  // shelf keeps describing the shop rather than the answer to one search.
+  const query = (Array.isArray(q) ? q[0] : q)?.trim() ?? "";
   const [stock, { names }] = await Promise.all([
-    liveListingsBySeller(seller.id, wantedPage(page)),
+    liveListingsBySeller(seller.id, wantedPage(page), query),
     arabicPlaceNames(),
   ]);
+  const shopTotal = query ? await liveSellerStockTotal(seller.id) : stock.total;
 
-  return <Storefront seller={seller} stock={stock} locale="ar" placeNames={names} />;
+  return <Storefront seller={seller} stock={stock} locale="ar" placeNames={names} query={query} shopTotal={shopTotal} />;
 }
