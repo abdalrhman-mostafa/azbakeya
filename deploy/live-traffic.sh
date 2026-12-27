@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+#
+# What /admin/live reads on the real site, read straight from the table.
+#
+# The admin page needs an admin session, which no check outside the host has. This asks the database
+# the same questions the page asks its API, so "is it recording, and what does it say" has an answer
+# that does not depend on anybody logging in.
+#
+# Read-only: every statement is a SELECT, and nothing personal is stored to print - a path, a count,
+# a referrer host.
+#
+# Run by .github/workflows/email-check.yml over SSM, after deploy/check-loop.sh.
+
+set -uo pipefail
+
+: "${DEPLOY_PATH:?DEPLOY_PATH must be set}"
+cd "$DEPLOY_PATH"
+
+log() { printf '%s  %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
+
+PG_ID="$(docker compose -f compose.prod.yml ps -q postgres 2>/dev/null | head -n1 || true)"
+[ -n "$PG_ID" ] || PG_ID="$(docker ps --format '{{.ID}} {{.Image}}' | awk 'tolower($2) ~ /postgres/ {print $1; exit}')"
+[ -n "$PG_ID" ] || { echo "no postgres container is running" >&2; exit 1; }
+
+PG_USER="$(docker exec "$PG_ID" printenv POSTGRES_USER 2>/dev/null || echo postgres)"
+PG_DB="$(docker exec "$PG_ID" printenv POSTGRES_DB 2>/dev/null || true)"
+[ -n "$PG_DB" ] || { echo "the postgres container has no POSTGRES_DB" >&2; exit 1; }
+
+q() { docker exec -i "$PG_ID" psql -U "$PG_USER" -d "$PG_DB" -tA -F'|' -v ON_ERROR_STOP=1 -c "$1"; }
+
+log "does the table exist"
+q "select 'page_views', coalesce(to_regclass('core.page_views')::text, 'missing')" | sed 's/^/  /'
+
+log "the numbers the page shows"
+q "select 'on the site now (5 min)', count(distinct session_id)::text from core.page_views
+     where viewed_at > now() - interval '5 minutes'
+   union all select 'visitors today', count(distinct session_id)::text from core.page_views
+     where viewed_at >= date_trunc('day', now())
+   union all select 'page views today', count(*)::text from core.page_views
+     where viewed_at >= date_trunc('day', now())
+   union all select 'page views ever', count(*)::text from core.page_views
+   union all select 'first row', coalesce(min(viewed_at)::text, 'never') from core.page_views" | sed 's/^/  /'
+
+log "top pages today"
+q "select path, count(*)::text from core.page_views
+     where viewed_at >= date_trunc('day', now())
+     group by path order by count(*) desc limit 5" | sed 's/^/  /'
+
+log "referrers today"
+q "select coalesce(referrer_host, 'direct'), count(*)::text from core.page_views
+     where viewed_at >= date_trunc('day', now())
+     group by 1 order by count(*) desc limit 5" | sed 's/^/  /'
+
+log "instagram column"
+q "select 'auth.users.instagram_handle',
+          coalesce((select data_type from information_schema.columns
+                     where table_schema='auth' and table_name='users'
+                       and column_name='instagram_handle'), 'missing')" | sed 's/^/  /'

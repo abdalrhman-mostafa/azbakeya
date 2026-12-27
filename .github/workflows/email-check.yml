@@ -20,6 +20,7 @@ on:
     paths:
       - deploy/check-email.sh
       - deploy/check-loop.sh
+      - deploy/live-traffic.sh
       - .github/workflows/email-check.yml
 
 concurrency:
@@ -62,6 +63,8 @@ jobs:
           bash deploy/check-email.sh
           echo
           bash deploy/check-loop.sh
+          echo
+          bash deploy/live-traffic.sh
           REMOTE_SCRIPT
           sed -i 's/^          //' "$RUNNER_TEMP/remote.sh"
           grep -v '^[[:space:]]*#' "$RUNNER_TEMP/remote.sh" > "$RUNNER_TEMP/remote-clean.sh"
