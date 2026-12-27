@@ -22,6 +22,7 @@ on:
       - deploy/check-loop.sh
       - deploy/live-traffic.sh
       - deploy/traffic-cleanup.sh
+      - deploy/request-e2e.sh
       - .github/workflows/email-check.yml
 
 concurrency:
@@ -40,6 +41,7 @@ jobs:
       AWS_REGION: eu-north-1
       EC2_INSTANCE_ID: i-02e762676660f5521
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      E2E_EMAIL: request-e2e@azbakeya.com
       CHECK_SHA: ${{ github.sha }}
 
     steps:
@@ -69,6 +71,8 @@ jobs:
           echo
           bash deploy/traffic-cleanup.sh
           echo
+          bash deploy/request-e2e.sh
+          echo
           REMOTE_SCRIPT
           sed -i 's/^          //' "$RUNNER_TEMP/remote.sh"
           grep -v '^[[:space:]]*#' "$RUNNER_TEMP/remote.sh" > "$RUNNER_TEMP/remote-clean.sh"
@@ -81,6 +85,7 @@ jobs:
             printf 'sudo -u ubuntu -H env'
             printf ' DEPLOY_PATH=%q' "$DEPLOY_PATH"
             printf ' CHECK_SHA=%q' "$CHECK_SHA"
+            printf ' E2E_EMAIL=%q' "$E2E_EMAIL"
             printf " bash -c '"
             cat "$RUNNER_TEMP/remote-clean.sh"
             printf "'"

@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+#
+# What a shop actually received when somebody sent a request for several books.
+#
+# The only proof of the feature that counts is the rows: the thread the request opened, the message
+# inside it with the books and their links, and the notice the seller's side got. This reads them.
+#
+# It also marks the test buyer's address verified, because the send is behind the verified-email gate
+# and nothing outside the host can click a link in a mailbox. That is the one write it makes, and it
+# only ever touches the account whose address is in E2E_EMAIL.
+
+set -uo pipefail
+
+: "${DEPLOY_PATH:?DEPLOY_PATH must be set}"
+: "${E2E_EMAIL:?E2E_EMAIL must be set}"
+
+cd "$DEPLOY_PATH"
+
+log() { printf '%s  %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
+
+PG_ID="$(docker compose -f compose.prod.yml ps -q postgres 2>/dev/null | head -n1 || true)"
+[ -n "$PG_ID" ] || { echo "no postgres container is running" >&2; exit 1; }
+PG_USER="$(docker exec "$PG_ID" printenv POSTGRES_USER 2>/dev/null || echo postgres)"
+PG_DB="$(docker exec "$PG_ID" printenv POSTGRES_DB 2>/dev/null || true)"
+[ -n "$PG_DB" ] || { echo "the postgres container has no POSTGRES_DB" >&2; exit 1; }
+
+q() { docker exec -i "$PG_ID" psql -U "$PG_USER" -d "$PG_DB" -tA -F'|' -v ON_ERROR_STOP=1 -c "$1"; }
+
+log "the test buyer"
+q "select id, email, email_verified_at is not null from auth.users where lower(email) = lower('${E2E_EMAIL}')" | sed "s/^/  /"
+
+log "marking the test buyer verified"
+q "update auth.users set email_verified_at = now()
+     where lower(email) = lower('${E2E_EMAIL}') and email_verified_at is null
+   returning 'verified ' || id::text" | sed "s/^/  /"
+
+log "threads that buyer opened"
+q "select c.id, c.seller_id, coalesce(c.listing_id::text, 'direct'),
+          to_char(c.created_at, 'HH24:MI:SS')
+     from chat.conversations c
+     join auth.users u on u.id = c.buyer_id
+    where lower(u.email) = lower('${E2E_EMAIL}')
+    order by c.created_at desc limit 5" | sed "s/^/  /"
+
+log "the message the shop received"
+q "select m.conversation_id, m.message_type, to_char(m.created_at, 'HH24:MI:SS')
+     from chat.messages m
+     join chat.conversations c on c.id = m.conversation_id
+     join auth.users u on u.id = c.buyer_id
+    where lower(u.email) = lower('${E2E_EMAIL}')
+    order by m.created_at desc limit 1" | sed "s/^/  /"
+
+log "its body"
+q "select m.body
+     from chat.messages m
+     join chat.conversations c on c.id = m.conversation_id
+     join auth.users u on u.id = c.buyer_id
+    where lower(u.email) = lower('${E2E_EMAIL}')
+    order by m.created_at desc limit 1" | sed "s/^/  /"
+
+log "what the seller's side was told"
+q "select n.type, n.title_en, n.title_ar, to_char(n.created_at, 'HH24:MI:SS')
+     from notifications.notifications n
+     join chat.conversations c on c.seller_id = n.recipient_id
+     join auth.users u on u.id = c.buyer_id
+    where lower(u.email) = lower('${E2E_EMAIL}')
+    order by n.created_at desc limit 5" | sed "s/^/  /"
