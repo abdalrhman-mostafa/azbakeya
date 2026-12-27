@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BookCard } from "@/components/BookCard";
 import { FollowStore } from "@/components/FollowStore";
+import { ShopSearch } from "@/components/ShopSearch";
 import { SellerBranches, SellerContact } from "@/components/SellerContact";
 import { VerifiedPill } from "@/components/Badges";
 import { JsonLd } from "@/components/JsonLd";
@@ -29,11 +30,16 @@ export function Storefront({
   stock,
   locale,
   placeNames,
+  query = "",
+  shopTotal,
 }: {
   seller: Seller;
   stock: SellerStock;
   locale: Locale;
   placeNames?: Map<string, string>;
+  /** What the reader typed into the shop's own search, and what the shop holds without it. */
+  query?: string;
+  shopTotal?: number;
 }) {
   const { listings, total, page, totalPages } = stock;
   const ar = locale === "ar";
@@ -41,8 +47,9 @@ export function Storefront({
 
   // The shop's whole stock, not the window on it: a page that said "24 books" for a shop with 63
   // would be describing a smaller shop than the one the reader is looking at.
+  const inShop = shopTotal ?? total;
   const stockLine = ar
-    ? count(total, {
+    ? count(inShop, {
         one: "كتاب واحد معروض",
         two: "كتابان معروضان",
         few: "{n} كتب معروضة",
@@ -163,14 +170,32 @@ export function Storefront({
           <span className="t-label text-muted">{stockLine}</span>
         </div>
 
-        {listings.length === 0 ? (
+        {listings.length === 0 && query.trim() ? (
+          <ShopSearch
+            action={hrefFor(locale, shopPath)}
+            query={query}
+            shopTotal={inShop}
+            matches={total}
+            locale={locale}
+          />
+        ) : listings.length === 0 ? (
           <p className="t-prose mt-4 text-muted">{tr("store.empty")}</p>
         ) : (
-          <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
-            {listings.map((book) => (
-              <BookCard key={book.id} book={book} placeNames={placeNames} />
-            ))}
-          </div>
+          <>
+            <ShopSearch
+              action={hrefFor(locale, shopPath)}
+              query={query}
+              shopTotal={inShop}
+              matches={total}
+              locale={locale}
+            />
+
+            <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+              {listings.map((book) => (
+                <BookCard key={book.id} book={book} placeNames={placeNames} />
+              ))}
+            </div>
+          </>
         )}
 
         {/* A plain link, not a button: the next window is a page of its own, so it works with no
@@ -179,7 +204,7 @@ export function Storefront({
           <nav className="mt-10 flex items-center justify-between gap-4 border-t border-rule pt-5" aria-label={tr("store.pages")}>
             {page > 1 ? (
               <Link
-                href={`${hrefFor(locale, shopPath)}?page=${page - 1}`}
+                href={`${hrefFor(locale, shopPath)}?page=${page - 1}${query ? `&q=${encodeURIComponent(query)}` : ""}`}
                 rel="prev"
                 className="flex min-h-11 items-center text-[13px] text-brown-2 underline decoration-rule underline-offset-4 hover:text-brown"
               >
@@ -193,7 +218,7 @@ export function Storefront({
             </span>
             {page < totalPages ? (
               <Link
-                href={`${hrefFor(locale, shopPath)}?page=${page + 1}`}
+                href={`${hrefFor(locale, shopPath)}?page=${page + 1}${query ? `&q=${encodeURIComponent(query)}` : ""}`}
                 rel="next"
                 className="flex min-h-11 items-center text-[13px] font-medium text-brown underline decoration-rule underline-offset-4 hover:text-brown-2"
               >

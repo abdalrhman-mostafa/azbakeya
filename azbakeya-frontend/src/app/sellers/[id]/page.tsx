@@ -4,10 +4,11 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { BookCard } from "@/components/BookCard";
 import { Storefront } from "@/components/Storefront";
+import { ShopSearch } from "@/components/ShopSearch";
 import { SellerBranches, SellerContact } from "@/components/SellerContact";
 import { SellerTypePill, VerifiedPill } from "@/components/Badges";
 import { MapPinIcon } from "@/components/icons";
-import { liveListingsBySeller, liveSeller } from "@/lib/live";
+import { liveListingsBySeller, liveSeller, liveSellerStockTotal } from "@/lib/live";
 import { formatDate, initials } from "@/lib/format";
 import { cx, pageTitle, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 
@@ -38,9 +39,9 @@ function wantedPage(value: string | string[] | undefined): number {
 export default async function SellerPage({
   params,
   searchParams,
-}: PageProps<"/sellers/[id]"> & { searchParams: Promise<{ page?: string | string[] }> }) {
+}: PageProps<"/sellers/[id]"> & { searchParams: Promise<{ page?: string | string[]; q?: string | string[] }> }) {
   const { id } = await params;
-  const { page } = await searchParams;
+  const { page, q } = await searchParams;
   const seller = await liveSeller(id);
   if (!seller) notFound();
 
@@ -48,7 +49,12 @@ export default async function SellerPage({
   // there permanently instead of serving the same shop at two addresses.
   if (seller.type === "Bookstore" && seller.slug) permanentRedirect(`/en/s/${encodeURIComponent(seller.slug)}`);
 
-  const stock = await liveListingsBySeller(seller.id, wantedPage(page));
+  // `?q=` searches this seller's own shelf. Same field, same matching rule as the site-wide search;
+  // the API narrows it to this seller. The shop's size is asked for separately, so the heading keeps
+  // describing the shelf rather than the answer to one search.
+  const query = (Array.isArray(q) ? q[0] : q)?.trim() ?? "";
+  const stock = await liveListingsBySeller(seller.id, wantedPage(page), query);
+  const shopTotal = query ? await liveSellerStockTotal(seller.id) : stock.total;
 
   // A bookshop is not a person with a profile: it gets its own storefront, and the split is the
   // point. Everything below this line is the individual seller's page.
@@ -110,10 +116,22 @@ export default async function SellerPage({
           </Link>
         </div>
 
+        <div className="mt-5">
+          <ShopSearch
+            action={`/sellers/${seller.id}`}
+            query={query}
+            shopTotal={shopTotal}
+            matches={stock.total}
+            locale="en"
+          />
+        </div>
+
         {stock.listings.length === 0 ? (
-          <p className="mt-4 rounded-none bg-oatmeal px-5 py-8 text-center text-[13.5px] text-taupe">
-            This seller has nothing listed right now.
-          </p>
+          query ? null : (
+            <p className="mt-4 rounded-none bg-oatmeal px-5 py-8 text-center text-[13.5px] text-taupe">
+              This seller has nothing listed right now.
+            </p>
+          )
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {stock.listings.map((book) => (
