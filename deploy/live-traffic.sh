@@ -81,6 +81,11 @@ if [ -n "$API_ID" ]; then
   docker logs --since 20m "$API_ID" 2>&1 | grep -i "traffic/hit" | tail -5 | sed 's/^/  /' || true
 fi
 
+log "what the frontend says about the beacon (last 20 minutes)"
+if [ -n "$FE_ID" ]; then
+  docker logs --since 20m "$FE_ID" 2>&1 | grep -i "traffic beacon" | tail -10 | sed "s/^/  /" || true
+fi
+
 log "instagram column"
 q "select 'auth.users.instagram_handle',
           coalesce((select data_type from information_schema.columns
