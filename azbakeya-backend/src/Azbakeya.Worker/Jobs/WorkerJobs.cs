@@ -295,7 +295,13 @@ public sealed class WorkerJobs
     {
         using var db = await _factory.OpenAsync(ct);
         var rows = await db.QueryAsync<(string Task, long Deleted)>("select task, deleted from core.run_housekeeping()");
-        var total = rows.Sum(r => (int)r.Deleted);
+
+        // Page views live ninety days and no longer. A table that only grows is a table that costs
+        // money for numbers nobody will look at again.
+        var views = await db.ExecuteAsync(
+            "delete from core.page_views where viewed_at < now() - interval '90 days'");
+
+        var total = rows.Sum(r => (int)r.Deleted) + views;
         return new JobResult("housekeeping", total, string.Join(", ", rows.Select(r => $"{r.Task}={r.Deleted}")));
     }
 

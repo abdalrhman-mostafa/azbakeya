@@ -1,5 +1,80 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { hasTranslation } from "@/lib/i18n/locales";
+
+/**
+ * Counting a page view, on the server, so an ad blocker cannot delete it.
+ *
+ * The middleware sees every page request and no asset request (see the matcher below), which is
+ * exactly the set a page view is. It fires one request at the API and does not wait for the answer:
+ * `event.waitUntil` runs after the page is already on its way, and a failure there changes nothing a
+ * reader sees.
+ *
+ * Nothing personal travels with it: the path without its query, the referrer's host and nothing more
+ * of it, a random session id this sets once as a cookie and never joins to an account, and
+ * mobile-or-desktop. The API drops anything that looks like a robot, and so does this.
+ */
+const SESSION_COOKIE = "azb_sid";
+const BOT = /bot|crawl|spider|slurp|preview|headless|phantom|curl|wget|python-requests|httpclient|monitor|uptime|facebookexternalhit|whatsapp|telegram|discord|slack|lighthouse|pingdom/i;
+
+function isBot(agent: string | null): boolean {
+  return !agent || BOT.test(agent);
+}
+
+function deviceOf(agent: string | null): "mobile" | "desktop" {
+  return /Mobi|Android|iPhone|iPod|iPad/i.test(agent ?? "") ? "mobile" : "desktop";
+}
+
+function referrerHost(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const host = new URL(value).host.toLowerCase();
+    if (host === "azbakeya.com" || host === "www.azbakeya.com" || host.startsWith("localhost")) return null;
+    return host.slice(0, 120);
+  } catch {
+    return null;
+  }
+}
+
+function recordView(request: NextRequest, event: NextFetchEvent, response: NextResponse, pathname: string): void {
+  if (request.method !== "GET") return;
+  // A redirect is not a page anybody read: it is the site sending them to one.
+  if (response.status >= 300 && response.status < 400) return;
+  if (pathname.startsWith("/admin")) return;
+  if (request.headers.get("next-router-prefetch") || request.headers.get("purpose") === "prefetch") return;
+  if ((request.headers.get("sec-purpose") ?? "").includes("prefetch")) return;
+
+  const agent = request.headers.get("user-agent");
+  if (isBot(agent)) return;
+
+  let session = request.cookies.get(SESSION_COOKIE)?.value ?? null;
+  if (!session || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(session)) {
+    session = crypto.randomUUID();
+    response.cookies.set(SESSION_COOKIE, session, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: true,
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
+    });
+  }
+
+  const body = JSON.stringify({
+    path: pathname,
+    referrer: referrerHost(request.headers.get("referer")),
+    session,
+    device: deviceOf(agent),
+  });
+
+  event.waitUntil(
+    fetch(new URL("/api/traffic/hit", request.nextUrl.origin), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    }).catch(() => {
+      // A visit that could not be counted is not worth a broken page.
+    }),
+  );
+}
 
 /**
  * The pages that only make sense with a session. They are not in robots.txt, because a page a
@@ -36,7 +111,13 @@ function isSessionOnly(pathname: string): boolean {
  * - Translated bare paths (/, /browse, /books/[id], ...) -> internally rewritten to /ar... with x-locale="ar".
  * - English-only paths (/admin) -> pass through with x-locale="en".
  */
-export function middleware(request: NextRequest) {
+export function middleware(request: NextRequest, event: NextFetchEvent) {
+  const response = route(request);
+  recordView(request, event, response, request.nextUrl.pathname);
+  return response;
+}
+
+function route(request: NextRequest): NextResponse {
   const { pathname, search } = request.nextUrl;
 
   if (pathname === "/ar" || pathname.startsWith("/ar/")) {

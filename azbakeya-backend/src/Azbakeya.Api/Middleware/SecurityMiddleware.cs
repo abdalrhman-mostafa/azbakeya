@@ -30,7 +30,11 @@ public static class SecurityMiddleware
             "/api/auth/register",
             "/api/auth/csrf",
             "/api/auth/google/start",
-            "/api/auth/google/callback"
+            "/api/auth/google/callback",
+            // The traffic beacon carries no session and writes nothing a person owns: it is the Next
+            // server telling the API that a page was read. There is no cookie to protect here, and
+            // the double-submit token cannot be sent by a server-to-server call.
+            "/api/traffic/hit"
         };
 
         return app.Use(async (context, next) =>

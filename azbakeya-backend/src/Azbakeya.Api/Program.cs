@@ -235,6 +235,12 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("public", context => Window(context, "public",
         config.GetValue("RateLimiting:PublicPermitLimit", 300)));
 
+    // The traffic beacon: one request per page view, sent by the Next server rather than a browser,
+    // so the whole site shares one address again. Generous, and its own bucket so it can never eat
+    // the budget a page's own reads need.
+    options.AddPolicy("traffic", context => Window(context, "traffic",
+        config.GetValue("RateLimiting:TrafficPermitLimit", 1200)));
+
     // Issuing a presigned URL is cheap, but each one can become a stored object, so a signed-in
     // seller gets a bounded number per window. Per person rather than per address: it is their
     // budget, and it follows them from phone to laptop. This is the second half of the upload
@@ -455,6 +461,7 @@ if (app.Services.GetRequiredService<IObjectStorage>() is LocalObjectStorage)
 // bucket: the site's CSP is connect-src 'self', so a presigned cross-origin PUT never leaves the page.
 if (app.Services.GetRequiredService<IObjectStorage>() is S3ObjectStorage)
     app.MapUploadEndpoints();
+app.MapTrafficEndpoints();
 app.MapShelfScanEndpoints();
 app.MapEngagementEndpoints();
 app.MapExchangeEndpoints();

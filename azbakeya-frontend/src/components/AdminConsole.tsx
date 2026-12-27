@@ -162,8 +162,14 @@ export function AdminConsole({ initialStats }: { initialStats: Stats }) {
             {text}
           </button>
         ))}
+        <a
+          href="/admin/live"
+          className={cx(pillBase, pillSize.md, pill.outline, "ml-auto")}
+        >
+          {t(locale, "adm.tabLive")}
+        </a>
         {stats.openReports > 0 && (
-          <span className="ml-auto text-[12px] text-taupe">
+          <span className="text-[12px] text-taupe">
             {number(stats.openReports)} open {stats.openReports === 1 ? "report" : "reports"}
           </span>
         )}
