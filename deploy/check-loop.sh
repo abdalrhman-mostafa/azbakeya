@@ -28,15 +28,15 @@ PG_DB="$(docker exec "$PG_ID" printenv POSTGRES_DB 2>/dev/null || true)"
 q() { docker exec -i "$PG_ID" psql -U "$PG_USER" -d "$PG_DB" -tA -F'|' -v ON_ERROR_STOP=1 -c "$1"; }
 
 log "accounts"
-q "select 'users', count(*) from auth.users
-   union all select 'verified', count(*) from auth.users where email_verified_at is not null
-   union all select 'unverified', count(*) from auth.users where email_verified_at is null" | sed 's/^/  /'
+q "select 'users', count(*)::text from auth.users
+   union all select 'verified', count(*)::text from auth.users where email_verified_at is not null
+   union all select 'unverified', count(*)::text from auth.users where email_verified_at is null" | sed 's/^/  /'
 
 log "conversations and messages"
-q "select 'conversations', count(*) from chat.conversations
-   union all select 'direct (no listing)', count(*) from chat.conversations where listing_id is null
-   union all select 'messages', count(*) from chat.messages
-   union all select 'messages 7d', count(*) from chat.messages where created_at > now() - interval '7 days'
+q "select 'conversations', count(*)::text from chat.conversations
+   union all select 'direct (no listing)', count(*)::text from chat.conversations where listing_id is null
+   union all select 'messages', count(*)::text from chat.messages
+   union all select 'messages 7d', count(*)::text from chat.messages where created_at > now() - interval '7 days'
    union all select 'last message', coalesce(max(created_at)::text, 'never') from chat.messages" | sed 's/^/  /'
 
 log "reservations"
@@ -45,7 +45,7 @@ q "select 'total', count(*)::text from catalog.reservations
   || log "  (catalog.reservations not readable: $(q "select 'n/a'" 2>&1 | head -1))"
 
 log "notifications written"
-q "select type, count(*), max(created_at)::text from notifications.notifications group by type order by 2 desc" | sed 's/^/  /'
+q "select type, count(*)::text, max(created_at)::text from notifications.notifications group by type order by 2 desc" | sed 's/^/  /' || log "  (could not read notifications)"
 
 log "the last five notifications, for whoever received them"
 q "select left(recipient_id::text, 8), type, entity_type, created_at, coalesce(read_at::text, 'unread') from notifications.notifications order by created_at desc limit 5" | sed 's/^/  /'
