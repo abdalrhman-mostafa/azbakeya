@@ -9,6 +9,7 @@ import { useSession } from "@/components/session";
 import { apiGet, apiMutate } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { facebookHref, instagramHref, whatsAppHref } from "@/lib/contact";
+import { track } from "@/lib/analytics";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
 import { hrefFor } from "@/lib/i18n/locales";
 
@@ -149,6 +150,7 @@ export function SellerContact({
       {waHref && (
         <a
           href={waHref}
+          onClick={() => track("contact_seller_click", { channel: "whatsapp", seller_id: sellerId })}
           target="_blank"
           rel="noreferrer noopener"
           className={cx(pillBase, pillSize.md, pill.accent, "w-full justify-center sm:w-auto sm:flex-1")}
@@ -160,6 +162,7 @@ export function SellerContact({
       {fbHref && (
         <a
           href={fbHref}
+          onClick={() => track("contact_seller_click", { channel: "facebook", seller_id: sellerId })}
           target="_blank"
           rel="noreferrer noopener"
           className={cx(pillBase, pillSize.md, pill.outline, "w-full justify-center sm:w-auto sm:flex-1")}
@@ -171,6 +174,7 @@ export function SellerContact({
       {igHref && (
         <a
           href={igHref}
+          onClick={() => track("contact_seller_click", { channel: "instagram", seller_id: sellerId })}
           target="_blank"
           rel="noreferrer noopener"
           className={cx(pillBase, pillSize.md, pill.outline, "w-full justify-center sm:w-auto sm:flex-1")}
