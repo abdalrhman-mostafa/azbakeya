@@ -87,6 +87,7 @@ jobs:
             printf ' DEPLOY_PATH=%q' "$DEPLOY_PATH"
             printf ' CHECK_SHA=%q' "$CHECK_SHA"
             printf ' E2E_EMAIL=%q' "$E2E_EMAIL"
+            printf ' E2E_DELETE=%q' "$E2E_DELETE"
             printf " bash -c '"
             cat "$RUNNER_TEMP/remote-clean.sh"
             printf "'"
