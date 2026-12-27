@@ -42,6 +42,7 @@ jobs:
       EC2_INSTANCE_ID: i-02e762676660f5521
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
       E2E_EMAIL: request-e2e@azbakeya.com
+      E2E_DELETE: "1"
       CHECK_SHA: ${{ github.sha }}
 
     steps:
