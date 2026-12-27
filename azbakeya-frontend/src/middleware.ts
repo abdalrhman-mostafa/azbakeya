@@ -68,7 +68,11 @@ function recordView(request: NextRequest, event: NextFetchEvent, response: NextR
   event.waitUntil(
     fetch(new URL("/api/traffic/hit", request.nextUrl.origin), {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      // The reader's own user agent travels with the beacon. Node's fetch sends none, and the API
+      // reads the header to tell a reader from a robot and to tell a phone from a laptop - so
+      // without this line every visit arrived looking like an anonymous server call and was dropped
+      // as a robot, and every phone was counted as a desktop.
+      headers: { "content-type": "application/json", "user-agent": agent ?? "" },
       body,
     }).catch(() => {
       // A visit that could not be counted is not worth a broken page.
