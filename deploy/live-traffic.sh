@@ -34,6 +34,17 @@ q() { docker exec -i "$PG_ID" psql -U "$PG_USER" -d "$PG_DB" -tA -F'|' -v ON_ERR
 log "does the table exist"
 q "select 'page_views', coalesce(to_regclass('core.page_views')::text, 'missing')" | sed 's/^/  /'
 
+log "can the frontend container reach the API at all"
+FE_ID="$(docker compose -f compose.prod.yml ps -q frontend 2>/dev/null | head -n1 || true)"
+if [ -n "$FE_ID" ]; then
+  docker exec "$FE_ID" printenv API_ORIGIN 2>/dev/null | sed "s/^/  API_ORIGIN=/" || true
+  NODE_JS="let b=\"\";process.stdin.on(\"data\",c=>b+=c).on(\"end\",()=>{fetch(process.argv[1],{method:\"POST\",headers:{\"content-type\":\"application/json\",\"user-agent\":\"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\"},body:b}).then(r=>console.log(\"status \"+r.status)).catch(e=>console.log(\"error \"+e.message))})"
+  for TARGET in "http://api:8080/api/traffic/hit" "https://azbakeya.com/api/traffic/hit"; do
+    BODY="{\"path\":\"/probe\",\"session\":\"00000000-0000-4000-8000-000000000001\",\"device\":\"desktop\"}"
+    printf '%s' "$BODY" | docker exec -i "$FE_ID" node -e "$NODE_JS" "$TARGET" 2>&1 | sed "s|^|  $TARGET |" || true
+  done
+fi
+
 log "the numbers the page shows"
 q "select 'on the site now (5 min)', count(distinct session_id)::text from core.page_views
      where viewed_at > now() - interval '5 minutes'
@@ -68,17 +79,6 @@ API_ID="$(docker compose -f compose.prod.yml ps -q api 2>/dev/null | head -n1 ||
 if [ -n "$API_ID" ]; then
   docker logs --since 20m "$API_ID" 2>&1 | grep -ci "traffic/hit" | sed 's/^/  lines mentioning traffic\/hit: /' || true
   docker logs --since 20m "$API_ID" 2>&1 | grep -i "traffic/hit" | tail -5 | sed 's/^/  /' || true
-fi
-
-log "can the frontend container reach the API at all"
-FE_ID="$(docker compose -f compose.prod.yml ps -q frontend 2>/dev/null | head -n1 || true)"
-if [ -n "$FE_ID" ]; then
-  docker exec "$FE_ID" printenv API_ORIGIN 2>/dev/null | sed "s/^/  API_ORIGIN=/" || true
-  NODE_JS="let b=\"\";process.stdin.on(\"data\",c=>b+=c).on(\"end\",()=>{fetch(process.argv[1],{method:\"POST\",headers:{\"content-type\":\"application/json\",\"user-agent\":\"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\"},body:b}).then(r=>console.log(\"status \"+r.status)).catch(e=>console.log(\"error \"+e.message))})"
-  for TARGET in "http://api:8080/api/traffic/hit" "https://azbakeya.com/api/traffic/hit"; do
-    BODY="{\"path\":\"/probe\",\"session\":\"00000000-0000-4000-8000-000000000001\",\"device\":\"desktop\"}"
-    printf '%s' "$BODY" | docker exec -i "$FE_ID" node -e "$NODE_JS" "$TARGET" 2>&1 | sed "s|^|  $TARGET |" || true
-  done
 fi
 
 log "instagram column"
