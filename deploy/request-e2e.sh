@@ -97,3 +97,5 @@ select 'threads left', count(*) from chat.conversations c
 commit;
 SQL
 fi
+
+# Re-run after a re-registered test buyer: the check marks its address verified so a real send can be made.
