@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Storefront } from "@/components/Storefront";
-import { liveListingsBySeller, liveSellerBySlug } from "@/lib/live";
+import { liveListingsBySeller, liveSellerBySlug, liveSellerStockTotal } from "@/lib/live";
 import { languageAlternates } from "@/lib/seo";
 
 /**
@@ -40,10 +40,10 @@ export default async function ShopPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ page?: string | string[] }>;
+  searchParams: Promise<{ page?: string | string[]; q?: string | string[] }>;
 }) {
   const { slug } = await params;
-  const { page } = await searchParams;
+  const { page, q } = await searchParams;
   const seller = await liveSellerBySlug(slug);
   if (!seller) notFound();
 
@@ -51,6 +51,11 @@ export default async function ShopPage({
   // belong, and it is the only place that has one.
   if (!seller.slug) permanentRedirect(`/en/sellers/${seller.id}`);
 
-  const stock = await liveListingsBySeller(seller.id, wantedPage(page));
-  return <Storefront seller={seller} stock={stock} locale="en" />;
+  // `?q=` is the shop's own search: the same field the site-wide search sends, narrowed to this
+  // seller by the API. The shop's size is asked for separately so the shelf line keeps describing
+  // the shop rather than the answer to one search.
+  const query = (Array.isArray(q) ? q[0] : q)?.trim() ?? "";
+  const stock = await liveListingsBySeller(seller.id, wantedPage(page), query);
+  const shopTotal = query ? await liveSellerStockTotal(seller.id) : stock.total;
+  return <Storefront seller={seller} stock={stock} locale="en" query={query} shopTotal={shopTotal} />;
 }

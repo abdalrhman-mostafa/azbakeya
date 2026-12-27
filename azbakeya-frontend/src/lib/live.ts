@@ -510,10 +510,20 @@ export interface SellerStock {
 }
 
 /** One page of a seller's public catalogue. */
-export async function liveListingsBySeller(sellerId: string, page = 1): Promise<SellerStock> {
+/** How much the shop holds, regardless of any search: one row, no page of books. */
+export async function liveSellerStockTotal(sellerId: string): Promise<number> {
+  const body = await apiGet<PagedResponse<ApiListing>>(`/api/listings?sellerId=${sellerId}&pageSize=1&page=1`);
+  return body?.total ?? 0;
+}
+
+export async function liveListingsBySeller(sellerId: string, page = 1, query?: string): Promise<SellerStock> {
   const wanted = Math.max(1, Math.floor(page) || 1);
+  // The same `q` the site-wide search sends, narrowed to one seller: the API already matches a title
+  // and an author the same way for both, so the shop's box has no rule of its own to keep in step.
+  const words = (query ?? "").trim();
+  const narrowed = words ? `&q=${encodeURIComponent(words)}` : "";
   const at = (which: number) =>
-    `/api/listings?sellerId=${sellerId}&pageSize=${STORE_PAGE_SIZE}&page=${which}`;
+    `/api/listings?sellerId=${sellerId}&pageSize=${STORE_PAGE_SIZE}&page=${which}${narrowed}`;
   let body = await apiGet<PagedResponse<ApiListing>>(at(wanted));
   if (!body) return { listings: [], total: 0, page: wanted, totalPages: 1 };
 
