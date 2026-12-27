@@ -82,10 +82,9 @@ export function StoreManager({
 
   // Typing is checked after a pause, not on every keystroke.
   useEffect(() => {
-    if (!handle || !handleDraft || handleDraft === handle.slug) {
-      setHandleCheck(null);
-      return;
-    }
+    // Nothing to check while the box still holds the shop's own address. No state is cleared here:
+    // the line that prints the answer only prints one whose slug is what is in the box.
+    if (!handle || !handleDraft || handleDraft === handle.slug) return;
     let live = true;
     const timer = setTimeout(() => {
       apiGet<{ slug: string; available: boolean; suggestion: string | null }>(
