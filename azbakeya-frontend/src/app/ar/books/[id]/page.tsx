@@ -181,9 +181,13 @@ export default async function ArabicBookPage({
             ) : null}
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-3">
+          {/* Three facts on one line read as one sentence without something between them: "جيد للبيع
+              أضيف قبل 6 أيام". The dot is the separator in both languages. */}
+          <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1">
             <ConditionBadge condition={book.condition} />
+            <span aria-hidden="true" className="text-muted">·</span>
             <ListingTypeBadge type={book.listingType} />
+            <span aria-hidden="true" className="text-muted">·</span>
             <span className="t-meta text-muted">{tr("book.listed").replace("{time}", relativeAr(book.listedAt))}</span>
           </div>
 

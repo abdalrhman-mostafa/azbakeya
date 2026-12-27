@@ -155,9 +155,14 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
             ) : null}
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-3">
+          {/* Three facts on one line read as one sentence without something between them: "Good For
+              sale Listed 6 days ago". The dot is the separator in both languages, and it is its own
+              element so it never ends up inside a badge's tracking. */}
+          <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1">
             <ConditionBadge condition={book.condition} />
+            <span aria-hidden="true" className="text-muted">·</span>
             <ListingTypeBadge type={book.listingType} />
+            <span aria-hidden="true" className="text-muted">·</span>
             <span className="t-meta text-muted">Listed {relativeDays(book.listedAt)}</span>
           </div>
 
