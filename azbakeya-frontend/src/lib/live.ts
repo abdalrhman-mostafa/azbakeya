@@ -174,9 +174,11 @@ export async function liveStockedGovernorates(): Promise<Set<number> | null> {
     `/api/listings?pageSize=${STOCKED_PAGE_SIZE}&page=1`,
   );
   if (!first) return null;
-  for (const item of first.items) stocked.add(item.governorateId);
+  // An answer that is not a paged list is treated as no answer: the caller already knows what to do
+  // with null, and a page must not fail because the API said something unexpected.
+  for (const item of first.items ?? []) stocked.add(item.governorateId);
 
-  const pages = Math.ceil(first.total / STOCKED_PAGE_SIZE);
+  const pages = Math.ceil((first.total ?? 0) / STOCKED_PAGE_SIZE);
   if (pages > STOCKED_MAX_PAGES) return null;
 
   for (let page = 2; page <= pages; page += 1) {
@@ -184,7 +186,7 @@ export async function liveStockedGovernorates(): Promise<Set<number> | null> {
       `/api/listings?pageSize=${STOCKED_PAGE_SIZE}&page=${page}`,
     );
     if (!next) return null;
-    for (const item of next.items) stocked.add(item.governorateId);
+    for (const item of next.items ?? []) stocked.add(item.governorateId);
   }
   return stocked;
 }
@@ -274,7 +276,7 @@ export async function liveListings(query: string): Promise<LiveListingsResult> {
 
   if (!page) return { listings: [], total: 0, reachable: false };
   return {
-    listings: page.items.map((item) => toBookListing(item, names)),
+    listings: (page.items ?? []).map((item) => toBookListing(item, names)),
     total: page.total,
     reachable: true,
   };
@@ -536,7 +538,7 @@ export async function liveListingsBySeller(sellerId: string, page = 1, query?: s
 
   const names = await referenceData();
   return {
-    listings: body.items.map((item) => toBookListing(item, names)),
+    listings: (body.items ?? []).map((item) => toBookListing(item, names)),
     total: body.total,
     page: body.page,
     totalPages: Math.max(1, body.totalPages),
@@ -553,7 +555,7 @@ export async function liveFavoriteBooks(): Promise<BookListing[]> {
   const page = await apiGetServer<PagedResponse<ApiListing>>("/api/favorites?pageSize=60");
   if (!page) return [];
   const names = await referenceData();
-  return page.items.map((item) => toBookListing(item, names));
+  return (page.items ?? []).map((item) => toBookListing(item, names));
 }
 
 /**
@@ -585,7 +587,7 @@ export async function liveMyListings(): Promise<BookListing[]> {
   const page = await apiGetServer<PagedResponse<ApiListing>>("/api/listings/mine?pageSize=60");
   if (!page) return [];
   const names = await referenceData();
-  return page.items.map((item) => toBookListing(item, names));
+  return (page.items ?? []).map((item) => toBookListing(item, names));
 }
 
 /** The API has no batch read, so a favourite list is resolved one listing at a time. */
