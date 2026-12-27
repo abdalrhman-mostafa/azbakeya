@@ -60,6 +60,16 @@ q "select to_char(viewed_at, 'HH24:MI:SS'), path,
           coalesce(device, '?')
      from core.page_views order by viewed_at desc limit 5" | sed 's/^/  /'
 
+log "which image each container is running"
+docker compose -f compose.prod.yml ps --format '{{.Service}}|{{.Image}}|{{.CreatedAt}}' 2>/dev/null | sed 's/^/  /' || true
+
+log "did the beacon reach the API (last 20 minutes)"
+API_ID="$(docker compose -f compose.prod.yml ps -q api 2>/dev/null | head -n1 || true)"
+if [ -n "$API_ID" ]; then
+  docker logs --since 20m "$API_ID" 2>&1 | grep -ci "traffic/hit" | sed 's/^/  lines mentioning traffic\/hit: /' || true
+  docker logs --since 20m "$API_ID" 2>&1 | grep -i "traffic/hit" | tail -5 | sed 's/^/  /' || true
+fi
+
 log "instagram column"
 q "select 'auth.users.instagram_handle',
           coalesce((select data_type from information_schema.columns
