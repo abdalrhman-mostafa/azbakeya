@@ -86,7 +86,7 @@ jobs:
             cat /tmp/report.json 2>/dev/null || true
             echo
             if [ "$report_code" != "200" ]; then
-              detail=$(jq -r '"status=\(.status) database=\(.database) errors15m=\(.errorsLast15Minutes) errors1h=\(.errorsLastHour)"' /tmp/report.json 2>/dev/null || echo "no report body")
+              detail=$(jq -r '"status=\(.status) database=\(.database) errors15m=\(.errorsLast15Minutes) errors1h=\(.errorsLastHour) photos=\(.photos.failing // 0)/\(.photos.checked // 0)"' /tmp/report.json 2>/dev/null || echo "no report body")
               fail="${fail}health/report:$report_code ($detail);"
             fi
           fi

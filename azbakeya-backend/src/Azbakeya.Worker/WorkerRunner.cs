@@ -24,6 +24,9 @@ public sealed class WorkerRunner
             await RunJobAsync("expire-proposals", _jobs.ExpireProposalsAsync, ct),
             await RunJobAsync("process-outbox", token => _jobs.ProcessOutboxAsync(token), ct),
             await RunJobAsync("cleanup-uploads", token => _jobs.CleanupOrphanedUploadsAsync(token), ct),
+            // Once a day, and it decides that itself: a picture the site cannot draw has to reach
+            // /health/report on its own, not when somebody scrolls past the gap.
+            await RunJobAsync("check-listing-photos", token => _jobs.CheckListingPhotosAsync(token), ct),
             await RunJobAsync("rollup-ad-stats", token => _jobs.RollupAdStatsAsync(token), ct),
             await RunJobAsync("ensure-ad-partitions", _jobs.EnsureAdPartitionsAsync, ct),
             await RunJobAsync("housekeeping", _jobs.HousekeepingAsync, ct)

@@ -18,6 +18,13 @@
 name: Restore photographs
 
 on:
+  # A push that touches this tool runs the read-only mode, so a change to it is proved against the
+  # real bucket before anyone uses it: `check-photos` writes nothing. A push never restores.
+  push:
+    branches: [main]
+    paths:
+      - deploy/restore-photos.sh
+      - .github/workflows/restore-photos.yml
   workflow_dispatch:
     inputs:
       mode:
@@ -43,7 +50,7 @@ jobs:
       AWS_REGION: eu-north-1
       EC2_INSTANCE_ID: i-02e762676660f5521
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-      RESTORE_MODE: ${{ inputs.mode || 'check-photos' }}
+      RESTORE_MODE: ${{ github.event_name == 'push' && 'check-photos' || inputs.mode || 'check-photos' }}
       RESTORE_SHA: ${{ github.sha }}
       REPOSITORY: ${{ github.repository }}
 

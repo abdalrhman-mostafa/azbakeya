@@ -265,6 +265,32 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Photo_Check_Records_What_The_Site_Answered()
+    {
+        var seller = await SignedInAsync(_factory);
+        var listingId = await ListingAsync(seller, "كتاب بصورة ناقصة", "SALE");
+
+        // A row naming a picture the site cannot serve: the failure of 2026-12-27, when the objects
+        // went and the rows stayed and nothing said so.
+        var url = $"/api/uploads/listings/{listingId:N}/{Guid.NewGuid():N}.webp";
+        await ExecuteAsync(
+            "insert into catalog.listing_photos (listing_id, image_url, sort_order) values (@Id, @Url, 91)",
+            new { Id = listingId, Url = url });
+
+        // The test host answers every /api/uploads route with 404: it has no object storage.
+        var site = _factory.CreateClient().BaseAddress!.ToString().TrimEnd('/');
+        var result = await Jobs().CheckListingPhotosAsync(CancellationToken.None, TimeSpan.Zero, site);
+
+        Assert.True(result.Affected >= 1);
+        Assert.Contains(url, result.Note);
+
+        var failing = await ScalarAsync<int>("select failing from core.content_checks where name = 'listing-photos'");
+        Assert.True(failing >= 1);
+
+        await ExecuteAsync("delete from catalog.listing_photos where image_url = @Url", new { Url = url });
+    }
+
+    [Fact]
     public async Task Viewing_A_Listing_Counts_One_Row_Per_Day()
     {
         var seller = await SignedInAsync(_factory);

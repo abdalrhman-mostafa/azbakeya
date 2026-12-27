@@ -404,9 +404,24 @@ app.MapGet("/health/report", async (IDbConnectionFactory factory, ErrorSignal si
         database = "error";
     }
 
+    // What the worker last saw when it fetched every picture a row names. A cover the site cannot
+    // draw is a broken page, so it is part of the answer rather than a note beside it.
+    var photos = new PhotoCheck(0, 0, null);
+    try
+    {
+        using var db = await factory.OpenAsync(ct);
+        var row = await db.QuerySingleOrDefaultAsync<(DateTimeOffset CheckedAt, int Checked, int Failing)>(
+            "select checked_at, checked, failing from core.content_checks where name = 'listing-photos'");
+        if (row != default) photos = new PhotoCheck(row.Checked, row.Failing, row.CheckedAt);
+    }
+    catch
+    {
+        // A health route that throws is a health route nobody can read. No row, no verdict on pictures.
+    }
+
     var now = DateTimeOffset.UtcNow;
     var (last15, lastHour, lastAt) = signal.Snapshot(now);
-    var healthy = database == "ok" && last15 == 0;
+    var healthy = database == "ok" && last15 == 0 && photos.Failing == 0;
 
     var report = new HealthReport(
         healthy ? "ok" : "degraded",
@@ -415,7 +430,8 @@ app.MapGet("/health/report", async (IDbConnectionFactory factory, ErrorSignal si
         last15,
         lastHour,
         lastAt,
-        (long)(now - System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalSeconds);
+        (long)(now - System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalSeconds,
+        photos);
 
     return Results.Json(report, statusCode: healthy ? 200 : 503);
 }).WithTags("Health");

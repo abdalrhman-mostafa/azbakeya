@@ -150,8 +150,18 @@ public sealed class WorkerJobs
         "listing.expired"
     };
 
-    /// <summary>Deletes bucket objects under listings/ that no photo row references and that are old enough to be abandoned.</summary>
-    public async Task<JobResult> CleanupOrphanedUploadsAsync(CancellationToken ct, int olderThanHours = 24)
+    /// <summary>
+    /// Deletes bucket objects under listings/ that no photo row references and that are old enough to
+    /// be abandoned.
+    ///
+    /// Three days, not one. The only copy of a photo besides the bucket is the nightly archive, and
+    /// that run can be late (GitHub's scheduler has fired it anywhere between 02:17 and 16:04 UTC) or
+    /// skip the archive entirely when the bucket is over its size limit or the host is short of disk.
+    /// At 24 hours one missed night was enough for an object to be deleted before any archive held
+    /// it; at 72 it takes three in a row, and an upload nothing points at costs nothing to leave
+    /// there meanwhile.
+    /// </summary>
+    public async Task<JobResult> CleanupOrphanedUploadsAsync(CancellationToken ct, int olderThanHours = 72)
     {
         if (!_storage.IsConfigured) return new JobResult("cleanup-uploads", 0, "object storage is not configured");
 
@@ -198,6 +208,86 @@ public sealed class WorkerJobs
         }
 
         return new JobResult("cleanup-uploads", deleted);
+    }
+
+    /// <summary>
+    /// How often the picture check runs. A day is the point of it: a deletion has to surface on its
+    /// own, not when a seller scrolls past the gap.
+    /// </summary>
+    private static readonly TimeSpan PhotoCheckInterval = TimeSpan.FromHours(24);
+
+    /// <summary>One client for the check: a connection per picture would be a hundred handshakes a day.</summary>
+    private static readonly HttpClient Site = new() { Timeout = TimeSpan.FromSeconds(20) };
+
+    /// <summary>
+    /// Fetches every picture a listing row names from the site itself, and records the answer in
+    /// core.content_checks, which /health/report reads and the watchdog watches.
+    ///
+    /// The read route answers 404 when the object is gone from the bucket, so a non-200 here is a
+    /// cover the page cannot draw. That is the failure of 2026-12-27: the objects went, the rows
+    /// stayed, and nothing said so for hours.
+    /// </summary>
+    public async Task<JobResult> CheckListingPhotosAsync(CancellationToken ct, TimeSpan? interval = null, string? siteBase = null)
+    {
+        var every = interval ?? PhotoCheckInterval;
+        var site = (siteBase ?? Environment.GetEnvironmentVariable("SITE_BASE_URL") ?? "https://azbakeya.com").TrimEnd('/');
+
+        using var db = await _factory.OpenAsync(ct);
+
+        var last = await db.QuerySingleOrDefaultAsync<DateTimeOffset?>(
+            "select checked_at from core.content_checks where name = @name", new { name = "listing-photos" });
+        if (last is { } at && DateTimeOffset.UtcNow - at < every)
+            return new JobResult("check-listing-photos", 0,
+                $"checked {(int)(DateTimeOffset.UtcNow - at).TotalMinutes} minute(s) ago");
+
+        var urls = (await db.QueryAsync<string>("""
+            select distinct u from (
+              select image_url as u from catalog.listing_photos
+              union all
+              select cover_url as u from catalog.listings where cover_url is not null and btrim(cover_url) <> ''
+            ) s where u like '/api/uploads/%' order by u
+            """)).ToList();
+
+        var failing = new List<string>();
+        foreach (var url in urls)
+        {
+            if (ct.IsCancellationRequested) break;
+            var code = await StatusOfAsync(site + url, ct);
+            if (code != 200) failing.Add($"{url} {code}");
+        }
+
+        await db.ExecuteAsync("""
+            insert into core.content_checks (name, checked_at, checked, failing, sample)
+            values (@name, now(), @checked, @failing, @sample)
+            on conflict (name) do update
+               set checked_at = now(), checked = excluded.checked,
+                   failing = excluded.failing, sample = excluded.sample
+            """, new
+        {
+            name = "listing-photos",
+            @checked = urls.Count,
+            failing = failing.Count,
+            sample = failing.Count == 0 ? null : string.Join(" ", failing.Take(3))
+        });
+
+        return new JobResult("check-listing-photos", failing.Count, failing.Count == 0
+            ? $"{urls.Count} picture(s) answered 200"
+            : $"{failing.Count} of {urls.Count} did not: {string.Join(", ", failing.Take(3))}");
+    }
+
+    /// <summary>The status the site answers for one picture, or 0 when it could not be asked at all.</summary>
+    private static async Task<int> StatusOfAsync(string url, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await Site.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+            return (int)response.StatusCode;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            // A site that cannot answer is not a site serving the picture. Counted as a failure.
+            return 0;
+        }
     }
 
     /// <summary>Core housekeeping from the schema: outbox retention, OTP and session cleanup.</summary>

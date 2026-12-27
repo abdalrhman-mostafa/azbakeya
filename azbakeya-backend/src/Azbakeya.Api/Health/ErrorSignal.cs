@@ -121,4 +121,11 @@ public sealed record HealthReport(
     int ErrorsLast15Minutes,
     int ErrorsLastHour,
     DateTimeOffset? LastErrorAt,
-    long UptimeSeconds);
+    long UptimeSeconds,
+    PhotoCheck Photos);
+
+/// <summary>
+/// The last picture check the worker made: how many pictures a listing row names, how many of them
+/// the site did not answer 200 for, and when it looked. No paths and no user: a count and a time.
+/// </summary>
+public sealed record PhotoCheck(int Checked, int Failing, DateTimeOffset? CheckedAt);
