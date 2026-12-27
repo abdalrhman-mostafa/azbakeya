@@ -22,6 +22,7 @@ export interface RequestedBook {
 }
 
 const KEY = "azbakeya.request.v1";
+const EMPTY: RequestedBook[] = [];
 const EVENT = "azbakeya-request-changed";
 
 function parse(raw: string | null): RequestedBook[] {
@@ -39,8 +40,33 @@ function parse(raw: string | null): RequestedBook[] {
 }
 
 export function readRequest(): RequestedBook[] {
-  if (typeof window === "undefined") return [];
+  if (typeof window === "undefined") return EMPTY;
   return parse(window.localStorage.getItem(KEY));
+}
+
+/**
+ * The same list, as one stable object for as long as the stored value has not changed.
+ *
+ * React reads this through useSyncExternalStore, which compares the value it gets by identity: a
+ * fresh array on every read would look like a change every render. So the parse is cached against
+ * the raw string, and only a different string produces a different array.
+ */
+let cachedRaw: string | null = null;
+let cachedBooks: RequestedBook[] = EMPTY;
+
+export function requestSnapshot(): RequestedBook[] {
+  if (typeof window === "undefined") return EMPTY;
+  const raw = window.localStorage.getItem(KEY);
+  if (raw !== cachedRaw) {
+    cachedRaw = raw;
+    cachedBooks = parse(raw);
+  }
+  return cachedBooks;
+}
+
+/** What the server renders: nothing has been gathered until the browser says so. */
+export function emptySnapshot(): RequestedBook[] {
+  return EMPTY;
 }
 
 function write(books: RequestedBook[]): void {

@@ -1,8 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { addToRequest, inRequest, removeFromRequest, subscribeToRequest } from "@/lib/request-list";
+import { useSyncExternalStore } from "react";
+import {
+  addToRequest,
+  removeFromRequest,
+  requestSnapshot,
+  subscribeToRequest,
+} from "@/lib/request-list";
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { hrefFor } from "@/lib/i18n/locales";
@@ -25,15 +30,13 @@ export function AddToRequest({
   className?: string;
 }) {
   const locale = useLocale();
-  const [added, setAdded] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    const sync = () => setAdded(inRequest(book.id));
-    sync();
-    setHydrated(true);
-    return subscribeToRequest(sync);
-  }, [book.id]);
+  // Read straight from the browser store rather than copying it into state: the list is the source
+  // of truth, and a copy in state would have to be kept in step with it in an effect.
+  const added = useSyncExternalStore(
+    subscribeToRequest,
+    () => requestSnapshot().some((item) => item.id === book.id),
+    () => false,
+  );
 
   const label = added ? t(locale, "request.added") : t(locale, "request.add");
 
@@ -45,7 +48,6 @@ export function AddToRequest({
         onClick={() => {
           if (added) {
             removeFromRequest(book.id);
-            setAdded(false);
             return;
           }
           addToRequest({
@@ -55,7 +57,6 @@ export function AddToRequest({
             sellerId: book.sellerId,
             sellerName,
           });
-          setAdded(true);
         }}
         className={cx(
           "inline-flex min-h-11 items-center justify-center border px-5 text-[13px] font-semibold transition-colors",
@@ -64,7 +65,7 @@ export function AddToRequest({
             : "border-brown text-brown hover:bg-brown hover:text-cream",
         )}
       >
-        {hydrated ? label : t(locale, "request.add")}
+        {label}
       </button>
       {added && (
         <Link

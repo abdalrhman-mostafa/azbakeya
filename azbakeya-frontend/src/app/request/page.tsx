@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { apiGet, apiMutate } from "@/lib/api";
 import { useSession } from "@/components/session";
@@ -10,8 +10,9 @@ import { useLocale } from "@/lib/i18n/use-locale";
 import { hrefFor } from "@/lib/i18n/locales";
 import {
   clearRequest,
-  readRequest,
+  emptySnapshot,
   removeFromRequest,
+  requestSnapshot,
   subscribeToRequest,
   type RequestedBook,
 } from "@/lib/request-list";
@@ -36,7 +37,9 @@ export default function RequestPage() {
   const router = useRouter();
   const { user, hydrated } = useSession();
 
-  const [books, setBooks] = useState<RequestedBook[]>([]);
+  // The list itself lives in the browser store; this page reads it rather than copying it into
+  // state, so a book added in another tab shows up here without an effect to keep them in step.
+  const books = useSyncExternalStore(subscribeToRequest, requestSnapshot, emptySnapshot);
   const [availability, setAvailability] = useState<Record<string, Availability>>({});
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -44,19 +47,11 @@ export default function RequestPage() {
 
   const tr = (id: Parameters<typeof t>[1]) => t(locale, id);
 
-  useEffect(() => {
-    setBooks(readRequest());
-    return subscribeToRequest(() => setBooks(readRequest()));
-  }, []);
-
   // The shelf, asked for again: a book taken since it was added is the one thing this page must not
   // get wrong.
   useEffect(() => {
     if (books.length === 0) return;
     let live = true;
-    const pending: Record<string, Availability> = {};
-    for (const book of books) pending[book.id] = "checking";
-    setAvailability(pending);
 
     Promise.all(
       books.map(async (book) => {
