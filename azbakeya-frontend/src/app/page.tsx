@@ -39,7 +39,7 @@ export default async function HomePage() {
   ]);
   const recent = live.listings;
   const popular = exchange.listings;
-  const last = String(recent.length).padStart(3, "0");
+  const last = String(recent.length);
 
   return (
     <>
@@ -119,7 +119,7 @@ export default async function HomePage() {
           <div className="section-head">
             <h2 className="t-h2 text-brown">Recently listed</h2>
             <p className="t-label text-muted">
-              Index 01—{last} of {live.total} · newest first
+              Index 1—{last} of {live.total} · newest first
             </p>
           </div>
 

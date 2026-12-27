@@ -203,8 +203,12 @@ export function Shelf({
   };
 
   const current = books[settled] ?? books[0];
-  const position = String(settled + 1).padStart(3, "0");
-  const total = String(books.length).padStart(3, "0");
+  // Plain numbers, not folios. The caption used to zero-pad both to three digits, so the first
+  // book of twelve read "001 من 012": three digits in a row next to each other with nothing to say
+  // which was the position and which the count, and in Arabic it read as one run of zeros. A reader
+  // says the first of twelve, and the interface counts in Latin digits in both languages.
+  const position = String(settled + 1);
+  const total = String(books.length);
   // the caption under the rule: the folio, the book, the price or the swap
   const title = current?.title ?? "";
 

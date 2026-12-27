@@ -37,7 +37,7 @@ export function ArabicHome({
   /** District names in Arabic, so the line under each cover names the place, not the catalogue key. */
   placeNames?: Map<string, string>;
 }) {
-  const last = String(books.length).padStart(3, "0");
+  const last = String(books.length);
 
   return (
     <>
@@ -107,7 +107,7 @@ export function ArabicHome({
           <div className="section-head">
             <h2 className="t-h2 text-brown">أُضيف حديثاً</h2>
             <p className="t-label text-muted">
-              الفهرس من 01 إلى {last} من {total} · الأحدث أولاً
+              الفهرس من 1 إلى {last} من {total} · الأحدث أولاً
             </p>
           </div>
 
