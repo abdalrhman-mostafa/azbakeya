@@ -5,6 +5,10 @@
 # reads, opens the same SMTP connection, sends one message to the site's own from-address, and prints
 # every server response. The password is never printed.
 #
+# Then deploy/check-loop.sh reads the database and prints what the loop actually did: accounts and
+# how many are verified, conversations and messages, reservations, notifications by kind, the mail
+# notices the app claimed, and each account's email switch. Counts and short ids only.
+#
 # It changes nothing. Run it whenever "the email never arrived" comes up again.
 
 name: Email check
@@ -15,6 +19,7 @@ on:
     branches: [main]
     paths:
       - deploy/check-email.sh
+      - deploy/check-loop.sh
       - .github/workflows/email-check.yml
 
 concurrency:
@@ -55,6 +60,8 @@ jobs:
           git fetch origin main
           git checkout --force "$CHECK_SHA"
           bash deploy/check-email.sh
+          echo
+          bash deploy/check-loop.sh
           REMOTE_SCRIPT
           sed -i 's/^          //' "$RUNNER_TEMP/remote.sh"
           grep -v '^[[:space:]]*#' "$RUNNER_TEMP/remote.sh" > "$RUNNER_TEMP/remote-clean.sh"
