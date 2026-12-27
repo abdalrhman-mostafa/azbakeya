@@ -13,6 +13,18 @@ public sealed record StartConversationRequest(Guid ListingId);
 /// <summary>A direct thread: who the caller wants to write to, with no listing behind it.</summary>
 public sealed record StartDirectConversationRequest(Guid UserId);
 public sealed record SendMessageRequest(string? Body);
+
+/// <summary>
+/// A request for several books at once. The books are grouped by seller on the server, because that
+/// is the only thing that decides how many threads it becomes.
+/// </summary>
+public sealed record StartRequestRequest(List<Guid>? ListingIds, string? Locale);
+
+/// <summary>A book that was in the request and is not in the thread, and why.</summary>
+public sealed record RequestSkip(Guid ListingId, string Reason);
+
+/// <summary>One thread that was opened or found, and how many of the books went into it.</summary>
+public sealed record RequestThread(Guid SellerId, Guid ConversationId, int Books);
 public sealed record MessageResponse(
     Guid Id, Guid ConversationId, Guid SenderId, string MessageType, string? Body,
     DateTimeOffset? ReadAt, DateTimeOffset CreatedAt);
@@ -70,6 +82,13 @@ public static class EngagementEndpoints
     /// test can set them to two and see the refusal, and so the numbers can be raised later without
     /// a code change.
     /// </summary>
+    /// <summary>The price as it is shown on the book's own page, or nothing when there is none.</summary>
+    private static string? PriceOf(Listing listing) =>
+        listing.PriceEgp is { } amount ? $"{amount:0.##} EGP" : null;
+
+    /// <summary>The link a seller can open from the message: the book's own page.</summary>
+    private static string BookUrl(Guid id) => $"https://azbakeya.com/en/books/{id}";
+
     private static int MessagesPerDay(IConfiguration config) =>
         Math.Max(config.GetValue("Chat:Limits:MessagesPerDay", 200), 1);
 
@@ -144,6 +163,88 @@ public static class EngagementEndpoints
             var conversation = await repo.GetOrCreateDirectConversationAsync(userId, request.UserId, ct);
             return Results.Ok(new { conversationId = conversation.Id });
         }).RequireAuthorization(Policies.VerifiedEmail).RequireRateLimiting("member-write").WithName("StartDirectConversation");
+
+        // A request for several books at once, one thread per seller.
+        //
+        // The request is a message inside a thread that already exists between the two people - the
+        // same direct thread the seller can answer in - not a request row with its own life. That is
+        // what survives a seller reply and a book that is taken in the meantime: the books are
+        // written into the message, each with its link, and the thread carries on like any other.
+        //
+        // The same doors as any message: a verified address, the member-write limiter, no self, and a
+        // block stops it. A book that is not on sale right now is not requested; it comes back in the
+        // answer as skipped, with the reason, so the page can say so instead of quietly dropping it.
+        chat.MapPost("/requests", async (StartRequestRequest request, HttpContext http,
+            IChatRepository repo, IListingRepository listings, INotices notices, IConfiguration config,
+            CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } userId) return Results.Unauthorized();
+
+            var wanted = (request.ListingIds ?? new List<Guid>())
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+                .Take(RequestList.MaxBooks)
+                .ToList();
+            if (wanted.Count == 0) return Results.ValidationProblem(Problem("listingIds", "Choose at least one book."));
+
+            var skipped = new List<RequestSkip>();
+            var bySeller = new Dictionary<Guid, List<Listing>>();
+
+            foreach (var id in wanted)
+            {
+                var listing = await listings.GetByIdAsync(id, ct);
+                if (listing is null || listing.Status != ListingStatus.ACTIVE)
+                {
+                    skipped.Add(new RequestSkip(id, "gone"));
+                    continue;
+                }
+                if (listing.SellerId == userId)
+                {
+                    skipped.Add(new RequestSkip(id, "own"));
+                    continue;
+                }
+                if (await repo.IsBlockedAsync(userId, listing.SellerId, ct))
+                {
+                    skipped.Add(new RequestSkip(id, "blocked"));
+                    continue;
+                }
+
+                if (!bySeller.TryGetValue(listing.SellerId, out var books))
+                    bySeller[listing.SellerId] = books = new List<Listing>();
+                books.Add(listing);
+            }
+
+            // Two ceilings, counted from the messages themselves, the same ones a single message
+            // answers to: a request is a message and does not get a budget of its own.
+            var day = DateTimeOffset.UtcNow.AddHours(-24);
+            var perDay = MessagesPerDay(config);
+            if (await repo.CountSentSinceAsync(userId, null, day, ct) >= perDay)
+                return RateLimited($"You have sent {perDay} messages in the last day. Try again tomorrow.");
+
+            var threads = new List<RequestThread>();
+            foreach (var (sellerId, books) in bySeller)
+            {
+                var conversation = await repo.GetOrCreateDirectConversationAsync(userId, sellerId, ct);
+                var body = RequestList.Format(
+                    books.Select(b => new RequestList.Line(b.Title, PriceOf(b), BookUrl(b.Id))).ToList(),
+                    request.Locale);
+
+                var message = await repo.AddMessageAsync(conversation.Id, userId, sellerId, body, ct);
+
+                try
+                {
+                    if (await repo.CountUnreadInConversationAsync(conversation.Id, sellerId, ct) == 1)
+                        await notices.NewMessageAsync(sellerId, message.Id, null, ct);
+                }
+                catch { /* a notice never fails the request it describes */ }
+
+                threads.Add(new RequestThread(sellerId, conversation.Id, books.Count));
+            }
+
+            return Results.Ok(new { threads, skipped });
+        }).RequireAuthorization(Policies.VerifiedEmail)
+          .RequireRateLimiting("member-write")
+          .WithName("StartRequest");
 
         chat.MapGet("/conversations/{id:guid}/messages", async (Guid id, HttpContext http, IChatRepository repo,
             DateTimeOffset? before, int? limit, CancellationToken ct) =>
