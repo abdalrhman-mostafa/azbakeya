@@ -8,6 +8,9 @@
 # Run it after a send: it prints the thread, the message with the books and their links, and the
 # notice the seller's side got.
 #
+# Run it again after the test buyer is re-registered: it is the only thing outside the site that can
+# mark that address verified, and touching this file is what makes the email check run it.
+#
 # It also marks the test buyer's address verified, because the send is behind the verified-email gate
 # and nothing outside the host can click a link in a mailbox. That is the one write it makes, and it
 # only ever touches the account whose address is in E2E_EMAIL.
