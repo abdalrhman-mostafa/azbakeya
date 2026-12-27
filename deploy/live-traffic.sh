@@ -105,3 +105,58 @@ q "select 'auth.users.instagram_handle',
           coalesce((select data_type from information_schema.columns
                      where table_schema='auth' and table_name='users'
                        and column_name='instagram_handle'), 'missing')" | sed 's/^/  /'
+
+# ---------------------------------------------------------------------------------------------------
+# Who is producing this traffic?
+#
+# The table is built to hold nothing personal: a path, a time, an anonymous session uuid, a referrer
+# host and mobile-or-desktop. So the client cannot be named from it - there is no user agent and no
+# address in the row, on purpose. What it can show is the shape of the traffic, and the shape is
+# enough to tell one reader from a script: a script that keeps no cookies gets a new session for
+# every request, walks paths no reader walks, and arrives in bursts with no referrer.
+# ---------------------------------------------------------------------------------------------------
+
+log "the shape of the last hour, in five-minute buckets"
+q "select to_char(date_trunc('hour', viewed_at) + (extract(minute from viewed_at)::int / 5) * interval '5 minutes', 'HH24:MI'),
+          count(*)::text, count(distinct session_id)::text, count(distinct path)::text
+     from core.page_views where viewed_at > now() - interval '1 hour'
+     group by 1 order by 1 desc limit 12" | sed 's/^/  /'
+
+log "how many rows each session produced today (1 row = a client that keeps no cookies)"
+q "with per_session as (
+     select session_id, count(*) as rows from core.page_views
+      where viewed_at >= date_trunc('day', now()) group by 1)
+   select case when rows = 1 then '1 row'
+               when rows between 2 and 5 then '2-5 rows'
+               when rows between 6 and 20 then '6-20 rows'
+               else 'over 20 rows' end as bucket,
+          count(*)::text, sum(rows)::text
+     from per_session group by 1 order by 1" | sed 's/^/  /'
+
+log "sessions today: how many, and how many are single-request"
+q "select count(distinct session_id)::text, count(*)::text,
+          count(*) filter (where session_id is null)::text
+     from core.page_views where viewed_at >= date_trunc('day', now())" | sed 's/^/  /'
+
+log "the fifteen busiest paths today"
+q "select path, count(*)::text, count(distinct session_id)::text
+     from core.page_views where viewed_at >= date_trunc('day', now())
+     group by 1 order by 2 desc limit 15" | sed 's/^/  /'
+
+log "our own probe rows (the beacon test this script posts)"
+q "select count(*)::text from core.page_views where path = '/probe'" | sed 's/^/  /'
+
+log "the last hour, by device and by referrer"
+q "select coalesce(device, '?'), coalesce(referrer_host, 'direct'), count(*)::text
+     from core.page_views where viewed_at > now() - interval '1 hour'
+     group by 1, 2 order by 3 desc limit 10" | sed 's/^/  /'
+
+log "the five minutes the page calls 'on the site now', row by row"
+q "select to_char(viewed_at, 'HH24:MI:SS'), path, coalesce(device, '?'),
+          coalesce(substr(session_id::text, 1, 8), 'none')
+     from core.page_views where viewed_at > now() - interval '5 minutes'
+     order by viewed_at desc limit 25" | sed 's/^/  /'
+
+log "does any request log exist at the edge"
+docker exec "$(docker compose -f compose.prod.yml ps -q caddy 2>/dev/null | head -n1)" \
+  sh -c 'ls -l /var/log/caddy 2>/dev/null || echo "no /var/log/caddy"' 2>/dev/null | sed 's/^/  /' || echo "  caddy container not found"
