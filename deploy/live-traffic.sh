@@ -86,6 +86,18 @@ if [ -n "$FE_ID" ]; then
   docker logs --since 20m "$FE_ID" 2>&1 | grep -i "traffic beacon" | tail -10 | sed "s/^/  /" || true
 fi
 
+log "who is producing the rows (last 20 minutes)"
+q "select to_char(date_trunc('minute', viewed_at), 'HH24:MI'), count(*),
+          count(distinct session_id), string_agg(distinct device, ',')
+     from core.page_views where viewed_at > now() - interval '20 minutes'
+     group by 1 order by 1 desc limit 10" | sed 's/^/  /'
+
+log "the busiest sessions (last 20 minutes)"
+q "select coalesce(substr(session_id::text, 1, 8), 'none'), count(*)::text,
+          min(to_char(viewed_at, 'HH24:MI:SS')), max(to_char(viewed_at, 'HH24:MI:SS'))
+     from core.page_views where viewed_at > now() - interval '20 minutes'
+     group by 1 order by count(*) desc limit 8" | sed 's/^/  /'
+
 log "instagram column"
 q "select 'auth.users.instagram_handle',
           coalesce((select data_type from information_schema.columns
