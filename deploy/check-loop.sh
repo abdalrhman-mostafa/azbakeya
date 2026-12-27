@@ -58,4 +58,21 @@ q "select left(u.id::text, 8), coalesce(p.email_enabled::text, 'no row (on)')
      from auth.users u left join notifications.preferences p on p.user_id = u.id
     order by u.created_at desc limit 10" | sed 's/^/  /'
 
+# The two accounts that are his own, by the ids the site gave them: what each one has actually been
+# told, and when. A thread where he is the seller is the thing the complaint is about.
+log "the owner's accounts"
+for id in 01a2956e-7111-73a5-810f-8ddc82aa628d 01a29584-94de-7268-bcd5-22e0b691f1c4; do
+  q "select '${id:0:8}', 'seller threads', count(*)::text from chat.conversations where seller_id = '$id'
+     union all select '${id:0:8}', 'buyer threads', count(*)::text from chat.conversations where buyer_id = '$id'
+     union all select '${id:0:8}', 'messages received', count(*)::text from chat.messages m
+        join chat.conversations c on c.id = m.conversation_id
+       where m.sender_id <> '$id' and (c.seller_id = '$id' or c.buyer_id = '$id')
+     union all select '${id:0:8}', 'notifications', count(*)::text from notifications.notifications where recipient_id = '$id'
+     union all select '${id:0:8}', 'last notification', coalesce(max(created_at)::text, 'never')
+        from notifications.notifications where recipient_id = '$id'
+     union all select '${id:0:8}', 'reservations on their listings', count(*)::text
+        from catalog.reservations r join catalog.listings l on l.id = r.listing_id where l.seller_id = '$id'" | sed 's/^/  /' \
+    || log "  (could not read ${id:0:8})"
+done
+
 log "done"
