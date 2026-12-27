@@ -10,7 +10,9 @@
 # a referrer host.
 #
 # Run by .github/workflows/email-check.yml over SSM, after deploy/check-loop.sh. Run it again after
-# any change to the traffic page, and after a real visit, to see what a real reader produced.
+# any change to the traffic page, and after a real visit, to see what a real reader produced. An
+# automated browser is filtered as a robot on purpose, so a visit from one never lands: the numbers
+# below only move for a real reader, or for a request that carries a normal browser's user agent.
 
 set -uo pipefail
 
