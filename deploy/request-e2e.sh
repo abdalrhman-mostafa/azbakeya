@@ -5,6 +5,9 @@
 # The only proof of the feature that counts is the rows: the thread the request opened, the message
 # inside it with the books and their links, and the notice the seller's side got. This reads them.
 #
+# Run it after a send: it prints the thread, the message with the books and their links, and the
+# notice the seller's side got.
+#
 # It also marks the test buyer's address verified, because the send is behind the verified-email gate
 # and nothing outside the host can click a link in a mailbox. That is the one write it makes, and it
 # only ever touches the account whose address is in E2E_EMAIL.
