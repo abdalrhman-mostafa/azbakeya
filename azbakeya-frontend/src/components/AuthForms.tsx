@@ -10,6 +10,7 @@ import { CheckIcon, SpinnerIcon } from "@/components/icons";
 import { GoogleMark } from "@/components/brand-icons";
 import { useSession, type ApiUser } from "@/components/session";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { normaliseSignupType, signupTypeCookie } from "@/lib/signup-type";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { hrefFor } from "@/lib/i18n/locales";
 import { districtsOf, useLocations } from "@/components/use-locations";
@@ -611,7 +612,7 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
         {pending ? tr("reg.submitting") : tr("reg.submit")}
       </button>
 
-      <GoogleButton returnTo={returnTo} />
+      <GoogleButton returnTo={returnTo} accountType={sellerType} />
     </form>
   );
 }
@@ -620,11 +621,18 @@ export function RegisterForm({ initialType }: { initialType?: string }) {
  * One navigation to the API, which answers with a redirect to Google. The route lives behind the
  * site's own origin so the session cookie lands on the origin the browser is using.
  */
-function GoogleButton({ returnTo }: { returnTo: string }) {
+function GoogleButton({ returnTo, accountType }: { returnTo: string; accountType?: string }) {
   const locale = useLocale();
   return (
     <a
       href={`/api/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`}
+      // The type chosen above rides in a cookie: Google comes back on another page, and that page
+      // otherwise asks the same question again - and a shop that answered "bookshop" landed as an
+      // individual with no name to give it an address.
+      onClick={() => {
+        const chosen = normaliseSignupType(accountType);
+        if (chosen) document.cookie = signupTypeCookie(chosen);
+      }}
       className={cx(pillBase, pillSize.lg, pill.oatmeal, "w-full")}
     >
       <GoogleMark size={17} />

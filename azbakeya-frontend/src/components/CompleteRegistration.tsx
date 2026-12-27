@@ -13,6 +13,7 @@ import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { SpinnerIcon } from "@/components/icons";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { clearedSignupTypeCookie } from "@/lib/signup-type";
 import { hrefFor } from "@/lib/i18n/locales";
 
 /**
@@ -23,6 +24,15 @@ import { hrefFor } from "@/lib/i18n/locales";
  * district lookup, the same "store name is required for a bookstore", the same terms checkbox. What
  * differs is only that the account already exists, so the button finishes it rather than creating it.
  */
+/** The type the register form left for this step has been used: it does not outlive the step. */
+function clearSignupType() {
+  try {
+    document.cookie = clearedSignupTypeCookie();
+  } catch {
+    // A browser that refuses cookies still finishes the account; the cookie simply expires.
+  }
+}
+
 export function CompleteRegistration({
   locations,
   accountType,
@@ -83,6 +93,7 @@ export function CompleteRegistration({
         storeName: sellerType === "Bookstore" ? form.storeName.trim() : undefined,
         acceptedTerms: form.terms,
       });
+      clearSignupType();
       await refresh();
       router.push(returnTo);
       router.refresh();
@@ -100,6 +111,7 @@ export function CompleteRegistration({
       // Answering "later" is not worth a failed screen: the account is signed in either way, and
       // the step will simply be offered again next time.
     }
+    clearSignupType();
     router.push(returnTo);
     router.refresh();
   }

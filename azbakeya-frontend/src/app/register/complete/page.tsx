@@ -5,6 +5,8 @@ import { apiGetServer } from "@/lib/api-server";
 import { liveLocations } from "@/lib/live-locations";
 import { BookmarkIcon } from "@/components/icons";
 import { readParam } from "@/lib/browse";
+import { cookies } from "next/headers";
+import { readSignupTypeCookie } from "@/lib/signup-type";
 
 export const metadata: Metadata = {
   title: "Finish your account",
@@ -40,6 +42,10 @@ export default async function CompleteRegistrationPage({
   if (!me.user.needsOnboarding) redirect(returnTo);
 
   const locations = await liveLocations();
+  // The type chosen before the Google round trip, if the register form left it: a shop that picked
+  // "bookshop" is finished as a shop, with the store name the form asks for, instead of being asked
+  // to pick again and quietly becoming an individual.
+  const chosenType = readSignupTypeCookie((await cookies()).toString());
 
   return (
     <div className="mx-auto max-w-lg px-4 py-14 sm:py-16">
@@ -58,7 +64,7 @@ export default async function CompleteRegistrationPage({
         <div className="mt-6">
           <CompleteRegistration
             locations={locations}
-            accountType={me.user.accountType}
+            accountType={chosenType ?? me.user.accountType}
             returnTo={returnTo}
           />
         </div>
