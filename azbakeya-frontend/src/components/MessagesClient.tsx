@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeftIcon, MessageIcon } from "@/components/icons";
 import { useNotifications } from "@/components/notifications-store";
 import { apiGet, apiMutate } from "@/lib/api";
@@ -45,6 +45,26 @@ function MessageText({ body, mine }: { body: string; mine: boolean }) {
       )}
     </>
   );
+}
+
+/** Whether this is a screen with room for both panels. 1024 is the breakpoint the grid uses. */
+const WIDE = "(min-width: 1024px)";
+
+function subscribeToWide(onChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function wideSnapshot(): boolean {
+  return typeof window !== "undefined" && window.matchMedia(WIDE).matches;
+}
+
+/** The server has no window: it renders the desk layout, which is what it did before, and the
+ *  phone corrects itself on the first client render. */
+function wideOnServer(): boolean {
+  return true;
 }
 
 export function MessagesClient({
@@ -96,11 +116,15 @@ export function MessagesClient({
       thread.id === openConversationId ? { ...thread, unread: 0 } : thread,
     ),
   );
-  const [activeId, setActiveId] = useState(
-    openConversationId
-      ? seed.find((thread) => thread.id === openConversationId)?.id ?? ""
-      : seed[0]?.id ?? "",
+  // Which thread is open is a choice, not a default. On a desk the first thread is open from the
+  // start because both panels are on screen anyway; on a phone the list comes first and a thread
+  // opens when it is tapped, with the panel's own back control to return. Opening one for the reader
+  // there is what made the page look like the desk layout on a phone.
+  const [chosenId, setChosenId] = useState(
+    openConversationId ? seed.find((thread) => thread.id === openConversationId)?.id ?? "" : "",
   );
+  const isWide = useSyncExternalStore(subscribeToWide, wideSnapshot, wideOnServer);
+  const activeId = chosenId || (isWide ? seed[0]?.id ?? "" : "");
   const markedOpen = useRef(false);
   const listRef = useRef<HTMLUListElement | null>(null);
   // The badge in the nav lives in the notifications store, so reading a thread refreshes it too.
@@ -144,7 +168,7 @@ export function MessagesClient({
       setDraft("");
       setError(null);
     }
-    setActiveId(id);
+    setChosenId(id);
     void apiMutate(`/api/chat/conversations/${id}/read`, "POST")
       .then(refreshCounters)
       .catch(() => undefined);
@@ -368,7 +392,7 @@ export function MessagesClient({
             <button
               type="button"
               onClick={() => {
-                setActiveId("");
+                setChosenId("");
                 setDraft("");
                 setError(null);
               }}
