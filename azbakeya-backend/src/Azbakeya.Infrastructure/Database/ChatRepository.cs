@@ -100,12 +100,22 @@ public sealed class ChatRepository : IChatRepository
         using var db = await _factory.OpenAsync(ct);
         using var tx = db.BeginTransaction();
 
-        var message = await db.QuerySingleAsync<ChatMessage>("""
-            insert into chat.messages (conversation_id, sender_id, message_type, body, payload)
-            values (@conversationId, @senderId, 'TEXT', @body, @payload::jsonb)
-            returning id as Id, conversation_id as ConversationId, sender_id as SenderId,
-                      message_type as MessageType, body as Body, read_at as ReadAt, created_at as CreatedAt
-            """, new { conversationId, senderId, body, payload }, tx);
+        // An ordinary message keeps exactly the statement it always used: a null parameter cast to
+        // jsonb was enough to fail the insert on the integration database, and a message is not the
+        // place to find that out. Only a request writes the payload column.
+        var message = payload is null
+            ? await db.QuerySingleAsync<ChatMessage>("""
+                insert into chat.messages (conversation_id, sender_id, message_type, body)
+                values (@conversationId, @senderId, 'TEXT', @body)
+                returning id as Id, conversation_id as ConversationId, sender_id as SenderId,
+                          message_type as MessageType, body as Body, read_at as ReadAt, created_at as CreatedAt
+                """, new { conversationId, senderId, body }, tx)
+            : await db.QuerySingleAsync<ChatMessage>("""
+                insert into chat.messages (conversation_id, sender_id, message_type, body, payload)
+                values (@conversationId, @senderId, 'TEXT', @body, @payload::jsonb)
+                returning id as Id, conversation_id as ConversationId, sender_id as SenderId,
+                          message_type as MessageType, body as Body, read_at as ReadAt, created_at as CreatedAt
+                """, new { conversationId, senderId, body, payload }, tx);
 
         await db.ExecuteAsync("""
             update chat.conversations
