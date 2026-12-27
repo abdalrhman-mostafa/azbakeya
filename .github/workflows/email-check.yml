@@ -41,7 +41,7 @@ jobs:
       AWS_REGION: eu-north-1
       EC2_INSTANCE_ID: i-02e762676660f5521
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-      E2E_EMAIL: request-e2e@azbakeya.com
+      E2E_EMAIL: store-test@azbakeya.com
       CHECK_SHA: ${{ github.sha }}
 
     steps:
