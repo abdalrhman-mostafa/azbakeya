@@ -67,6 +67,9 @@ type Step = "choose" | "preview" | "done";
 
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
+/** The API reads this many ISBNs per call; the page asks in the same batches. */
+const COVER_BATCH = 60;
+
 /**
  * Bulk listing import.
  *
@@ -199,17 +202,35 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
     const unique = Array.from(new Set(wanted.map((row) => row.isbn)));
     let done = 0;
 
-    for (const isbn of unique) {
-      setCoverProgress(tr("bulk.filling").replace("{done}", String(done)).replace("{total}", String(unique.length)));
+    // The lookup runs on the server now, in batches, so the page is not doing one request per row
+    // from the browser and Google's quota is spent once rather than per tab. The batch size is the
+    // API's own cap; the progress line counts ISBNs, not batches, because that is what a seller is
+    // waiting on.
+    for (let start = 0; start < unique.length; start += COVER_BATCH) {
+      const batch = unique.slice(start, start + COVER_BATCH);
+      setCoverProgress(
+        tr("bulk.filling").replace("{done}", String(done)).replace("{total}", String(unique.length)),
+      );
+
       try {
-        const response = await fetch(`/isbn/${encodeURIComponent(isbn)}`);
-        const body = response.ok ? ((await response.json()) as LookupFields & { unavailable?: boolean }) : null;
-        // A lookup that could not reach the book service fills nothing; the sheet's own values stay.
-        byIsbn.set(isbn, body && !body.unavailable ? body : null);
+        const answer = await apiMutate<{
+          items: { isbn: string; coverUrl: string | null; publisher: string | null; language: string | null; pageCount: number | null }[];
+        }>("/api/listings/bulk/covers", "POST", { isbns: batch });
+
+        for (const item of answer?.items ?? []) {
+          // A source that answered nothing is a miss, not a guess: the sheet's cell stays as it was.
+          byIsbn.set(item.isbn, {
+            coverUrl: item.coverUrl,
+            publisher: item.publisher,
+            language: item.language,
+            pageCount: item.pageCount,
+          });
+        }
       } catch {
-        byIsbn.set(isbn, null);
+        // A batch that could not be read fills nothing; the sheet's own values stay.
       }
-      done++;
+
+      done += batch.length;
     }
 
     setCoverProgress(null);

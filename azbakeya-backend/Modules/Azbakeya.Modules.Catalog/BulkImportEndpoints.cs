@@ -11,6 +11,9 @@ namespace Azbakeya.Modules.Catalog;
 
 public sealed record BulkRowsRequest(IReadOnlyList<BulkRow>? Rows);
 
+/// <summary>The ISBNs a sheet still needs a cover and a publisher for.</summary>
+public sealed record BulkCoverRequest(IReadOnlyList<string>? Isbns);
+
 /// <summary>
 /// The sheet import, in four calls:
 ///
@@ -111,6 +114,35 @@ public static class BulkImportEndpoints
                 sheetProblem = read.SheetProblem
             });
         }).WithName("BulkSheet");
+
+        // The covers for a sheet, looked up here rather than one ISBN at a time from the browser:
+        // the same Google Books and Open Library lookup the site's /isbn route uses, cached for a
+        // week, a few in flight at a time. The page asks in batches and can show its progress; an
+        // ISBN neither source knows comes back with nulls and the sheet's own cell stays as it was.
+        group.MapPost("/covers", async (BulkCoverRequest request, HttpContext http,
+            IsbnCoverLookup lookup, CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } _) return Results.Unauthorized();
+            var accountType = http.User.FindFirstValue("account_type");
+            if (!AccountRoles.CanSell(accountType))
+                return Results.Problem("This account cannot list books.", statusCode: 403);
+
+            var asked = (request.Isbns ?? Array.Empty<string>())
+                .Select(IsbnCoverLookup.CleanIsbn)
+                .Where(isbn => isbn is not null)
+                .Select(isbn => isbn!)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            if (asked.Count == 0) return Results.Ok(new { items = Array.Empty<IsbnCover>() });
+            if (asked.Count > IsbnCoverLookup.MaxPerRequest)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["isbns"] = new[] { $"Ask about up to {IsbnCoverLookup.MaxPerRequest} ISBNs at a time." }
+                });
+
+            return Results.Ok(new { items = await lookup.LookupAsync(asked, ct) });
+        }).WithName("BulkCovers");
 
         group.MapPost("/preview", async (BulkRowsRequest request, HttpContext http,
             BulkImportService service, CancellationToken ct) =>

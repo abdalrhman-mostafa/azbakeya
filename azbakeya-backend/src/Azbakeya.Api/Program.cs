@@ -144,6 +144,10 @@ builder.Services.AddSingleton<INotificationWriter, NotificationWriter>();
 // The one notice a shop sends without touching anyone: "something new is on the shelf", to the
 // readers who follow it. Scoped with the repositories it reads.
 builder.Services.AddScoped<IFollowerNotices, Azbakeya.Infrastructure.Notify.FollowerNotices>();
+// The ISBN lookup the sheet import uses, on the server and cached: Google Books then Open Library,
+// the same two sources the site's own /isbn route asks.
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<Azbakeya.Modules.Catalog.IsbnCoverLookup>();
 // Web Push. The sender holds one HttpClient, so it is a singleton; the notifier reads the reader's
 // switch and their subscriptions per notice, so it is scoped with the repositories it uses.
 builder.Services.AddSingleton<IPushSender, WebPushSender>();
