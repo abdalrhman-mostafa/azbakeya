@@ -83,6 +83,49 @@ public class OnboardingApiTests : IClassFixture<GoogleApiFactory>
     }
 
     [Fact]
+    public async Task A_bookshop_that_signed_up_with_google_can_be_given_its_first_address()
+    {
+        // The shop he reported: finished as a bookshop, with a name, and no address. The picker used
+        // to answer canChange=false for a null address, and the API refused it outright, so the field
+        // was dead. The first address is not a change either: it must not spend the one change.
+        var browser = NewBrowser();
+        await GoogleSignInAsync(browser);
+        await AddCsrfAsync(browser);
+
+        var finished = await browser.PostAsJsonAsync("/api/users/me/onboarding", new
+        {
+            phone = UniquePhone(),
+            districtId = await FirstDistrictAsync(),
+            accountType = "BOOKSTORE",
+            storeName = "مكتبة العنوان",
+            acceptedTerms = true
+        });
+        Assert.Equal(HttpStatusCode.OK, finished.StatusCode);
+
+        var before = await browser.GetFromJsonAsync<JsonElement>("/api/bookstores/me/slug");
+        Assert.Equal(JsonValueKind.Null, before.GetProperty("slug").ValueKind);
+        Assert.True(before.GetProperty("canChange").GetBoolean(), "a shop with no address may be given one");
+
+        var first = await browser.PutAsJsonAsync("/api/bookstores/me/slug", new { slug = "matbaat-awwal-unwan" });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var set = await first.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("matbaat-awwal-unwan", set.GetProperty("slug").GetString());
+
+        // The first address did not spend the one change: one is still left.
+        var after = await browser.GetFromJsonAsync<JsonElement>("/api/bookstores/me/slug");
+        Assert.True(after.GetProperty("canChange").GetBoolean(), "the first address is not the one change");
+
+        var second = await browser.PutAsJsonAsync("/api/bookstores/me/slug", new { slug = "matbaat-thani-unwan" });
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+
+        var spent = await browser.GetFromJsonAsync<JsonElement>("/api/bookstores/me/slug");
+        Assert.False(spent.GetProperty("canChange").GetBoolean(), "the one change has now been spent");
+
+        var third = await browser.PutAsJsonAsync("/api/bookstores/me/slug", new { slug = "matbaat-thalith-unwan" });
+        Assert.Equal(HttpStatusCode.Conflict, third.StatusCode);
+    }
+
+    [Fact]
     public async Task Finishing_the_step_saves_the_phone_and_the_district_and_stops_asking()
     {
         var browser = NewBrowser();

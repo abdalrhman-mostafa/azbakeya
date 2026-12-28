@@ -111,10 +111,16 @@ public sealed class BookstoreRepository : IBookstoreRepository
             """, new { slug }, tx);
         if (!free) return SlugChange.Taken;
 
-        await db.ExecuteAsync("""
-            insert into auth.store_slug_history (slug, user_id) values (@slug, @userId)
-            on conflict (slug) do nothing
-            """, new { slug = row.Slug, userId }, tx);
+        // The history keeps the address being given up, and a shop that never had one has nothing
+        // to give up: the insert used to run with a null slug on that first save and the NOT NULL
+        // column threw, which reached the seller as a plain server error.
+        if (row.Slug is not null)
+        {
+            await db.ExecuteAsync("""
+                insert into auth.store_slug_history (slug, user_id) values (@slug, @userId)
+                on conflict (slug) do nothing
+                """, new { slug = row.Slug, userId }, tx);
+        }
         await db.ExecuteAsync("""
             update auth.bookstore_profiles
                set slug = @slug,
