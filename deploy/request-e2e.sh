@@ -106,3 +106,5 @@ fi
 # touched to run the email check for the GA4 test account
 
 # touched to verify the queue test seller
+
+# touched 2026-12-28 to verify the queue test seller before the publish-all proof
