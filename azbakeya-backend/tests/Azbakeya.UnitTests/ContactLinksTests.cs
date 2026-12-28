@@ -201,4 +201,64 @@ public class ContactLinksTests
         Assert.NotNull(canonical);
         Assert.Matches(@"^https://www\.instagram\.com/[A-Za-z0-9._]{1,30}$", canonical);
     }
+
+    [Theory]
+    [InlineData("yourshop.com", "https://yourshop.com")]
+    [InlineData("www.yourshop.com", "https://www.yourshop.com")]
+    [InlineData("https://yourshop.com/", "https://yourshop.com")]
+    [InlineData("http://yourshop.com", "https://yourshop.com")]              // every browser tries https first
+    [InlineData("  YourShop.com/Books?page=2  ", "https://yourshop.com/Books?page=2")]
+    [InlineData("https://shop.example.co.uk/ar", "https://shop.example.co.uk/ar")]
+    public void Website_Becomes_One_Canonical_Address(string input, string expected)
+    {
+        Assert.Equal(expected, ContactLinks.NormalizeWebsite(input));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("javascript:alert(1)")]        // no scheme separator, so read as a host and refused
+    [InlineData("data:text/html,hello")]
+    [InlineData("mailto:me@example.com")]
+    [InlineData("localhost:3000")]             // a host with no dot is not a public address
+    [InlineData("http://localhost")]
+    [InlineData("https://user:pass@shop.com")]  // a credential in a public column
+    [InlineData("https://shop.com:8443/")]      // the canonical form would drop the port
+    [InlineData("two words.com")]
+    [InlineData("yourshop")]                    // no top level at all
+    public void Website_Refuses_What_Is_Not_An_Address(string? input)
+    {
+        Assert.Null(ContactLinks.NormalizeWebsite(input));
+    }
+
+    [Theory]
+    [InlineData("nour")]
+    [InlineData("@nour")]
+    [InlineData("nour.reads_1")]
+    [InlineData("tiktok.com/@nour")]
+    [InlineData("https://www.tiktok.com/@nour")]
+    [InlineData("https://www.tiktok.com/@nour/")]
+    public void Every_TikTok_Value_Fits_The_Column_Constraint(string input)
+    {
+        // 038_profile_platform_links.sql rejects anything else, so this must hold for every value written.
+        var canonical = ContactLinks.NormalizeTikTok(input);
+
+        Assert.NotNull(canonical);
+        Assert.Matches(@"^https://www\.tiktok\.com/@[A-Za-z0-9._]{1,24}$", canonical);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("tiktok.com/@nour/video/123")]  // a video is not a profile
+    [InlineData("https://vm.tiktok.com/ZM123/")] // a share link is not a profile
+    [InlineData("https://www.tiktok.com/t/ZT123/")]
+    [InlineData("instagram.com/nour")]
+    [InlineData("nour reads")]
+    [InlineData("a-very-long-tiktok-name-over-24")]
+    public void TikTok_Refuses_What_Is_Not_A_Profile(string? input)
+    {
+        Assert.Null(ContactLinks.NormalizeTikTok(input));
+    }
 }

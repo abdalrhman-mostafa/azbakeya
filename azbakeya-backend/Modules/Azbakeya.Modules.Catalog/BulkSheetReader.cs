@@ -93,12 +93,22 @@ public static class BulkSheetReader
             var firstRow = used.FirstRow().RowNumber();
             var lastRow = used.LastRow().RowNumber();
 
-            // The header is the first row with something in it: a sheet with a title row above the
-            // headers is a sheet a person made, and refusing it would be the importer's problem.
+            // The header is the first row that names the columns - "title", "العنوان" - rather than
+            // the first row with anything in it: a sheet with a title row above the headers is a
+            // sheet a person made, and reading the title as the header turned every cell into a
+            // blank and the real header into a book. When no row names a column, the first row with
+            // text is treated as the header anyway, so the answer says which columns are missing.
             var headerRow = 0;
             for (var row = firstRow; row <= lastRow; row++)
             {
-                if (RowHasText(sheet, row, used)) { headerRow = row; break; }
+                if (RowNamesColumns(sheet, row, used)) { headerRow = row; break; }
+            }
+            if (headerRow == 0)
+            {
+                for (var row = firstRow; row <= lastRow; row++)
+                {
+                    if (RowHasText(sheet, row, used)) { headerRow = row; break; }
+                }
             }
             if (headerRow == 0) return Empty("The sheet has no header row.");
 
@@ -166,6 +176,18 @@ public static class BulkSheetReader
     private static BulkSheetRead Empty(string problem) =>
         new(Array.Empty<BulkRow>(), Array.Empty<string>(), Array.Empty<string>(), problem);
 
+    /// <summary>Whether any cell in this row is one of the names the importer knows, in either language.</summary>
+    private static bool RowNamesColumns(IXLWorksheet sheet, int row, IXLRange used)
+    {
+        for (var column = used.FirstColumn().ColumnNumber(); column <= used.LastColumn().ColumnNumber(); column++)
+        {
+            var text = CellText(sheet.Cell(row, column)).Trim().ToLowerInvariant();
+            if (text.Length == 0) continue;
+            if (Columns.Contains(text) || Aliases.ContainsKey(text)) return true;
+        }
+        return false;
+    }
+
     private static bool RowHasText(IXLWorksheet sheet, int row, IXLRange used)
     {
         for (var column = used.FirstColumn().ColumnNumber(); column <= used.LastColumn().ColumnNumber(); column++)
@@ -184,14 +206,18 @@ public static class BulkSheetReader
     /// </summary>
     private static string CellText(IXLCell cell)
     {
+        // An empty cell is empty, not an error: ClosedXML throws when asked for the text of a blank
+        // cell, which turned a sheet with a gap in it into a 500.
+        if (cell.IsEmpty()) return string.Empty;
+
         return cell.DataType switch
         {
             XLDataType.Number => Number(cell.GetDouble()),
             XLDataType.DateTime => cell.GetDateTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             XLDataType.TimeSpan => cell.GetTimeSpan().ToString(),
             XLDataType.Boolean => cell.GetBoolean() ? "true" : "false",
-            XLDataType.Error => string.Empty,
-            _ => cell.GetText()
+            XLDataType.Text => cell.GetString(),
+            _ => string.Empty
         };
     }
 
