@@ -72,6 +72,10 @@ export interface Seller {
   slug?: string | null;
   /** How many readers follow this shop. Public: the shop's page shows it to anyone. */
   followers?: number;
+  /** The seller's own site, canonical. Public: a shop's site is how it advertises itself. */
+  websiteUrl?: string | null;
+  /** The seller's TikTok profile, canonical. Public, like the site. */
+  tiktokUrl?: string | null;
 }
 
 /**

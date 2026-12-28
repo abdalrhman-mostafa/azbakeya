@@ -8,7 +8,7 @@ import { FacebookMark, InstagramMark, WhatsAppMark } from "@/components/brand-ic
 import { useSession } from "@/components/session";
 import { apiGet, apiMutate } from "@/lib/api";
 import { useRouter } from "next/navigation";
-import { facebookHref, instagramHref, whatsAppHref } from "@/lib/contact";
+import { facebookHref, instagramHref, tiktokHref, websiteHref, whatsAppHref } from "@/lib/contact";
 import { track } from "@/lib/analytics";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
 import { hrefFor } from "@/lib/i18n/locales";
@@ -24,6 +24,9 @@ type Contact = {
   whatsappNumber: string | null;
   facebookUrl: string | null;
   instagramHandle: string | null;
+  /** The seller's own site and TikTok: the account's links, not the listing's. */
+  websiteUrl?: string | null;
+  tiktokUrl?: string | null;
   branches: { id: string; phone: string | null }[];
 };
 
@@ -103,6 +106,8 @@ export function SellerContact({
   const waHref = contact ? whatsAppHref(contact.whatsappNumber) : null;
   const fbHref = contact ? facebookHref(contact.facebookUrl) : null;
   const igHref = contact ? instagramHref(contact.instagramHandle) : null;
+  const siteHref = contact ? websiteHref(contact.websiteUrl) : null;
+  const ttHref = contact ? tiktokHref(contact.tiktokUrl) : null;
 
   if (!contact && failed) {
     return (
@@ -121,7 +126,7 @@ export function SellerContact({
     );
   }
 
-  if (!waHref && !fbHref && !igHref) {
+  if (!waHref && !fbHref && !igHref && !siteHref && !ttHref) {
     // No phone number, no Facebook page and no Instagram is not the same as unreachable: a seller with neither still
     // has a thread here, so the profile offers Message instead of telling the reader to go and open a
     // listing first. The name sits inside the sentence, and it can be in the other script from the one
@@ -181,6 +186,28 @@ export function SellerContact({
         >
           <InstagramMark size={16} />
           Instagram
+        </a>
+      )}
+      {siteHref && (
+        <a
+          href={siteHref}
+          onClick={() => track("contact_seller_click", { channel: "website", seller_id: sellerId })}
+          target="_blank"
+          rel="noreferrer noopener"
+          className={cx(pillBase, pillSize.md, pill.outline, "w-full justify-center sm:w-auto sm:flex-1")}
+        >
+          {t(locale, "contact.website")}
+        </a>
+      )}
+      {ttHref && (
+        <a
+          href={ttHref}
+          onClick={() => track("contact_seller_click", { channel: "tiktok", seller_id: sellerId })}
+          target="_blank"
+          rel="noreferrer noopener"
+          className={cx(pillBase, pillSize.md, pill.outline, "w-full justify-center sm:w-auto sm:flex-1")}
+        >
+          {t(locale, "contact.tiktok")}
         </a>
       )}
       <MessageSeller sellerId={sellerId} />

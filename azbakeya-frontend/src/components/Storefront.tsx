@@ -5,6 +5,7 @@ import { FollowStore } from "@/components/FollowStore";
 import { ShopSearch } from "@/components/ShopSearch";
 import { SellerBranches, SellerContact } from "@/components/SellerContact";
 import { VerifiedPill } from "@/components/Badges";
+import { tiktokHref, websiteHref } from "@/lib/contact";
 import { JsonLd } from "@/components/JsonLd";
 import type { BookListing, Seller } from "@/data/types";
 import type { SellerStock } from "@/lib/live";
@@ -129,6 +130,34 @@ export function Storefront({
       <div className="grid-12 mt-10 gap-y-12">
         <div className="lg:col-span-7 lg:border-e lg:border-rule lg:pe-12">
           {seller.bio && <p className="t-prose text-brown-2">{seller.bio}</p>}
+
+          {/* The shop's own places online, in the shop's own line: a site and a TikTok are how a
+              shop advertises itself, so they are public like its address, not behind a sign-in. */}
+          {(websiteHref(seller.websiteUrl) || tiktokHref(seller.tiktokUrl)) && (
+            <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
+              {websiteHref(seller.websiteUrl) && (
+                <a
+                  href={websiteHref(seller.websiteUrl)!}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  dir="ltr"
+                  className="break-all text-brown underline decoration-rule underline-offset-4 hover:text-brown-2"
+                >
+                  {websiteHref(seller.websiteUrl)!.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+                </a>
+              )}
+              {tiktokHref(seller.tiktokUrl) && (
+                <a
+                  href={tiktokHref(seller.tiktokUrl)!}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="text-brown underline decoration-rule underline-offset-4 hover:text-brown-2"
+                >
+                  {tr("contact.tiktok")}
+                </a>
+              )}
+            </p>
+          )}
 
           <div className="mt-6">
             <SellerContact sellerId={seller.id} sellerName={seller.name} path={shopPath} />

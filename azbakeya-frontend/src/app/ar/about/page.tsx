@@ -43,7 +43,7 @@ const STEPS = [
 const QUESTIONS = [
   {
     q: "هل تأخذ أزبكية نسبة؟",
-    a: "لا. العرض مجاني ولا عمولة على البيع. اشتراكات المكتبات والعروض المميزة خدمات منفصلة، ولا تغيّر سعر أي كتاب.",
+    a: "لا. العرض مجاني ولا عمولة على البيع، ومحدش بيدفع عشان كتابه يظهر. ولا حاجة على الموقع بتغيّر سعر أي كتاب.",
   },
   {
     q: "كيف أدفع ثمن الكتاب؟",
@@ -134,7 +134,7 @@ export default function ArabicAboutPage() {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-[14px] leading-relaxed text-charcoal/85">نجيب في أيام الأسبوع.</p>
+          <p className="mt-2 text-[14px] leading-relaxed text-charcoal/85">بنجيب على مدار الساعة، طول أيام الأسبوع.</p>
         </section>
       )}
 

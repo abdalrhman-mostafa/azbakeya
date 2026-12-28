@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/format";
 import { fieldErrors } from "@/components/AuthForms";
 import { districtsOf } from "@/components/use-locations";
 import { ApiError, apiGet, apiMutate } from "@/lib/api";
-import { facebookHref, instagramHref, whatsAppHref } from "@/lib/contact";
+import { facebookHref, instagramHref, tiktokHref, websiteHref, whatsAppHref } from "@/lib/contact";
 import type { Locations } from "@/lib/live-locations";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { useLocale } from "@/lib/i18n/use-locale";
@@ -25,6 +25,10 @@ export interface ProfileUser {
   whatsappNumber: string | null;
   facebookUrl: string | null;
   instagramHandle: string | null;
+  /** The seller's own site, canonical. Shown on the store page and beside the contact channels. */
+  websiteUrl?: string | null;
+  /** The seller's TikTok profile, canonical. */
+  tiktokUrl?: string | null;
   accountType: "INDIVIDUAL" | "BOOKSTORE" | "ADMIN";
   districtId: number | null;
   createdAt: string;
@@ -51,6 +55,8 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
     whatsapp: user.whatsappNumber ?? "",
     facebook: user.facebookUrl ?? "",
     instagram: user.instagramHandle ?? "",
+    website: user.websiteUrl ?? "",
+    tiktok: user.tiktokUrl ?? "",
     governorate: currentGovernorate,
     district: currentDistrict?.name ?? "",
   });
@@ -112,6 +118,11 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
       next.facebook = t(locale, "prof.facebookHint");
     if (form.instagram.trim() && !instagramHref(form.instagram))
       next.instagram = t(locale, "prof.instagramHint");
+    // The same rule as the links above: a value that cannot open a page is not saved.
+    if (form.website.trim() && !websiteHref(form.website))
+      next.website = t(locale, "prof.websiteHint");
+    if (form.tiktok.trim() && !tiktokHref(form.tiktok))
+      next.tiktok = t(locale, "prof.tiktokHint");
 
     const district = districts.find((d) => d.name === form.district);
     if (form.governorate && !district) next.district = t(locale, "prof.errDistrict");
@@ -127,6 +138,8 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
         whatsappNumber: form.whatsapp.trim(),
         facebookUrl: form.facebook.trim(),
         instagramHandle: form.instagram.trim(),
+        websiteUrl: form.website.trim(),
+        tiktokUrl: form.tiktok.trim(),
         districtId: district?.id ?? null,
       });
       await refresh();
@@ -344,6 +357,53 @@ export function ProfileForm({ user, locations }: { user: ProfileUser; locations:
             {!errors.instagram && form.instagram.trim() && instagramHref(form.instagram) && (
               <p className="mt-1.5 text-[11.5px] text-muted">
                 {t(locale, "prof.savedAs")} {instagramHref(form.instagram)}.
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="profile-website" className={label}>{t(locale, "prof.website")}</label>
+            <input
+              id="profile-website"
+              name="website"
+              inputMode="url"
+              dir="ltr"
+              value={form.website}
+              onChange={(event) => setForm({ ...form, website: event.target.value })}
+              className={field}
+              placeholder={t(locale, "prof.websiteExample")}
+            />
+            {errors.website && (
+              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                {errors.website}
+              </p>
+            )}
+            {!errors.website && form.website.trim() && websiteHref(form.website) && (
+              <p className="mt-1.5 break-all text-[11.5px] text-muted">
+                {t(locale, "prof.savedAs")} {websiteHref(form.website)}.
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="profile-tiktok" className={label}>{t(locale, "prof.tiktok")}</label>
+            <input
+              id="profile-tiktok"
+              name="tiktok"
+              dir="ltr"
+              value={form.tiktok}
+              onChange={(event) => setForm({ ...form, tiktok: event.target.value })}
+              className={field}
+              placeholder={t(locale, "prof.tiktokExample")}
+            />
+            {errors.tiktok && (
+              <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
+                {errors.tiktok}
+              </p>
+            )}
+            {!errors.tiktok && form.tiktok.trim() && tiktokHref(form.tiktok) && (
+              <p className="mt-1.5 break-all text-[11.5px] text-muted">
+                {t(locale, "prof.savedAs")} {tiktokHref(form.tiktok)}.
               </p>
             )}
           </div>

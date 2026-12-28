@@ -354,6 +354,8 @@ export async function liveSeller(id: string): Promise<Seller | null> {
       districtId: number | null;
       createdAt: string;
       storeName: string | null;
+      websiteUrl?: string | null;
+      tiktokUrl?: string | null;
     }>(`/api/users/${id}/public`),
     apiGet<{
       userId: string;
@@ -411,6 +413,10 @@ export async function liveSeller(id: string): Promise<Seller | null> {
     // the shop is not known here: the storefront page is server-rendered for everyone, and the
     // button asks the API as the reader once the page is in the browser.
     followers: store?.followerCount ?? 0,
+    // The seller's own places online, from the account itself: a shop's site and its TikTok are
+    // public the same way its address is.
+    websiteUrl: profile.websiteUrl ?? null,
+    tiktokUrl: profile.tiktokUrl ?? null,
     branches: branches.map((branch) => {
       const district = branch.districtId === null ? undefined : places?.districts.get(branch.districtId);
       return {

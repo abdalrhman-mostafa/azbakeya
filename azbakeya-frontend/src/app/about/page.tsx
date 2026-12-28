@@ -103,7 +103,7 @@ export default function AboutPage() {
           {[
             {
               q: "Does Azbakeya take a cut?",
-              a: "No. Listing is free and there is no commission on a sale. Optional bookstore subscriptions and promoted listings are separate services and never change a book's price.",
+              a: "No. Listing is free and there is no commission on a sale, and nobody pays to have a book shown. Nothing on the site changes a book's price.",
             },
             {
               q: "How do I pay for a book?",
@@ -144,7 +144,7 @@ export default function AboutPage() {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-[14px] leading-relaxed text-charcoal/85">We answer on weekdays.</p>
+          <p className="mt-2 text-[14px] leading-relaxed text-charcoal/85">We answer around the clock, every day of the week.</p>
         </section>
       )}
 

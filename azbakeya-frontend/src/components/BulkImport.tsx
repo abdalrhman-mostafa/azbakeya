@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CheckIcon, SpinnerIcon, UploadIcon } from "@/components/icons";
-import { apiMutate, ApiError } from "@/lib/api";
+import { apiMutate, ApiError, csrfToken } from "@/lib/api";
 import { mapSheet, parseCsv, type SheetRow } from "@/lib/csv";
 import { cx, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
@@ -65,6 +65,8 @@ interface Report {
 
 type Step = "choose" | "preview" | "done";
 
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 /**
  * Bulk listing import.
  *
@@ -87,12 +89,22 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<number | null>(null);
   const [coverProgress, setCoverProgress] = useState<string | null>(null);
+  // Reading an .xlsx happens on the server, so the page has to say it is waiting.
+  const [reading, setReading] = useState(false);
 
   async function readFile(file: File | undefined) {
     if (!file) return;
     setParseError(null);
     setReport(null);
     setFileName(file.name);
+
+    // An .xlsx is a zip of XML that no browser parser on this site can open, so the one file is
+    // sent to the API to be read and forgotten. A CSV is still read here, in the browser, and is
+    // never uploaded as a file. What comes back from either is the same row list.
+    if (/\.xlsx$/i.test(file.name) || file.type === XLSX_TYPE) {
+      await readXlsx(file);
+      return;
+    }
 
     const text = await file.text();
     const sheet = parseCsv(text);
@@ -111,6 +123,63 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
 
     if (mapping.rows.length === 0) {
       setParseError(tr("bulk.headerOnly"));
+    }
+  }
+
+  /** The .xlsx path: one upload, the server reads it, and the rows it answers with are the rows. */
+  async function readXlsx(file: File) {
+    setReading(true);
+    try {
+      const token = csrfToken() ?? (await fetch("/api/auth/csrf", { credentials: "include" })
+        .then((response) => (response.ok ? (response.json() as Promise<{ csrfToken: string }>) : null))
+        .then((body) => body?.csrfToken ?? "")
+        .catch(() => ""));
+
+      const form = new FormData();
+      form.append("sheet", file, file.name);
+
+      const response = await fetch("/api/listings/bulk/sheet", {
+        method: "POST",
+        credentials: "include",
+        headers: { Accept: "application/json", "X-CSRF-Token": token },
+        body: form,
+      });
+
+      const text = await response.text();
+      const body = text
+        ? (JSON.parse(text) as {
+            rows?: SheetRow[];
+            ignored?: string[];
+            missing?: string[];
+            sheetProblem?: string | null;
+            detail?: string;
+          })
+        : null;
+
+      if (!response.ok) {
+        setRows([]);
+        setParseError(body?.detail ?? tr("bulk.sheetFailed"));
+        return;
+      }
+
+      const read = body?.rows ?? [];
+      setRows(read);
+      setIgnored(body?.ignored ?? []);
+
+      if (body?.missing && body.missing.length > 0) {
+        setParseError(tr("bulk.missingCols").replace("{cols}", body.missing.join(", ")));
+        return;
+      }
+      if (body?.sheetProblem) {
+        setParseError(body.sheetProblem);
+        return;
+      }
+      if (read.length === 0) setParseError(tr("bulk.headerOnly"));
+    } catch (cause) {
+      setRows([]);
+      setParseError(cause instanceof Error ? cause.message : tr("bulk.sheetFailed"));
+    } finally {
+      setReading(false);
     }
   }
 
@@ -245,6 +314,7 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
           <h2 className={cx(sectionTitle, "text-[20px]")}>{tr("bulk.sheet")}</h2>
           <p className="mt-1.5 text-[12.5px] leading-relaxed text-brown-2">
             {tr("bulk.csvNote")}
+            {tr("bulk.xlsxNote")}
             {tr("bulk.nothingUploaded")}
           </p>
 
@@ -263,12 +333,14 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
             <span className="text-[13.5px] font-semibold">
               {fileName ?? tr("bulk.choose")}
             </span>
-            <span className="text-[12px] text-muted">{tr("bulk.oneFile")}</span>
+            <span className="text-[12px] text-muted">
+              {reading ? tr("bulk.readingSheet") : tr("bulk.oneFile")}
+            </span>
           </label>
           <input
             id="bulk-file"
             type="file"
-            accept=".csv,text/csv,text/plain"
+            accept=".csv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             className="sr-only"
             onChange={(event) => void readFile(event.target.files?.[0])}
           />

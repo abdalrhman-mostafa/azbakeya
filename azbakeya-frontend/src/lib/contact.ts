@@ -77,6 +77,91 @@ export function instagramHref(raw: string | null | undefined): string | null {
   return normaliseInstagram(raw);
 }
 
+const TIKTOK_HOST = /^(www\.|m\.)?tiktok\.com\//i;
+const TIKTOK_HANDLE = /^[A-Za-z0-9._]{1,24}$/;
+
+/**
+ * "nour", "@nour", "tiktok.com/@nour" and the full link all become one canonical
+ * "https://www.tiktok.com/@nour". A link to a video (vm.tiktok.com, /t/...) is refused rather than
+ * turned into a profile that does not exist, and so is a value naming another site. This mirrors
+ * ContactLinks.NormalizeTikTok on the backend.
+ */
+export function normaliseTikTok(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const value = raw.trim();
+  if (!value) return null;
+
+  let handle: string;
+  if (/^https?:\/\//i.test(value) || TIKTOK_HOST.test(value)) {
+    const url = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return null;
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    const host = parsed.hostname.toLowerCase();
+    if (host !== "tiktok.com" && host !== "www.tiktok.com" && host !== "m.tiktok.com") return null;
+    const path = decodeURIComponent(parsed.pathname).replace(/^\/+|\/+$/g, "");
+    if (!path.startsWith("@")) return null;
+    handle = path.slice(1);
+    if (handle.includes("/")) return null;
+  } else {
+    handle = value.replace(/^@+/, "").replace(/^\/+|\/+$/g, "");
+    if (/\.(com|net|org|me|io|co|eg|info|biz|app|dev|site|online|link|ly)$/i.test(handle)) return null;
+  }
+
+  if (!TIKTOK_HANDLE.test(handle)) return null;
+  return `https://www.tiktok.com/@${handle}`;
+}
+
+/** The TikTok link itself, or null when there is no usable handle. */
+export function tiktokHref(raw: string | null | undefined): string | null {
+  return normaliseTikTok(raw);
+}
+
+/** Long enough for a shop's address with a path; the API refuses anything longer. */
+export const WEBSITE_MAX_LENGTH = 200;
+
+const WEBSITE_HOST = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/;
+const WEBSITE_SHAPE = /^https:\/\/[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}([/?#]\S*)?$/;
+
+/**
+ * "yourshop.com", "www.yourshop.com" and "https://yourshop.com/" all become "https://yourshop.com".
+ * An "http://" address is stored as https, which is what a browser tries first. Anything that is
+ * not an address on a named host - a script, a mailto, a bare word, a credential in the URL - is
+ * refused instead of being saved and rendered as a link. This mirrors ContactLinks.NormalizeWebsite.
+ */
+export function normaliseWebsite(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let value = raw.trim();
+  if (!value) return null;
+  if (value.length > WEBSITE_MAX_LENGTH * 2) return null;
+
+  if (!value.includes("://")) value = `https://${value}`;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  if (parsed.username || parsed.password) return null;
+  if (parsed.port) return null;
+  if (!WEBSITE_HOST.test(parsed.hostname)) return null;
+
+  const path = `${parsed.pathname}${parsed.search}`.replace(/^\/+/, "");
+  const canonical = `https://${parsed.hostname.toLowerCase()}${path ? `/${path}` : ""}`;
+  return canonical.length <= WEBSITE_MAX_LENGTH && WEBSITE_SHAPE.test(canonical) ? canonical : null;
+}
+
+/** The site link itself, or null when there is no usable address. */
+export function websiteHref(raw: string | null | undefined): string | null {
+  return normaliseWebsite(raw);
+}
+
 const FACEBOOK_HOST = /^(www\.|m\.|web\.|mbasic\.)?(facebook\.com|fb\.com|fb\.me|m\.me)\//i;
 const FACEBOOK_PATH = /^[A-Za-z0-9._%?=&/-]+$/;
 
