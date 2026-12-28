@@ -66,12 +66,13 @@ test("an empty form reports only what a listing cannot go without", () => {
     ACTIVE,
   );
 
-  // The author, the description and the copy count are optional now: an empty count is one copy.
+  // The title is optional now too: a photo and a price are enough to publish, and the author, the
+  // description and the copy count were already optional. What is left is the price and the place.
   assert.deepEqual(
     orderIssues(errors).map((issue) => issue.field),
-    ["title", "price", "district"],
+    ["price", "district"],
   );
-  assert.equal(firstInvalidField(errors), "title");
+  assert.equal(firstInvalidField(errors), "price");
 });
 
 test("an empty copy count is one copy, and a typed one is still checked", () => {
