@@ -97,20 +97,27 @@ delete from chat.conversations where buyer_id in (select id from doomed);
 -- A hold the proof took leaves a row behind even after it is cancelled: the row is the record, the
 -- cancellation is a status. The account cannot go while it is referenced, so the holds go first.
 delete from catalog.reservations where buyer_id in (select id from doomed) or seller_id in (select id from doomed);
--- Rows that point at the account without a cascade: moderation history, exchange proposals, the
--- contact-link clicks, and the ads and import jobs. Each one stops the delete with its own foreign
--- key, so they go before the listings they may also point at.
-delete from chat.external_contact_clicks where seller_id in (select id from doomed) or viewer_id in (select id from doomed);
+-- Rows that point at the account or at its books without a cascade: moderation history, exchange
+-- proposals, contact-link clicks, the ads and import jobs. Each one stops the delete with its own
+-- foreign key, so they go first, and the books are named once so every table can use the list.
+create temp table doomed_listings as
+  select id from catalog.listings where seller_id in (select id from doomed);
+delete from chat.external_contact_clicks
+ where seller_id in (select id from doomed) or viewer_id in (select id from doomed)
+    or listing_id in (select id from doomed_listings);
 delete from exchange.proposals where proposer_id in (select id from doomed) or receiver_id in (select id from doomed);
-delete from moderation.listing_reports where reporter_id in (select id from doomed);
-delete from moderation.actions where target_user_id in (select id from doomed) or admin_id in (select id from doomed);
+delete from moderation.listing_reports
+ where reporter_id in (select id from doomed) or listing_id in (select id from doomed_listings);
+delete from moderation.actions
+ where target_user_id in (select id from doomed) or admin_id in (select id from doomed)
+    or listing_id in (select id from doomed_listings);
 delete from catalog.bulk_import_jobs where bookstore_user_id in (select id from doomed);
 delete from ads.payments where store_user_id in (select id from doomed);
 delete from ads.campaigns where bookstore_user_id in (select id from doomed);
 delete from ads.subscriptions where store_user_id in (select id from doomed);
 -- The listings the account published are rows of its own, and the account cannot go while they
 -- still point at it: this is what stopped the first delete with listings_seller_fk.
-delete from catalog.listings where seller_id in (select id from doomed);
+delete from catalog.listings where id in (select id from doomed_listings);
 delete from auth.users where id in (select id from doomed);
 select 'accounts left', count(*) from auth.users where lower(email) = any(array[${EMAIL_ARRAY}]);
 select 'threads left', count(*) from chat.conversations c
