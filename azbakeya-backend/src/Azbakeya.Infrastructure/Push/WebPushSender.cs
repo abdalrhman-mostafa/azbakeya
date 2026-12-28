@@ -20,6 +20,8 @@ namespace Azbakeya.Infrastructure.Push;
 /// </summary>
 public sealed class WebPushSender : IPushSender, IDisposable
 {
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
     private readonly HttpClient _http;
     private readonly PushServiceClient _client;
     private readonly PushOptions _options;
@@ -58,7 +60,10 @@ public sealed class WebPushSender : IPushSender, IDisposable
             return PushOutcome.Failed;
         }
 
-        var message = new PushMessage(JsonSerializer.Serialize(payload))
+        // camelCase, because the service worker reads data.title / data.body / data.url / data.tag.
+        // The serializer's default is the C# property names, and PascalCase keys meant every push
+        // fell back to the generic "something new is waiting" text and the notifications page link.
+        var message = new PushMessage(JsonSerializer.Serialize(payload, WebJson))
         {
             TimeToLive = _options.TimeToLiveSeconds,
             Urgency = PushMessageUrgency.Normal
