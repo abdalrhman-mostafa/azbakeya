@@ -28,6 +28,8 @@ export interface UnreadMessages {
  */
 export interface NotificationItem extends AppNotification {
   ids: string[];
+  /** The API's own type ("MESSAGE", "WELCOME", …): the site needs it to word the row's action. */
+  type: string;
 }
 
 interface NotificationsValue {
@@ -66,6 +68,7 @@ const KINDS: Record<string, NotificationKind> = {
   // A new book from a followed shop opens that book; a batch opens the shop it came from.
   NEW_LISTING: "listing-status",
   NEW_LISTINGS: "listing-status",
+  WELCOME: "listing-status",
 };
 
 const HREFS: Record<string, string> = {
@@ -108,6 +111,8 @@ function hrefFor(item: ApiNotification): string {
   // where the reader sees every book that arrived.
   if (item.type === "NEW_LISTING" && item.entityId) return `/books/${item.entityId}`;
   if (item.type === "NEW_LISTINGS" && item.entityId) return `/sellers/${item.entityId}`;
+  // The welcome points at the guide: that is the whole of what it has to say.
+  if (item.type === "WELCOME") return "/guide";
   return HREFS[item.type] ?? "/notifications";
 }
 
@@ -123,6 +128,7 @@ function toRow(item: ApiNotification, ids: string[]): NotificationItem {
     unread: item.readAt === null,
     href: hrefFor(item),
     ids,
+    type: item.type,
   };
 }
 

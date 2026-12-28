@@ -110,7 +110,7 @@ export function NotificationsClient() {
                   onClick={() => markRead(item.id)}
                   className="text-[12.5px] font-semibold text-charcoal hover:underline"
                 >
-                  {t(locale, "notifPage.open")}
+                  {item.type === "WELCOME" ? t(locale, "notifPage.openGuide") : t(locale, "notifPage.open")}
                 </Link>
                 {item.unread && (
                   <button

@@ -144,6 +144,8 @@ builder.Services.AddSingleton<INotificationWriter, NotificationWriter>();
 // The one notice a shop sends without touching anyone: "something new is on the shelf", to the
 // readers who follow it. Scoped with the repositories it reads.
 builder.Services.AddScoped<IFollowerNotices, Azbakeya.Infrastructure.Notify.FollowerNotices>();
+// The welcome a new account gets in its bell, once, pointing at the guide.
+builder.Services.AddScoped<IWelcomeNotice, Azbakeya.Infrastructure.Notify.WelcomeNotice>();
 // The ISBN lookup the sheet import uses, on the server and cached: Google Books then Open Library,
 // the same two sources the site's own /isbn route asks.
 builder.Services.AddMemoryCache();

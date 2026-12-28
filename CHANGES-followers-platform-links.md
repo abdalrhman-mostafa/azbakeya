@@ -79,6 +79,22 @@ that listing is free, nobody pays to have a book shown, and nothing on the site 
 price. And the same page said support answers on weekdays, which is not true: it answers around the
 clock, every day.
 
+## A new account is shown the guide, once
+
+Confirming your address is the moment the account becomes usable, and it was also the moment
+nothing told you what the site does. Now the bell gets one `WELCOME` row at that moment: "One minute
+on what you can do here: sell a book, buy one, or swap one you've finished", with its button
+reading "How to use Azbakeya" and opening `/guide`.
+
+It is in-app only, with no push: a brand-new account has just confirmed an address on the phone it
+registered from, and a push at that moment is noise where a row in the bell is a place to go.
+
+It goes out once, and the claim is what makes it once: the first confirmation owns the row, and a
+second link requested and spent, a re-confirm, or any later sign-in gets nothing. It is not written
+at registration, because an account that never confirms is not an account anybody can use.
+
+The email that already went out on confirmation is unchanged: one action, list a book.
+
 ## One bug found on the way
 
 `/api/auth/me` and `/api/auth/session` built their answer from the session's claims, and the claims

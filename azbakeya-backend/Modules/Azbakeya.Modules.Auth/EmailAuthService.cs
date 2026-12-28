@@ -30,6 +30,7 @@ public sealed class EmailAuthService
     private readonly IPasswordHasher _hasher;
     private readonly IClock _clock;
     private readonly IEmailThrottle _throttle;
+    private readonly IWelcomeNotice _welcome;
     private readonly EmailOptions _options;
 
     public EmailAuthService(
@@ -41,6 +42,7 @@ public sealed class EmailAuthService
         IPasswordHasher hasher,
         IClock clock,
         IEmailThrottle throttle,
+        IWelcomeNotice welcome,
         IOptions<EmailOptions> options)
     {
         _users = users;
@@ -51,6 +53,7 @@ public sealed class EmailAuthService
         _hasher = hasher;
         _clock = clock;
         _throttle = throttle;
+        _welcome = welcome;
         _options = options.Value;
     }
 
@@ -100,6 +103,10 @@ public sealed class EmailAuthService
 
         var confirmed = await _users.SetEmailVerifiedAsync(id, _clock.UtcNow, ct);
         if (!confirmed) return false;
+
+        // The bell's welcome, once per account: the claim inside it is what makes a second
+        // confirmation - a new link, a re-confirm - say nothing.
+        await _welcome.WelcomeAsync(id, ct);
 
         // The confirmation is done whether or not the welcome goes out, so a mail server that is
         // down cannot turn a spent link into a failed one.
