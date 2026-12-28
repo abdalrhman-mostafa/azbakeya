@@ -842,11 +842,15 @@ function EditListing({
           <select className={field} value={form.language} onChange={(event) => set("language", event.target.value)}>
             {LANGUAGES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
           </select></label>
-        <label><span className={label}>{t(locale, "adm.editCategory")}</span>
+        {/* The same field the seller sees: the category the listing is actually in, shown as a
+            value rather than behind a "leave as is" line, with the same sentence under it. */}
+        <label><span className={label}>Category</span>
           <select className={field} value={form.genreId} onChange={(event) => set("genreId", event.target.value)}>
-            <option value="">{t(locale, "adm.leaveAsIs")}</option>
             {genres.map((genre) => <option key={genre.id} value={genre.id}>{genre.name}</option>)}
-          </select></label>
+          </select>
+          <span className="mt-1.5 block text-[11.5px] leading-relaxed text-taupe">
+            Buyers find the book by its category.
+          </span></label>
         <label><span className={label}>Governorate</span>
           <select className={field} value={form.governorateId}
             onChange={(event) => { set("governorateId", event.target.value); set("districtId", ""); }}>

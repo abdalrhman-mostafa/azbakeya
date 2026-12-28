@@ -41,6 +41,14 @@ import type {
 import { cx, field, label, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 import { BOOK_LANGUAGE_WORD, CONDITION_WORD, LISTING_TYPE_WORD } from "@/lib/i18n/words";
 
+/**
+ * The category a seller gets without choosing one. Fiction is the largest shelf in the catalogue and
+ * the honest guess for a bookshop's stock, and the field says out loud that it is a default, so a
+ * seller with a textbook sees it is a choice they can change rather than something the site decided
+ * and hid.
+ */
+const DEFAULT_GENRE = "Fiction";
+
 const CONDITIONS: Condition[] = ["New", "Like New", "Good", "Acceptable"];
 const LISTING_TYPES: ListingType[] = ["For Sale", "Exchange", "Sale or Exchange"];
 
@@ -220,7 +228,7 @@ export function SellForm({
     author: initial?.author ?? "",
     isbn: initial?.isbn ?? "",
     language: (initial?.language ?? "English") as BookLanguage,
-    genre: initial?.genre ?? "",
+    genre: initial?.genre ?? DEFAULT_GENRE,
     description: initial?.description ?? "",
     condition: (initial?.condition ?? "Good") as Condition,
     listingType: (initial?.listingType ?? "For Sale") as ListingType,
@@ -280,6 +288,10 @@ export function SellForm({
   const [reached, setReached] = useState<Step>(1);
   // The rest of the book's information, behind one arrow on the first step.
   const [detailsOpen, setDetailsOpen] = useState(false);
+
+  // Whether the category is still ours or the seller's. The note that says "this is our default"
+  // shows only while it is ours, so a seller who picked a category is not told they did not.
+  const [genreTouched, setGenreTouched] = useState(false);
   /**
    * The primary button is the same button from step to step, so a double click on Continue would
    * land its second click on Publish. It is disarmed for a moment after every step change, which
@@ -1215,6 +1227,37 @@ export function SellForm({
             </div>
           </div>
 
+          {/* The category, where the seller can see it. It used to sit inside "More about this
+              book" and read as a word in a sentence, which is how a seller with a textbook
+              published it as Fiction without noticing. It is a plain choice now, out in the open,
+              with the default said out loud in the field itself. */}
+          <div className="mt-6 border-t border-rule pt-4">
+            <Field id="sell-genre" label={tr("sell.reviewCategory")} error={errors.genre}>
+              <select
+                id="sell-genre"
+                name="genre"
+                value={form.genre}
+                onChange={(event) => {
+                  set("genre", event.target.value as Genre);
+                  setGenreTouched(true);
+                  clearField("genre");
+                }}
+                aria-invalid={Boolean(errors.genre)}
+                aria-describedby="sell-genre-note"
+                className={field}
+              >
+                {genres.map((genre) => (
+                  <option key={genre.id} value={genre.nameEn}>
+                    {locale === "ar" && genre.nameAr ? genre.nameAr : genre.nameEn}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <p id="sell-genre-note" className="mt-1.5 text-[11.5px] leading-relaxed text-taupe">
+              {genreTouched ? tr("sell.genreChosen") : tr("sell.genreDefault")}
+            </p>
+          </div>
+
           {/* The two cover tools, and only that: they exist to bring in the cover image. */}
           <div className="mt-6 border-t border-rule pt-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1469,37 +1512,6 @@ export function SellForm({
                 />
               </Field>
 
-              {/* One short sentence instead of a wall of chips: the category is a word in it. */}
-              <div className="sm:col-span-2">
-                <span className={label}>{tr("sell.reviewCategory")}</span>
-                <p className="flex flex-wrap items-baseline gap-x-1.5 text-[15px] leading-relaxed text-brown-2">
-                  <span>{tr("sell.genreSentence")}</span>
-                  <select
-                    id="sell-genre"
-                    name="genre"
-                    value={form.genre}
-                    onChange={(event) => {
-                      set("genre", event.target.value as Genre);
-                      clearField("genre");
-                    }}
-                    aria-label={tr("sell.reviewCategory")}
-                    className="max-w-[15rem] border-0 border-b border-rule-2 bg-transparent px-0 py-0.5 text-[15px] font-semibold text-brown focus:border-brown focus:outline-none"
-                  >
-                    <option value="">{tr("sell.genrePick")}</option>
-                    {genres.map((genre) => (
-                      <option key={genre.id} value={genre.nameEn}>
-                        {locale === "ar" && genre.nameAr ? genre.nameAr : genre.nameEn}
-                      </option>
-                    ))}
-                  </select>
-                </p>
-                {errors.genre && (
-                  <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-coral">
-                    {errors.genre}
-                  </p>
-                )}
-              </div>
-
               <div className="sm:col-span-2">
                 <span className={label}>{tr("sell.listingType")}</span>
                 <div id="sell-listing-type" tabIndex={-1} className="mt-1 flex flex-wrap gap-2 outline-none">
@@ -1710,10 +1722,7 @@ export function SellForm({
                 label={tr("sell.reviewCategory")}
                 value={genreLabel}
                 changeLabel={tr("sell.change")}
-                onChange={() => {
-                  setStep(1);
-                  setDetailsOpen(true);
-                }}
+                onChange={() => setStep(1)}
               />
             )}
             <ReviewRow
