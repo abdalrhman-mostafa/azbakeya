@@ -156,13 +156,15 @@ public class AccountRoleTests : IClassFixture<ApiFactory>
 
         // The browse filter knows two sellers. An administrator's listing has to be findable as what
         // it is - an individual's - and must not appear as a shop's.
+        // Asked for by its own title: the browse page is a window on every listing in the database,
+        // and a suite that runs a lot of tests pushes any one row past the first page.
         var asIndividual = await client.GetFromJsonAsync<JsonElement>(
-            "/api/listings?sellerType=Individual&pageSize=60");
+            "/api/listings?sellerType=Individual&pageSize=60&q=%D9%83%D8%AA%D8%A7%D8%A8%20%D9%85%D8%B4%D8%B1%D9%81%20%D9%81%D9%8A%20%D8%A7%D9%84%D9%81%D9%87%D8%B1%D8%B3");
         Assert.Contains(asIndividual.GetProperty("items").EnumerateArray(),
             item => item.GetProperty("id").GetString() == listingId.ToString());
 
         var asBookstore = await client.GetFromJsonAsync<JsonElement>(
-            "/api/listings?sellerType=Bookstore&pageSize=60");
+            "/api/listings?sellerType=Bookstore&pageSize=60&q=%D9%83%D8%AA%D8%A7%D8%A8%20%D9%85%D8%B4%D8%B1%D9%81%20%D9%81%D9%8A%20%D8%A7%D9%84%D9%81%D9%87%D8%B1%D8%B3");
         Assert.DoesNotContain(asBookstore.GetProperty("items").EnumerateArray(),
             item => item.GetProperty("id").GetString() == listingId.ToString());
     }
@@ -190,6 +192,55 @@ public class AccountRoleTests : IClassFixture<ApiFactory>
         var row = after.GetProperty("items").EnumerateArray()
             .First(item => item.GetProperty("id").GetString() == listingId.ToString());
         Assert.NotEqual("ACTIVE", row.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task An_Administrator_Edit_Keeps_What_The_Field_Was_Before()
+    {
+        // He asked for an audit a seller could be shown when they dispute an edit: who, when, and
+        // what the field was before. The action row already said who and when; details says what.
+        var (admin, adminId) = await RegisterAsync(_factory, "INDIVIDUAL");
+        await PromoteToAdminAsync(adminId);
+        var (seller, _) = await RegisterAsync(_factory, "INDIVIDUAL");
+        var listingId = await CreateListingAsync(seller, "عنوان قديم");
+
+        var edit = await SendAsync(admin, HttpMethod.Patch, $"/api/moderation/admin/listings/{listingId}",
+            new { title = "عنوان جديد", priceEgp = 210 });
+        Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
+
+        var after = await seller.GetFromJsonAsync<JsonElement>($"/api/listings/{listingId}");
+        Assert.Equal("عنوان جديد", after.GetProperty("listing").GetProperty("title").GetString());
+
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "select reason, details::text from moderation.actions where listing_id = @id and action_type = 'EDIT_LISTING' order by created_at desc limit 1",
+            connection);
+        command.Parameters.AddWithValue("id", listingId);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync(), "no EDIT_LISTING row was written");
+
+        Assert.Contains("title", reader.GetString(0));
+        var details = JsonDocument.Parse(reader.GetString(1)).RootElement;
+        Assert.Equal("عنوان قديم", details.GetProperty("title").GetProperty("from").GetString());
+        Assert.Equal("عنوان جديد", details.GetProperty("title").GetProperty("to").GetString());
+        Assert.Equal(210m, details.GetProperty("priceEgp").GetProperty("to").GetDecimal());
+    }
+
+    [Fact]
+    public async Task An_Administrator_Can_Clear_A_Title_Now_That_One_Is_Optional()
+    {
+        var (admin, adminId) = await RegisterAsync(_factory, "INDIVIDUAL");
+        await PromoteToAdminAsync(adminId);
+        var (seller, _) = await RegisterAsync(_factory, "INDIVIDUAL");
+        var listingId = await CreateListingAsync(seller, "عنوان هيتمسح");
+
+        var cleared = await SendAsync(admin, HttpMethod.Patch, $"/api/moderation/admin/listings/{listingId}",
+            new { title = "" });
+        Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
+
+        var after = await seller.GetFromJsonAsync<JsonElement>($"/api/listings/{listingId}");
+        Assert.Equal("", after.GetProperty("listing").GetProperty("title").GetString());
     }
 
     [Fact]

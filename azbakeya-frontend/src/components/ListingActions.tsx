@@ -18,6 +18,7 @@ import type { ApiListing } from "@/lib/live";
 import { contactMessage, facebookHref, instagramHref, whatsAppHref } from "@/lib/contact";
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { hrefFor } from "@/lib/i18n/locales";
+import { listingTitle } from "@/lib/listing-title";
 
 export function ListingActions({
   book,
@@ -63,7 +64,7 @@ export function ListingActions({
 
       <FavoriteButton
         listingId={book.id}
-        title={book.title}
+        title={listingTitle(book.title, locale)}
         variant="pill"
         className="w-full"
       />
@@ -270,7 +271,7 @@ function ContactDialog({
                   <span className="block text-[14px] font-semibold text-brown">
                     {starting ? tr("listing.opening") : tr("listing.message")}
                   </span>
-                  <span className="block truncate text-[12.5px] text-muted">{book.title}</span>
+                  <span className="block truncate text-[12.5px] text-muted">{listingTitle(book.title, locale)}</span>
                 </span>
                 <ArrowForwardIcon size={17} className="ml-auto text-muted" />
               </button>
@@ -547,7 +548,7 @@ function ExchangeDialog({
                 >
                   {mine.map((listing) => (
                     <option key={listing.id} value={listing.id}>
-                      {listing.title}
+                      {listingTitle(listing.title, locale)}
                       {listing.priceEgp === null ? "" : ` · ${listing.priceEgp} EGP`}
                     </option>
                   ))}
@@ -665,7 +666,7 @@ export function ReportListingLink({ book }: { book: BookListing }) {
               {tr("listing.reportFiled")}
             </p>
             <p className="mt-1.5 text-[13px] text-taupe">
-              {tr("listing.reportQueued").replace("{title}", book.title)}
+              {tr("listing.reportQueued").replace("{title}", listingTitle(book.title, locale))}
             </p>
           </div>
         ) : (

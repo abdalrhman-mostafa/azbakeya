@@ -29,10 +29,14 @@ public sealed record User
     public bool CanSignIn => AccountStatus is AccountStatus.ACTIVE or AccountStatus.PENDING_VERIFICATION;
 
     /// <summary>
-    /// True while the account still owes the registration details that only the email form asks for:
-    /// a phone a buyer can reach, and a district to sell from. Asked once: finishing the step or
-    /// answering "later" stamps the row, so nobody is nagged on every sign-in.
+    /// True while the account still owes the details only the email form asks for: a phone a buyer
+    /// can reach, and - for an individual - a district to sell from. A shop is the exception: it can
+    /// be online only, so finishing without a district finishes it, and it gives an address later
+    /// from its own dashboard. Asked once: finishing the step or answering "later" stamps the row,
+    /// so nobody is nagged on every sign-in.
     /// </summary>
     public bool NeedsOnboarding =>
-        OnboardingCompletedAt is null && (Phone is null || DistrictId is null);
+        OnboardingCompletedAt is null
+        && (Phone is null
+            || (AccountType != Azbakeya.Domain.Users.AccountType.BOOKSTORE && DistrictId is null));
 }

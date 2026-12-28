@@ -24,6 +24,23 @@ public class ListingValidatorTests
     public void Valid_Sale_Has_No_Errors() => Assert.Empty(ListingValidator.Validate(Valid()));
 
     [Fact]
+    public void A_listing_without_a_title_is_valid()
+    {
+        // He asked for this: a photo and a price are enough to publish. Nothing prints the empty
+        // title either - every surface shows the fallback.
+        var errors = ListingValidator.Validate(Valid() with { Title = null });
+        Assert.DoesNotContain("title", errors.Keys);
+        Assert.Empty(ListingValidator.Validate(Valid() with { Title = "   " }));
+    }
+
+    [Fact]
+    public void A_one_character_title_is_still_refused()
+    {
+        var errors = ListingValidator.Validate(Valid() with { Title = "ك" });
+        Assert.Contains("title", errors.Keys);
+    }
+
+    [Fact]
     public void Sale_Without_Price_Is_Rejected()
     {
         var errors = ListingValidator.Validate(Valid() with { PriceEgp = null });

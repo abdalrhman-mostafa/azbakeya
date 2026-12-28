@@ -57,8 +57,8 @@ export default async function CompleteRegistrationPage({
           One more step, {firstName(me.user.fullName)}
         </h1>
         <p className="mt-1.5 text-[13.5px] leading-relaxed text-taupe">
-          Google gave us your name and your email. Two things are still missing: a phone number
-          buyers can reach you on, and the governorate you sell from.
+          Google gave us your name and your email. Add the phone number buyers can reach you on. A
+          shop also gives its name, and can leave the address for later.
         </p>
 
         <div className="mt-6">

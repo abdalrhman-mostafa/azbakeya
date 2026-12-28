@@ -75,6 +75,8 @@ public class OnboardingApiTests : IClassFixture<GoogleApiFactory>
         Assert.True(state.GetProperty("needed").GetBoolean());
         var missing = state.GetProperty("missing").EnumerateArray().Select(item => item.GetString()).ToArray();
         Assert.Contains("phone", missing);
+        // A fresh Google account is an individual, and an individual still says where they sell
+        // from. The shop's relaxation is proved separately, in its own test.
         Assert.Contains("district", missing);
 
         // And the session knows it, so a page can redirect without another call.
@@ -106,22 +108,25 @@ public class OnboardingApiTests : IClassFixture<GoogleApiFactory>
         Assert.Equal(JsonValueKind.Null, before.GetProperty("slug").ValueKind);
         Assert.True(before.GetProperty("canChange").GetBoolean(), "a shop with no address may be given one");
 
-        var first = await browser.PutAsJsonAsync("/api/bookstores/me/slug", new { slug = "matbaat-awwal-unwan" });
+        // A slug, once used, is taken for good, and the test database outlives a run: each run
+        // asks for its own three addresses rather than the same one twice.
+        var stem = "matbaat-" + Guid.NewGuid().ToString("N")[..8];
+        var first = await browser.PutAsJsonAsync("/api/bookstores/me/slug", new { slug = stem + "-one" });
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         var set = await first.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("matbaat-awwal-unwan", set.GetProperty("slug").GetString());
+        Assert.Equal(stem + "-one", set.GetProperty("slug").GetString());
 
         // The first address did not spend the one change: one is still left.
         var after = await browser.GetFromJsonAsync<JsonElement>("/api/bookstores/me/slug");
         Assert.True(after.GetProperty("canChange").GetBoolean(), "the first address is not the one change");
 
-        var second = await browser.PutAsJsonAsync("/api/bookstores/me/slug", new { slug = "matbaat-thani-unwan" });
+        var second = await browser.PutAsJsonAsync("/api/bookstores/me/slug", new { slug = stem + "-two" });
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
 
         var spent = await browser.GetFromJsonAsync<JsonElement>("/api/bookstores/me/slug");
         Assert.False(spent.GetProperty("canChange").GetBoolean(), "the one change has now been spent");
 
-        var third = await browser.PutAsJsonAsync("/api/bookstores/me/slug", new { slug = "matbaat-thalith-unwan" });
+        var third = await browser.PutAsJsonAsync("/api/bookstores/me/slug", new { slug = stem + "-three" });
         Assert.Equal(HttpStatusCode.Conflict, third.StatusCode);
     }
 
@@ -154,6 +159,67 @@ public class OnboardingApiTests : IClassFixture<GoogleApiFactory>
 
         var me = await browser.GetFromJsonAsync<JsonElement>("/api/auth/me");
         Assert.False(me.GetProperty("user").GetProperty("needsOnboarding").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_bookshop_finishes_with_a_phone_and_a_name_and_no_address()
+    {
+        // He asked for this: on a shop account, the name, the shop's name, the phone and the email
+        // are what finish it. The governorate and the district are offered and not required, and
+        // the account is done without them rather than sent back to the step.
+        var browser = NewBrowser();
+        await GoogleSignInAsync(browser);
+        await AddCsrfAsync(browser);
+
+        var finished = await browser.PostAsJsonAsync("/api/users/me/onboarding", new
+        {
+            phone = UniquePhone(),
+            accountType = "BOOKSTORE",
+            storeName = "مكتبة بلا عنوان",
+            acceptedTerms = true
+        });
+        Assert.Equal(HttpStatusCode.OK, finished.StatusCode);
+
+        var body = await finished.Content.ReadFromJsonAsync<JsonElement>();
+        var user = body.GetProperty("user");
+        Assert.Equal("BOOKSTORE", user.GetProperty("accountType").GetString());
+        Assert.False(user.GetProperty("needsOnboarding").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, user.GetProperty("districtId").ValueKind);
+
+        // The step does not come back: no district is owed, so nothing is missing.
+        var state = await browser.GetFromJsonAsync<JsonElement>("/api/users/me/onboarding");
+        Assert.False(state.GetProperty("needed").GetBoolean());
+        Assert.Empty(state.GetProperty("missing").EnumerateArray());
+
+        // The shop exists and carries the name it was finished with, so it can go on to its
+        // address when it is ready.
+        var profile = await browser.GetFromJsonAsync<JsonElement>("/api/bookstores/me");
+        Assert.Equal("مكتبة بلا عنوان", profile.GetProperty("profile").GetProperty("storeName").GetString());
+    }
+
+    [Fact]
+    public async Task An_individual_still_says_where_they_sell_from()
+    {
+        // The relaxation is the shop's, not everyone's: an individual finishing without a district
+        // is still refused, and still asked for one, exactly as before.
+        var browser = NewBrowser();
+        await GoogleSignInAsync(browser);
+        await AddCsrfAsync(browser);
+
+        var refused = await browser.PostAsJsonAsync("/api/users/me/onboarding", new
+        {
+            phone = UniquePhone(),
+            accountType = "INDIVIDUAL",
+            acceptedTerms = true
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var errors = await refused.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(errors.GetProperty("errors").TryGetProperty("district", out _));
+
+        var state = await browser.GetFromJsonAsync<JsonElement>("/api/users/me/onboarding");
+        Assert.True(state.GetProperty("needed").GetBoolean());
+        var missing = state.GetProperty("missing").EnumerateArray().Select(item => item.GetString()).ToArray();
+        Assert.Contains("district", missing);
     }
 
     [Fact]

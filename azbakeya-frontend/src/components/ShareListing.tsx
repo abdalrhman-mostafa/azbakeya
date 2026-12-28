@@ -8,6 +8,7 @@ import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { SITE_URL } from "@/lib/seo";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
+import { listingTitle } from "@/lib/listing-title";
 
 /** The copy glyph, drawn here because the icon set has no clipboard and one button is not a set. */
 function CopyMark({ size = 17 }: { size?: number }) {
@@ -35,7 +36,7 @@ export function ShareListing({ book }: { book: BookListing }) {
 
   const ar = locale === "ar";
   const url = `${SITE_URL}${ar ? "" : "/en"}/books/${book.id}`;
-  const title = ar ? book.titleAr || book.title : book.title;
+  const title = listingTitle(ar ? book.titleAr || book.title : book.title, ar ? "ar" : "en");
   const price =
     book.priceEgp === null
       ? ar

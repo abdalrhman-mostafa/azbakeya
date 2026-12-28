@@ -13,6 +13,21 @@ public sealed class ModerationRepository : IModerationRepository
         l.status AS ListingStatus
         """;
 
+    /// <summary>
+    /// The listing as it stood before an admin's edit, for the before-and-after record. A class with
+    /// settable properties rather than a record: the row comes back through Dapper, which needs a
+    /// constructor it can fill, and genre_id arrives as a smallint.
+    /// </summary>
+    private sealed class ListingBefore
+    {
+        public string? Title { get; set; }
+        public string? AuthorText { get; set; }
+        public decimal? PriceEgp { get; set; }
+        public string? Condition { get; set; }
+        public short? GenreId { get; set; }
+        public string? Description { get; set; }
+    }
+
     /// <summary>One account, read inside a transaction with its row locked.</summary>
     private sealed record TargetUser(string Type, string AccountStatus, DateTimeOffset? DeletedAt);
 
@@ -357,6 +372,18 @@ public sealed class ModerationRepository : IModerationRepository
         using var db = await _factory.OpenAsync(ct);
         using var tx = db.BeginTransaction();
 
+        // The row as it stands, read under the same transaction that overwrites it: the audit is
+        // the old value beside the new one, and an old value read outside the write could be stale.
+        var before = await db.QuerySingleOrDefaultAsync<ListingBefore>("""
+            select title as Title, author_text as AuthorText, price_egp as PriceEgp,
+                   condition as Condition, genre_id as GenreId, description as Description
+              from catalog.listings
+             where id = @listingId and deleted_at is null
+             for update
+            """, new { listingId }, tx);
+
+        if (before is null) return false;
+
         var affected = await db.ExecuteAsync($"""
             update catalog.listings
                set {string.Join(", ", sets)}, updated_at = now()
@@ -365,10 +392,30 @@ public sealed class ModerationRepository : IModerationRepository
 
         if (affected == 0) return false;
 
+        // What changed, field by field, from the old value to the new one. Only the fields the admin
+        // actually sent, which is the same list the reason names.
+        var details = new Dictionary<string, object?>();
+        void Record(string field, object? from, object? to)
+        {
+            if (!Equals(from, to)) details[field] = new { from, to };
+        }
+        if (edit.Title is { } newTitle) Record("title", before.Title, newTitle);
+        if (edit.AuthorText is { } newAuthor) Record("authorText", before.AuthorText, newAuthor);
+        if (edit.PriceEgp is { } newPrice) Record("priceEgp", before.PriceEgp, newPrice);
+        if (edit.Condition is { } newCondition) Record("condition", before.Condition, newCondition);
+        if (edit.GenreId is { } newGenre) Record("genreId", before.GenreId, newGenre);
+        if (edit.Description is { } newDescription) Record("description", before.Description, newDescription);
+
         await db.ExecuteAsync("""
-            insert into moderation.actions (listing_id, admin_id, action_type, reason)
-            values (@listingId, @adminId, 'EDIT_LISTING', @reason)
-            """, new { listingId, adminId, reason }, tx);
+            insert into moderation.actions (listing_id, admin_id, action_type, reason, details)
+            values (@listingId, @adminId, 'EDIT_LISTING', @reason, @details::jsonb)
+            """, new
+        {
+            listingId,
+            adminId,
+            reason,
+            details = System.Text.Json.JsonSerializer.Serialize(details)
+        }, tx);
 
         tx.Commit();
         return true;

@@ -25,6 +25,7 @@ import { cx, pill, pillBase, pillSize, sectionTitle } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { hrefFor } from "@/lib/i18n/locales";
+import { listingTitle } from "@/lib/listing-title";
 
 // The moves the seller may actually make, matching ListingTransitions in the API. The dashboard used
 // to offer Hide, which no seller-assignable status exists for (pressing it sent ACTIVE while the row
@@ -150,7 +151,7 @@ export function DashboardClient({
                 <div className="flex items-start gap-4">
                   <BookCover
                     tone={listing.plateTone}
-                    title={listing.title}
+                    title={listingTitle(listing.title, locale)}
                     titleAr={listing.titleAr}
                     author={listing.author}
                     authorAr={listing.authorAr}
@@ -166,7 +167,7 @@ export function DashboardClient({
                         href={hrefFor(locale, `/books/${listing.id}`)}
                         className="truncate text-[14.5px] font-semibold text-charcoal hover:underline"
                       >
-                        {listing.title}
+                        {listingTitle(listing.title, locale)}
                       </Link>
                       <StatusBadge
                         status={listing.status}

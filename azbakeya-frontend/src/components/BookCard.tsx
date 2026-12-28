@@ -10,6 +10,7 @@ import { useLocale } from "@/lib/i18n/use-locale";
 import { t } from "@/lib/i18n/dictionary";
 import { hrefFor } from "@/lib/i18n/locales";
 import { SELLER_TYPE_WORD } from "@/lib/i18n/words";
+import { listingTitle } from "@/lib/listing-title";
 
 export function BookCard({
   book,
@@ -43,7 +44,7 @@ export function BookCard({
       >
         <BookCover
           tone={book.plateTone}
-          title={book.title}
+          title={listingTitle(book.title, locale)}
           titleAr={book.titleAr}
           author={book.author}
           authorAr={book.authorAr}
@@ -54,7 +55,7 @@ export function BookCard({
         />
         <div className="min-w-0 flex-1">
           <p className="truncate font-display text-[15px] font-semibold text-brown">
-            {book.title}
+            {listingTitle(book.title, locale)}
           </p>
           <p className="truncate text-[11px] text-muted">{book.author}</p>
           <p className="mt-1 font-display text-[13px] text-brown tabular-nums">
@@ -80,13 +81,13 @@ export function BookCard({
     >
       <div className="flex items-start justify-between gap-2 pt-3">
         <span className="lbl-brass tabular-nums">{number ?? ""}</span>
-        <FavoriteButton listingId={book.id} title={book.title} />
+        <FavoriteButton listingId={book.id} title={listingTitle(book.title, locale)} />
       </div>
 
       <Link href={hrefFor(locale, `/books/${book.id}`)} className="block">
         <BookCover
           tone={book.plateTone}
-          title={book.title}
+          title={listingTitle(book.title, locale)}
           titleAr={book.titleAr}
           author={book.author}
           authorAr={book.authorAr}
@@ -96,7 +97,7 @@ export function BookCard({
         />
 
         <h3 className="mt-3.5 font-display text-[17px] leading-[1.2] font-semibold break-words text-brown">
-          {book.title}
+          {listingTitle(book.title, locale)}
         </h3>
         {book.titleAr && (
           <p

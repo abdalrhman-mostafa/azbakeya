@@ -8,6 +8,7 @@ import { useLocale } from "@/lib/i18n/use-locale";
 import { count } from "@/lib/i18n/plural";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
 import { formatTime, relativeDays } from "@/lib/format";
+import { listingTitle } from "@/lib/listing-title";
 
 const UNREAD = {
   one: "إشعار واحد غير مقروء",
@@ -94,7 +95,7 @@ export function NotificationsClient() {
               />
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-semibold text-charcoal">
-                  {locale === "ar" ? item.titleAr || item.title : item.title}
+                  {listingTitle(locale === "ar" ? item.titleAr || item.title : item.title, locale)}
                 </p>
                 <p className="mt-1 text-[13px] leading-relaxed break-words text-taupe">
                   {locale === "ar" ? item.bodyAr || item.body : item.body}

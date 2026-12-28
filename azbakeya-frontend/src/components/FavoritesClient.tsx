@@ -12,6 +12,7 @@ import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { hrefFor } from "@/lib/i18n/locales";
 import { LISTING_STATUS_WORD } from "@/lib/i18n/words";
+import { listingTitle } from "@/lib/listing-title";
 
 export function FavoritesClient({
   books,
@@ -62,7 +63,7 @@ export function FavoritesClient({
             <div className="flex items-start gap-4">
               <BookCover
                 tone={book.plateTone}
-                title={book.title}
+                title={listingTitle(book.title, locale)}
                 titleAr={book.titleAr}
                 author={book.author}
                 authorAr={book.authorAr}
@@ -78,7 +79,7 @@ export function FavoritesClient({
                     href={hrefFor(locale, `/books/${book.id}`)}
                     className="truncate text-[14.5px] font-semibold text-charcoal hover:underline"
                   >
-                    {book.title}
+                    {listingTitle(book.title, locale)}
                   </Link>
                   {!available && <StatusBadge status={book.status} />}
                 </div>

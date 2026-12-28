@@ -7,6 +7,7 @@ import type { BookListing } from "@/data/types";
 import { cx } from "@/lib/ui";
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
+import { listingTitle } from "@/lib/listing-title";
 
 /**
  * The gallery.
@@ -59,13 +60,13 @@ export function BookGallery({ book }: { book: BookListing }) {
                 PLATE_TONE.good,
               )}
             >
-              <span className="t-display-sm text-brown">{book.title}</span>
+              <span className="t-display-sm text-brown">{listingTitle(book.title, locale)}</span>
             </div>
           ) : (
             <img
               ref={mainRef}
               src={current.url}
-              alt={book.title}
+              alt={listingTitle(book.title, locale)}
               onError={() => setFailed((f) => (f.includes(current.url) ? f : [...f, current.url]))}
               className="max-h-[240px] w-auto max-w-full border border-rule-2 object-contain sm:max-h-[480px]"
             />

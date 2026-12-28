@@ -187,12 +187,13 @@ export function validateListing(values: ListingValues, options: ValidateOptions)
   const active = options.mode === "active";
 
   if (active) {
-    if (!values.title.trim()) errors.title = "Add the book title.";
-    else if (values.title.trim().length < 2) errors.title = "The title needs at least two characters.";
-    else if (values.title.trim().length > 200) errors.title = "Keep the title under 200 characters.";
+    // The title is optional now: a photo and a price are enough to publish. A title that is typed
+    // still has to be a real one.
+    if (values.title.trim() && values.title.trim().length < 2)
+      errors.title = "The title needs at least two characters.";
 
     // The author and the description are optional: the whole details section is. A seller with a
-    // photo, a price, a title and a condition has everything the listing needs.
+    // photo, a price and a condition has everything the listing needs.
   }
 
   // The API refuses these on a draft too, so they are checked in both modes.

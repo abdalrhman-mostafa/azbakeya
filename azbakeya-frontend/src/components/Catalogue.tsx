@@ -8,6 +8,7 @@ import type { BookListing, Condition } from "@/data/types";
 import { t } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { CONDITION_WORD } from "@/lib/i18n/words";
+import { listingTitle } from "@/lib/listing-title";
 
 /**
  * The catalogue, two ways. One control flips the same listings between the ruled rows and a cover
@@ -62,7 +63,7 @@ export function Catalogue({
                 <div style={{ viewTransitionName: `cover-${book.id}` }}>
                   <BookCover
                     tone={book.plateTone}
-                    title={book.title}
+                    title={listingTitle(book.title, locale)}
                     titleAr={book.titleAr}
                     author={book.author}
                     authorAr={book.authorAr}
@@ -78,7 +79,7 @@ export function Catalogue({
                     : ""}
                 </p>
                 <p className="t-h3 mt-1 text-brown">
-                  <span className="link-draw">{book.title}</span>
+                  <span className="link-draw">{listingTitle(book.title, locale)}</span>
                 </p>
                 <p className="t-meta mt-1 truncate text-muted">{book.author}</p>
                 {book.promoted && <p className="t-label mt-1 text-muted">{t(locale, "book.promoted")}</p>}

@@ -6,6 +6,7 @@ import { useLocale } from "@/lib/i18n/use-locale";
 import { hrefFor } from "@/lib/i18n/locales";
 import { cx } from "@/lib/ui";
 import type { RequestBook } from "@/data/types";
+import { listingTitle } from "@/lib/listing-title";
 
 /**
  * A request for several books, as the thread shows it.
@@ -41,7 +42,7 @@ export function RequestCard({ books, mine }: { books: RequestBook[]; mine: boole
               )}
             >
               <span dir="auto" className="min-w-0 text-[13.5px] font-medium leading-snug">
-                {book.title}
+                {listingTitle(book.title, locale)}
               </span>
               {book.price && (
                 <span dir="ltr" className="shrink-0 text-[12.5px] tabular-nums opacity-80">

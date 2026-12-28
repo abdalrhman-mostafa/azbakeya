@@ -45,9 +45,12 @@ public static class ListingValidator
 
         void Fail(string field, string message) => errors[field] = new[] { message };
 
-        if (string.IsNullOrWhiteSpace(draft.Title) || draft.Title.Trim().Length < 2)
+        // The title is optional: a photo and a price are enough to publish, and a listing without
+        // one is printed with a fallback rather than an empty line. A title that is given still has
+        // to be a real one.
+        if (!string.IsNullOrWhiteSpace(draft.Title) && draft.Title.Trim().Length < 2)
             Fail("title", "Enter the book title.");
-        else if (draft.Title.Trim().Length > 200)
+        else if (draft.Title?.Trim().Length > 200)
             Fail("title", "Keep the title under 200 characters.");
 
         if (draft.Description is { Length: > 4000 })

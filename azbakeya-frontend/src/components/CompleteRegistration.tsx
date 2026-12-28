@@ -73,10 +73,15 @@ export function CompleteRegistration({
     const phone = checkPhone(form.phone, locale);
     const district = districts.find((item) => item.name === form.district);
 
+    // What he asked for on a shop: a name, the shop's name, a phone and an email finish it, and
+    // the place is optional because a shop can be online only. An individual still says where they
+    // sell from, exactly as the email form always asked.
     const next: Record<string, string> = {};
     if (phone.problem) next.phone = phone.problem;
-    if (!form.governorate) next.governorate = tr("reg.errGovernorate");
-    if (!form.district || !district) next.district = tr("reg.errDistrict");
+    if (sellerType === "Individual") {
+      if (!form.governorate) next.governorate = tr("reg.errGovernorate");
+      if (!form.district || !district) next.district = tr("reg.errDistrict");
+    }
     if (sellerType === "Bookstore" && !form.storeName.trim())
       next.storeName = "Enter your store name.";
     if (!form.terms) next.terms = tr("reg.terms");
@@ -164,7 +169,15 @@ export function CompleteRegistration({
       </p>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field id="complete-governorate" label={tr("reg.governorate")} error={errors.governorate}>
+        <Field
+          id="complete-governorate"
+          label={
+            sellerType === "Bookstore"
+              ? `${tr("reg.governorate")} ${tr("sell.optional")}`
+              : tr("reg.governorate")
+          }
+          error={errors.governorate}
+        >
           <select
             id="complete-governorate"
             name="governorate"
@@ -182,7 +195,13 @@ export function CompleteRegistration({
             ))}
           </select>
         </Field>
-        <Field id="complete-district" label={tr("reg.district")} error={errors.district}>
+        <Field
+          id="complete-district"
+          label={
+            sellerType === "Bookstore" ? `${tr("reg.district")} ${tr("sell.optional")}` : tr("reg.district")
+          }
+          error={errors.district}
+        >
           <select
             id="complete-district"
             name="district"

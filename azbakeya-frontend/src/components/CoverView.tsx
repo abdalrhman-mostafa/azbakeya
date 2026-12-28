@@ -1,6 +1,8 @@
 import { BookCover } from "@/components/BookCover";
 import type { BookListing, PlateTone } from "@/data/types";
 import { cx } from "@/lib/ui";
+import { listingTitle } from "@/lib/listing-title";
+import type { Locale } from "@/lib/i18n/locales";
 
 const TONE: Record<PlateTone, string> = {
   new: "bg-plate-new",
@@ -24,9 +26,11 @@ export const ANGLE_LABEL: Record<CoverAngle, string> = {
 export function CoverView({
   book,
   angle,
+  locale = "en",
 }: {
   book: BookListing;
   angle: CoverAngle;
+  locale?: Locale;
 }) {
   const tone = TONE[book.plateTone];
 
@@ -34,7 +38,7 @@ export function CoverView({
     return (
       <BookCover
         tone={book.plateTone}
-        title={book.title}
+        title={listingTitle(book.title, locale)}
         titleAr={book.titleAr}
         author={book.author}
         authorAr={book.authorAr}
@@ -63,7 +67,7 @@ export function CoverView({
             dir="auto"
             className="rotate-180 text-[12px] font-semibold tracking-wide text-brown [writing-mode:vertical-rl]"
           >
-            {book.titleAr ?? book.title}
+            {listingTitle(book.titleAr ?? book.title, locale)}
           </p>
         </div>
         <span

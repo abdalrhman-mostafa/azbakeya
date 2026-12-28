@@ -14,6 +14,7 @@ import { RequestCard } from "@/components/RequestCard";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { hrefFor } from "@/lib/i18n/locales";
+import { listingTitle } from "@/lib/listing-title";
 
 /**
  * A message, with the addresses in it pressable.
@@ -368,7 +369,7 @@ export function MessagesClient({
                       onClick={() => open(thread.id)}
                       className="mt-0.5 block w-full truncate text-left text-[12px] text-taupe"
                     >
-                      {book?.title ?? (thread.listingId ? tr("msg.listing") : tr("msg.direct"))}
+                      {book ? listingTitle(book.title, locale) : thread.listingId ? tr("msg.listing") : tr("msg.direct")}
                     </button>
                     <span className="mt-0.5 block truncate text-[12px] text-taupe">
                       {last?.body}
@@ -422,7 +423,7 @@ export function MessagesClient({
                   {books.find((item) => item.id === active.listingId)?.title
                     ? tr("msg.about").replace(
                         "{title}",
-                        books.find((item) => item.id === active.listingId)?.title ?? "",
+                        listingTitle(books.find((item) => item.id === active.listingId)?.title, locale),
                       )
                     : tr("msg.aboutListing")}
                 </Link>

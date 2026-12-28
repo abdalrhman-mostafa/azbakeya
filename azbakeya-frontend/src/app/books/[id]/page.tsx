@@ -24,6 +24,7 @@ import { liveGenres, liveListing, liveSeller } from "@/lib/live";
 import { bookJsonLd, breadcrumbJsonLd, languageAlternates, listingDescription } from "@/lib/seo";
 import { formatCount, formatDate, relativeDays } from "@/lib/format";
 import { cx } from "@/lib/ui";
+import { listingTitle } from "@/lib/listing-title";
 
 export async function generateMetadata({
   params,
@@ -38,7 +39,7 @@ export async function generateMetadata({
   const path = `/en/books/${id}`;
 
   return {
-    title: `${book.title} by ${book.author}`,
+    title: `${listingTitle(book.title)} by ${book.author}`,
     description,
     alternates: {
       canonical: path,
@@ -46,7 +47,7 @@ export async function generateMetadata({
     },
     openGraph: {
       type: "book",
-      title: `${book.title} by ${book.author}`,
+      title: `${listingTitle(book.title)} by ${book.author}`,
       description,
       url: path,
       // The card this listing draws for itself: the cover, the title, the price and the condition.
@@ -55,7 +56,7 @@ export async function generateMetadata({
           url: `${path}/opengraph-image`,
           width: 1200,
           height: 630,
-          alt: `${book.title} — ${book.author}`,
+          alt: `${listingTitle(book.title)} — ${book.author}`,
         },
       ],
     },
@@ -104,7 +105,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
           breadcrumbJsonLd([
             { name: "Azbakeya", path: "/" },
             { name: "Browse", path: "/browse" },
-            { name: book.title, path: `/books/${book.id}` },
+            { name: listingTitle(book.title), path: `/books/${book.id}` },
           ]),
         ]}
       />
@@ -142,7 +143,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
         <BookGallery book={book} />
 
         <div>
-          <h1 className="t-h1 break-words text-brown">{book.title}</h1>
+          <h1 className="t-h1 break-words text-brown">{listingTitle(book.title)}</h1>
           {book.titleAr && (
             <p dir="auto" className="font-arabic mt-2 text-[19px] break-words text-brown-2">
               {book.titleAr}
@@ -210,7 +211,7 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
                 <AddToRequest
                   book={{
                     id: book.id,
-                    title: book.title,
+                    title: listingTitle(book.title),
                     priceAsEntered: book.priceAsEntered,
                     sellerId: book.sellerId,
                   }}

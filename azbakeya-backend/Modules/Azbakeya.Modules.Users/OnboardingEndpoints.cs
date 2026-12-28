@@ -46,9 +46,11 @@ public static class OnboardingEndpoints
             var user = await repo.FindByIdAsync(userId, ct);
             if (user is null) return Results.Unauthorized();
 
+            // The phone is always owed. The district is owed by an individual and not by a shop,
+            // which can be online only.
             var missing = new List<string>();
             if (user.Phone is null) missing.Add("phone");
-            if (user.DistrictId is null) missing.Add("district");
+            if (user.AccountType != AccountType.BOOKSTORE && user.DistrictId is null) missing.Add("district");
 
             return Results.Ok(new OnboardingState(user.NeedsOnboarding, missing.ToArray()));
         }).WithName("GetOnboarding");
@@ -69,11 +71,6 @@ public static class OnboardingEndpoints
             else if (phone is not null && await repo.PhoneExistsAsync(phone, ct))
                 errors["phone"] = new[] { "This phone number is already registered." };
 
-            if (request.DistrictId is not { } districtId)
-                errors["district"] = new[] { "Choose your district." };
-            else if (!await locations.DistrictExistsAsync(districtId, ct))
-                errors["district"] = new[] { "Unknown district." };
-
             if (!request.AcceptedTerms)
                 errors["acceptedTerms"] = new[] { "Accept the Terms of Service to continue." };
 
@@ -92,6 +89,22 @@ public static class OnboardingEndpoints
                 errors["accountType"] = new[] { "Choose Individual or Bookstore." };
             else if (type == AccountType.BOOKSTORE && string.IsNullOrWhiteSpace(request.StoreName))
                 errors["storeName"] = new[] { "Enter your store name." };
+
+            // Where the seller is. An individual still says it, as the email form always asked. A
+            // shop can be online only: it finishes without a district and gives its address later
+            // from the dashboard. A district that was sent has to exist, whichever it is.
+            if (type == AccountType.BOOKSTORE)
+            {
+                if (request.DistrictId is { } shopDistrict && !await locations.DistrictExistsAsync(shopDistrict, ct))
+                    errors["district"] = new[] { "Unknown district." };
+            }
+            else if (type == AccountType.INDIVIDUAL)
+            {
+                if (request.DistrictId is not { } districtId)
+                    errors["district"] = new[] { "Choose your district." };
+                else if (!await locations.DistrictExistsAsync(districtId, ct))
+                    errors["district"] = new[] { "Unknown district." };
+            }
 
             if (errors.Count > 0) return Results.ValidationProblem(errors);
 

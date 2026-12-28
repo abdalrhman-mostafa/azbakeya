@@ -241,10 +241,12 @@ public static class ModerationEndpoints
         {
             if (UserId(http) is not { } adminId) return Results.Unauthorized();
 
-            var title = string.IsNullOrWhiteSpace(request.Title) ? null : request.Title!.Trim();
+            // The title is optional on a listing now, so an empty one sent here is a real answer -
+            // the admin is clearing it - rather than "leave it alone". Null still means no change.
+            var title = request.Title?.Trim();
             if (title is { Length: > 200 })
                 return Results.ValidationProblem(Problem("title", "Keep the title under 200 characters."));
-            if (title is { Length: < 2 })
+            if (title is { Length: > 0 and < 2 })
                 return Results.ValidationProblem(Problem("title", "A title needs at least two characters."));
 
             var author = string.IsNullOrWhiteSpace(request.AuthorText) ? null : request.AuthorText!.Trim();

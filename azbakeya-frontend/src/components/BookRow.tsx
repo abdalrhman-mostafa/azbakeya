@@ -5,6 +5,7 @@ import { t } from "@/lib/i18n/dictionary";
 import { hrefFor } from "@/lib/i18n/locales";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { CONDITION_WORD } from "@/lib/i18n/words";
+import { listingTitle } from "@/lib/listing-title";
 
 /**
  * One line of the catalogue index: a number column, a 2:3 thumbnail, title and author, condition,
@@ -64,7 +65,7 @@ export function BookRow({
       <div style={viewId ? { viewTransitionName: viewId } : undefined}>
         <BookCover
           tone={book.plateTone}
-          title={book.title}
+          title={listingTitle(book.title, locale)}
           titleAr={book.titleAr}
           author={book.author}
           authorAr={book.authorAr}
@@ -76,7 +77,7 @@ export function BookRow({
 
       <div className="min-w-0">
         <p className="t-h3 text-brown">
-          <span className="link-draw">{book.title}</span>
+          <span className="link-draw">{listingTitle(book.title, locale)}</span>
         </p>
         <p className="t-meta mt-1 truncate text-muted">
           {book.author}

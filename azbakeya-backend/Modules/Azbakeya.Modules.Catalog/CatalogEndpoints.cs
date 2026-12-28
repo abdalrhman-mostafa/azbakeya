@@ -220,7 +220,9 @@ public static class CatalogEndpoints
                 SellerId = userId,
                 SellerType = AccountRoles.SellingType(accountType),
                 BookEditionId = request.BookEditionId,
-                Title = draft.Title!.Trim(),
+                // The column is not nullable: no title is stored as an empty one, and every
+                // surface prints its own fallback rather than the empty string.
+                Title = (draft.Title ?? string.Empty).Trim(),
                 AuthorText = draft.AuthorText?.Trim(),
                 Isbn13 = string.IsNullOrWhiteSpace(draft.Isbn13) ? null : draft.Isbn13.Trim(),
                 Language = draft.Language!,

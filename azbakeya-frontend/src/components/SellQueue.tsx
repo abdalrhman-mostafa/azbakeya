@@ -6,6 +6,7 @@ import { useLocale } from "@/lib/i18n/use-locale";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { cx, pill, pillBase, pillSize } from "@/lib/ui";
 import type { PublishRun, QueueBook } from "@/lib/sell-queue";
+import { listingTitle } from "@/lib/listing-title";
 
 /**
  * The books added in this sitting.
@@ -77,7 +78,7 @@ export function SellQueue({
             </span>
 
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-semibold text-brown">{item.title}</span>
+              <span className="block truncate text-[14px] font-semibold text-brown">{listingTitle(item.title, locale)}</span>
               <span className="block text-[12px] text-muted">
                 {item.status === "published"
                   ? tr("sell.queuePublished")
@@ -117,7 +118,7 @@ export function SellQueue({
         >
           {stopped
             ? tr("sell.queueStopped")
-                .replace("{title}", stopped.title)
+                .replace("{title}", listingTitle(stopped.title, locale))
                 .replace("{reason}", stoppedReason ?? "")
                 .replace("{n}", String(run.published.length))
             : tr("sell.queuePublishedAll").replace("{n}", String(run.published.length))}

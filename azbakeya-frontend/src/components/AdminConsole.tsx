@@ -10,6 +10,7 @@ import { PlanPanel, type PlanOption, type PlanState } from "@/components/PlanPan
 import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { hrefFor } from "@/lib/i18n/locales";
 import { CONDITION_WORD } from "@/lib/i18n/words";
+import { listingTitle } from "@/lib/listing-title";
 
 /**
  * The moderation console: what the site looks like from above, who is on it, and the actions an
@@ -485,7 +486,7 @@ function UserPanel({
               <li key={listing.id} className="px-4 py-3">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13.5px] text-charcoal">{listing.title}</span>
+                    <span className="block truncate text-[13.5px] text-charcoal">{listingTitle(listing.title, "en")}</span>
                     <span className="block text-[11.5px] text-taupe">
                       {STATUS_WORDS[listing.status] ?? "Unknown"} · {number(listing.priceEgp)} EGP ·{" "}
                       {day(listing.createdAt)}
@@ -666,7 +667,7 @@ function EditListing({
         setSaving(true);
         setError(null);
         apiMutate(`/api/moderation/admin/listings/${listing.id}`, "PATCH", changes)
-          .then(() => onSaved(t(locale, "adm.savedTo").replace("{n}", String(count)).replace("{title}", listing.title)))
+          .then(() => onSaved(t(locale, "adm.savedTo").replace("{n}", String(count)).replace("{title}", listingTitle(listing.title, "en"))))
           .catch((cause) => setError(cause instanceof Error ? cause.message : t(locale, "adm.didNotSave")))
           .finally(() => setSaving(false));
       }}
@@ -726,7 +727,7 @@ function DeleteListing({
   return (
     <div className="mt-3 border border-coral/60 bg-oatmeal/60 px-4 py-3">
       <p className="text-[14px] font-medium text-charcoal">
-        {t(locale, "adm.deleteConfirmTitle").replace("{title}", listing.title)}
+        {t(locale, "adm.deleteConfirmTitle").replace("{title}", listingTitle(listing.title, "en"))}
       </p>
       <p className="mt-1 text-[12.5px] leading-relaxed text-taupe">{t(locale, "adm.deleteConfirmBody")}</p>
       <label className="mt-3 block">
@@ -743,7 +744,7 @@ function DeleteListing({
           onClick={() => {
             setError(null);
             apiMutate(`/api/moderation/admin/listings/${listing.id}`, "DELETE", { reason })
-              .then(() => onDeleted(t(locale, "adm.deletedItem").replace("{title}", listing.title)))
+              .then(() => onDeleted(t(locale, "adm.deletedItem").replace("{title}", listingTitle(listing.title, "en"))))
               .catch((cause) => setError(cause instanceof Error ? cause.message : t(locale, "adm.failed")));
           }}
         >{t(locale, "adm.yesDelete")}</button>

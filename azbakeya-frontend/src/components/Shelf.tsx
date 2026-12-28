@@ -11,6 +11,7 @@ import { CONDITION_WORD } from "@/lib/i18n/words";
 import { useLocale } from "@/lib/i18n/use-locale";
 import { joinPath, localePrefix } from "@/lib/paths";
 import { dragDelta, measureScrollSign, stepDelta, type ScrollSign } from "@/lib/shelf-scroll";
+import { listingTitle } from "@/lib/listing-title";
 
 /**
  * The shelf: covers standing on one hairline rule, a spine set vertically between every third
@@ -241,7 +242,7 @@ export function Shelf({
         <div className="shelf-stand">
           <BookCover
             tone={book.plateTone}
-            title={book.title}
+            title={listingTitle(book.title, locale)}
             titleAr={book.titleAr}
             author={book.author}
             authorAr={book.authorAr}
@@ -252,7 +253,7 @@ export function Shelf({
             priority={priority}
           />
         </div>
-        <p className="shelf-caption mt-2.5 line-clamp-2 min-h-[2.6em]">{book.title}</p>
+        <p className="shelf-caption mt-2.5 line-clamp-2 min-h-[2.6em]">{listingTitle(book.title, locale)}</p>
         <p className="t-meta mt-0.5 truncate text-muted">{book.author}</p>
         {/* One quiet line, the same one the browse rows print: condition, then place. */}
         <p className="t-meta mt-0.5 truncate text-muted">
