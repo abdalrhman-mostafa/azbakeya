@@ -69,7 +69,7 @@ public sealed class BulkImportService
     private readonly IBookstoreRepository _bookstores;
     private readonly IConfiguration _config;
     private readonly IObjectStorage _storage;
-    private readonly IFollowerNotices _followers;
+    private readonly IOutboxWriter _outbox;
 
     public BulkImportService(
         IListingRepository listings,
@@ -78,7 +78,7 @@ public sealed class BulkImportService
         IBookstoreRepository bookstores,
         IConfiguration config,
         IObjectStorage storage,
-        IFollowerNotices followers)
+        IOutboxWriter outbox)
     {
         _listings = listings;
         _catalog = catalog;
@@ -86,7 +86,7 @@ public sealed class BulkImportService
         _bookstores = bookstores;
         _config = config;
         _storage = storage;
-        _followers = followers;
+        _outbox = outbox;
     }
 
     public async Task<BulkReport> ValidateAsync(Guid sellerId, string accountType,
@@ -255,10 +255,12 @@ public sealed class BulkImportService
 
         // The shop's followers hear about the batch once, not once per row: a sheet of forty-five
         // books is one shelf arriving, and forty-five pushes for it is how a reader ends up turning
-        // the notice off. After the insert, so a notice can never take the import down with it.
+        // the notice off. The event is written, not sent: the worker fans it out, so an import of
+        // five hundred books answers as soon as the rows are in.
         try
         {
-            await _followers.ListingsImportedAsync(sellerId, ids.Count, ct);
+            await _outbox.PublishAsync(OutboxEventTypes.ListingsImported, "bookstore", sellerId,
+                new { sellerId, count = ids.Count }, ct);
         }
         catch
         {

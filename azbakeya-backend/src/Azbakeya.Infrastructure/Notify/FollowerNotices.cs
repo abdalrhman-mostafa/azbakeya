@@ -126,10 +126,14 @@ public sealed class FollowerNotices : IFollowerNotices
         CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);
-        var rows = followers
-            .Select(follower => message with { RecipientId = follower })
-            .ToList();
-        await _notifications.WriteAsync(db, null, rows, ct);
+
+        // Refresh, not insert: the same book announced twice - a retried delivery, a worker that
+        // ran the event again by hand - lands on the row the reader already has rather than beside
+        // it. The in-app switch is honoured inside the writer, as it is for every notice.
+        foreach (var follower in followers)
+        {
+            await _notifications.WriteOrRefreshAsync(db, null, message with { RecipientId = follower }, ct);
+        }
     }
 
     private async Task PushAsync(IReadOnlyList<Guid> followers, string titleEn, string titleAr, string bodyEn,

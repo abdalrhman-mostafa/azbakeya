@@ -142,7 +142,7 @@ public static class BulkImportEndpoints
                 });
 
             return Results.Ok(new { items = await lookup.LookupAsync(asked, ct) });
-        }).WithName("BulkCovers");
+        }).RequireRateLimiting("isbn-lookup").WithName("BulkCovers");
 
         group.MapPost("/preview", async (BulkRowsRequest request, HttpContext http,
             BulkImportService service, CancellationToken ct) =>

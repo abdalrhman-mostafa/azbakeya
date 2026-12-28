@@ -226,8 +226,14 @@ export function BulkImport({ sellerType }: { sellerType: "INDIVIDUAL" | "BOOKSTO
             pageCount: item.pageCount,
           });
         }
-      } catch {
-        // A batch that could not be read fills nothing; the sheet's own values stay.
+      } catch (cause) {
+        // A batch that could not be read fills nothing; the sheet's own values stay. A refusal
+        // because the lookup is being asked too often says so, rather than looking like a sheet
+        // full of books with no cover.
+        if (cause instanceof ApiError && cause.status === 429) {
+          setError(tr("bulk.coversLimited"));
+          break;
+        }
       }
 
       done += batch.length;

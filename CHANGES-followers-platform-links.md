@@ -18,6 +18,19 @@ It is written from the publish transition, not from the moment a listing is crea
 /api/listings` makes a draft, and a draft is a book nobody can open yet. A seller who saves a draft
 tonight and publishes it tomorrow tells the shop once, when it actually goes up.
 
+The publish request does not send any of it. It writes one row into `core.outbox_events`
+(`listing.published`, with the seller, the book and its title) and answers; the worker delivers the
+rows and the pushes on its next tick, so a shop with two thousand followers cannot make the seller
+wait, and a push service that is slow can never be the reason a book fails to publish. The same is
+true of an import: `listings.imported`, one event, delivered after the sheet's response.
+
+Delivery is once, and the two things that make it once are worth knowing. The worker claims the
+event inside the transaction that holds it, then delivers after that commits: a worker that dies
+between the two loses that one notice and logs it, rather than sending it twice. And the rows it
+writes are refreshes keyed on (recipient, type, entity), so even a hand-run delivery lands on the
+unread row the reader already has instead of beside it. A push carries the book's tag, so a device
+replaces the notification rather than stacking a second one.
+
 The work is done once per shop, not once per follower: one read returns every follower who wants
 the notice, one insert writes their rows, and the push loop follows. `NOTIFICATIONS.new_listing_enabled`
 is that "who wants it": on by default, because following the shop is already the choice, and
@@ -64,6 +77,11 @@ answer for a week, and answers one entry per ISBN. The importer asks in batches 
 count as its progress. A source that is down or rate limited is not a miss: the next one answers,
 and an ISBN neither knows comes back with nulls, so the sheet's own cell stays as the seller wrote
 it.
+
+The endpoint has a budget of its own — twenty calls per ten minutes per account, which is twelve
+hundred books — because every call spends Google's anonymous quota for the whole server. A page that
+goes over it says so in the seller's language and keeps the sheet's own values; the preview and the
+import still work.
 
 ## /plans is gone
 

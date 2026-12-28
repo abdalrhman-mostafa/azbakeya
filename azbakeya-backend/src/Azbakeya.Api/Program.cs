@@ -288,6 +288,19 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0
         }));
 
+    // The ISBN lookup spends somebody else's quota: Google Books counts every call against one
+    // anonymous budget per address, and Open Library asks to be treated gently. One call covers up
+    // to sixty ISBNs, so this is a whole sheet every few minutes and still nowhere near enough to
+    // walk a catalogue: twenty calls is twelve hundred books, and a seller imports a shelf.
+    options.AddPolicy("isbn-lookup", context => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: RateLimitKeys.ForUser("isbn-lookup", context),
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = config.GetValue("RateLimiting:IsbnLookupPermitLimit", 20),
+            Window = TimeSpan.FromMinutes(config.GetValue("RateLimiting:IsbnLookupWindowMinutes", 10)),
+            QueueLimit = 0
+        }));
+
     // Everything a signed-in person can do in a loop: open a thread, send a message, save a book,
     // report one. Per person and generous for an evening's use, so a script cannot flood a seller's
     // inbox or a moderator's queue while a real buyer never notices it.

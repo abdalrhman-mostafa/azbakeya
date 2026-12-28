@@ -7,6 +7,17 @@ namespace Azbakeya.Infrastructure.Database;
 
 public sealed class OutboxWriter : IOutboxWriter
 {
+    private readonly IDbConnectionFactory _factory;
+
+    public OutboxWriter(IDbConnectionFactory factory) => _factory = factory;
+
+    public async Task PublishAsync(string eventType, string aggregateType, Guid? aggregateId, object payload,
+        CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        await PublishAsync(db, null, eventType, aggregateType, aggregateId, payload, ct);
+    }
+
     public Task PublishAsync(IDbConnection db, IDbTransaction? tx, string eventType, string aggregateType,
         Guid? aggregateId, object payload, CancellationToken ct) =>
         db.ExecuteAsync("""

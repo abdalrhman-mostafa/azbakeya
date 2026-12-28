@@ -10,6 +10,14 @@ public interface IOutboxWriter
     /// </summary>
     Task PublishAsync(IDbConnection db, IDbTransaction? tx, string eventType, string aggregateType,
         Guid? aggregateId, object payload, CancellationToken ct);
+
+    /// <summary>
+    /// The same record, for a caller whose change is already committed and has no transaction of
+    /// its own to join: the event is written on its own connection. It is one small insert, which
+    /// is why it can happen inside a request that must not wait for what the event leads to.
+    /// </summary>
+    Task PublishAsync(string eventType, string aggregateType, Guid? aggregateId, object payload,
+        CancellationToken ct);
 }
 
 public sealed record NotificationMessage(

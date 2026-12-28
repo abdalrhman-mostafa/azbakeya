@@ -343,7 +343,7 @@ public static class CatalogEndpoints
 
         catalog.MapPost("/listings/{id:guid}/status", async (Guid id, ChangeStatusRequest request, HttpContext http,
             IListingRepository repo, IReservationRepository reservations, INotices notices,
-            IFollowerNotices followers, CancellationToken ct) =>
+            IOutboxWriter outbox, CancellationToken ct) =>
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
 
@@ -388,8 +388,17 @@ public static class CatalogEndpoints
                 // call publishes it: a notice at creation would announce a book nobody can open,
                 // and a seller who saves a draft and comes back tomorrow would have told the whole
                 // shop about it twice.
-                try { await followers.ListingPublishedAsync(updated.SellerId, updated.Id, updated.Title, ct); }
-                catch { /* a notice never fails the change it describes */ }
+                //
+                // The event, not the send: a shop with thousands of followers must not make the
+                // seller wait while their rows and pushes go out, and a push service that is slow
+                // must never be the reason a book cannot be published. The worker delivers it, and
+                // the rows it writes are refreshes, so a redelivery cannot stack a second one.
+                try
+                {
+                    await outbox.PublishAsync(OutboxEventTypes.ListingPublished, "listing", updated.Id,
+                        new { sellerId = updated.SellerId, listingId = updated.Id, title = updated.Title }, ct);
+                }
+                catch { /* the book is on the shelf; the notice is the courtesy that follows it */ }
 
                 // And the administrators hear about a listing that went up with a hole in it, once
                 // per listing, with what is wrong named. Claimed on the listing, so publishing,
