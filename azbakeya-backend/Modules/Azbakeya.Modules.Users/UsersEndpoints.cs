@@ -9,7 +9,10 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Azbakeya.Modules.Users;
 
-public sealed record ProfileUpdateRequest(string? FullName, string? WhatsappNumber, string? FacebookUrl, short? DistrictId, string? InstagramHandle = null);
+public sealed record ProfileUpdateRequest(string? FullName, string? WhatsappNumber, string? FacebookUrl, short? DistrictId, string? InstagramHandle = null,
+    // The seller's own site and TikTok. Null leaves what is stored alone; an empty string clears it,
+    // the same rule the other contact fields follow.
+    string? WebsiteUrl = null, string? TikTokUrl = null);
 
 /// <summary>
 /// Closing your own account. The email is the deliberate act, typed out; the password is asked for
@@ -52,7 +55,11 @@ public static class UsersEndpoints
                 bio = profile.Bio,
                 districtId = profile.DistrictId,
                 createdAt = profile.CreatedAt,
-                storeName = profile.StoreName
+                storeName = profile.StoreName,
+                // The seller's own places online. Public, like the shop's address: they are how a
+                // seller advertises itself, not a way to message it privately.
+                websiteUrl = profile.WebsiteUrl,
+                tiktokUrl = profile.TikTokUrl
             });
         }).RequireRateLimiting("public").WithName("PublicUserProfile");
 
@@ -183,6 +190,8 @@ public static class UsersEndpoints
             var whatsapp = current.WhatsappNumber;
             var facebook = current.FacebookUrl;
             var instagram = current.InstagramHandle;
+            var website = current.WebsiteUrl;
+            var tiktok = current.TikTokUrl;
 
             if (request.WhatsappNumber is not null)
             {
@@ -223,9 +232,36 @@ public static class UsersEndpoints
                     };
             }
 
+            if (request.WebsiteUrl is not null)
+            {
+                website = string.IsNullOrWhiteSpace(request.WebsiteUrl)
+                    ? null
+                    : ContactLinks.NormalizeWebsite(request.WebsiteUrl);
+
+                if (!string.IsNullOrWhiteSpace(request.WebsiteUrl) && website is null)
+                    errors["websiteUrl"] = new[]
+                    {
+                        "Enter your site as an address, for example yourshop.com or https://yourshop.com."
+                    };
+            }
+
+            if (request.TikTokUrl is not null)
+            {
+                tiktok = string.IsNullOrWhiteSpace(request.TikTokUrl)
+                    ? null
+                    : ContactLinks.NormalizeTikTok(request.TikTokUrl);
+
+                if (!string.IsNullOrWhiteSpace(request.TikTokUrl) && tiktok is null)
+                    errors["tiktokUrl"] = new[]
+                    {
+                        "Paste your profile link (tiktok.com/@your.name) or just your username."
+                    };
+            }
+
             if (errors.Count > 0) return Results.ValidationProblem(errors);
 
-            await repo.UpdateProfileAsync(userId, fullName, whatsapp, facebook, instagram, request.DistrictId ?? current.DistrictId, ct);
+            await repo.UpdateProfileAsync(userId, fullName, whatsapp, facebook, instagram, website, tiktok,
+                request.DistrictId ?? current.DistrictId, ct);
             return Results.NoContent();
         }).RequireAuthorization().WithName("UpdateProfile");
 

@@ -38,7 +38,13 @@ public sealed record UserResponse(
     /// <summary>False for a Google-only account, which has no password to confirm with.</summary>
     bool HasPassword,
     /// <summary>"en" or "ar": the language this account reads in, which its email follows.</summary>
-    string PreferredLanguage)
+    string PreferredLanguage,
+    // The profile's own links. They come from the account row rather than from the session claims,
+    // because the profile form loads them and saves them back: a stale copy here is what cleared a
+    // seller's Instagram link every time they pressed Save on an unrelated field.
+    string? InstagramHandle = null,
+    string? WebsiteUrl = null,
+    string? TikTokUrl = null)
 {
     public static UserResponse From(User user) => new(
         user.Id,
@@ -54,7 +60,10 @@ public sealed record UserResponse(
         user.CreatedAt,
         user.NeedsOnboarding,
         user.PasswordHash is not null,
-        user.PreferredLanguage);
+        user.PreferredLanguage,
+        user.InstagramHandle,
+        user.WebsiteUrl,
+        user.TikTokUrl);
 }
 
 public sealed record AuthOutcome(bool Succeeded, int StatusCode, string? Error, User? User, string? SessionToken)

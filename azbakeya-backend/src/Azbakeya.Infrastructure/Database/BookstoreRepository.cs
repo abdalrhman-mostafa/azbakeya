@@ -409,6 +409,20 @@ public sealed class BookstoreRepository : IBookstoreRepository
         return new FollowState(false, await CountFollowersAsync(db, bookstoreId));
     }
 
+    public async Task<IReadOnlyList<Guid>> ListNewBookFollowersAsync(Guid bookstoreId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var rows = await db.QueryAsync<Guid>("""
+            select f.follower_id
+              from auth.bookstore_follows f
+              left join notifications.preferences p on p.user_id = f.follower_id
+             where f.bookstore_id = @bookstoreId
+               and coalesce(p.new_listing_enabled, true)
+             order by f.created_at
+            """, new { bookstoreId });
+        return rows.ToList();
+    }
+
     /// <summary>
     /// The count, on a connection the caller already has open: every follow change answers with the
     /// number it left behind, and the insert and the count should see the same database.

@@ -80,11 +80,12 @@ public sealed class NotificationRepository : INotificationRepository
         using var db = await _factory.OpenAsync(ct);
         var prefs = await db.QuerySingleOrDefaultAsync<NotificationPreferences>("""
             select in_app_enabled as InAppEnabled, push_enabled as PushEnabled, email_enabled as EmailEnabled,
-                   whatsapp_alerts_enabled as WhatsappAlertsEnabled
+                   whatsapp_alerts_enabled as WhatsappAlertsEnabled,
+                   new_listing_enabled as NewListingEnabled
               from notifications.preferences where user_id = @userId
             """, new { userId });
 
-        // No row yet means the defaults, which are on for in-app, push and email.
+        // No row yet means the defaults, which are on for in-app, push, email and new books.
         return prefs ?? new NotificationPreferences(true, true, true, false);
     }
 
@@ -94,22 +95,25 @@ public sealed class NotificationRepository : INotificationRepository
         using var db = await _factory.OpenAsync(ct);
         return await db.QuerySingleAsync<NotificationPreferences>("""
             insert into notifications.preferences
-                (user_id, in_app_enabled, push_enabled, email_enabled, whatsapp_alerts_enabled)
-            values (@userId, @InAppEnabled, @PushEnabled, @EmailEnabled, @WhatsappAlertsEnabled)
+                (user_id, in_app_enabled, push_enabled, email_enabled, whatsapp_alerts_enabled, new_listing_enabled)
+            values (@userId, @InAppEnabled, @PushEnabled, @EmailEnabled, @WhatsappAlertsEnabled, @NewListingEnabled)
             on conflict (user_id) do update
                set in_app_enabled = excluded.in_app_enabled,
                    push_enabled = excluded.push_enabled,
                    email_enabled = excluded.email_enabled,
-                   whatsapp_alerts_enabled = excluded.whatsapp_alerts_enabled
+                   whatsapp_alerts_enabled = excluded.whatsapp_alerts_enabled,
+                   new_listing_enabled = excluded.new_listing_enabled
             returning in_app_enabled as InAppEnabled, push_enabled as PushEnabled,
-                      email_enabled as EmailEnabled, whatsapp_alerts_enabled as WhatsappAlertsEnabled
+                      email_enabled as EmailEnabled, whatsapp_alerts_enabled as WhatsappAlertsEnabled,
+                      new_listing_enabled as NewListingEnabled
             """, new
         {
             userId,
             preferences.InAppEnabled,
             preferences.PushEnabled,
             preferences.EmailEnabled,
-            preferences.WhatsappAlertsEnabled
+            preferences.WhatsappAlertsEnabled,
+            preferences.NewListingEnabled
         });
     }
 

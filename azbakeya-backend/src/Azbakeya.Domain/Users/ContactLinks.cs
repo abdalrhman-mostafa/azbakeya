@@ -126,6 +126,102 @@ public static partial class ContactLinks
     [GeneratedRegex(@"^[A-Za-z0-9._]{1,30}$")]
     private static partial Regex InstagramHandle();
 
+    /// <summary>The one shape the tiktok_handle column keeps.</summary>
+    public const string TikTokRoot = "https://www.tiktok.com/@";
+
+    /// <summary>
+    /// A TikTok profile, in the one shape the column keeps: "https://www.tiktok.com/@nour".
+    /// Accepts "nour", "@nour", "tiktok.com/@nour" and the full link, and refuses a link to a
+    /// video (vm.tiktok.com, /t/...), a post or another site rather than turning it into a profile
+    /// that does not exist. TikTok's own rule for a username is letters, digits, dots and
+    /// underscores, up to twenty-four characters.
+    /// </summary>
+    public static string? NormalizeTikTok(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+
+        var value = raw.Trim();
+        string handle;
+
+        if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("www.tiktok.com/", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("tiktok.com/", StringComparison.OrdinalIgnoreCase))
+        {
+            var url = value.Contains("://", StringComparison.Ordinal) ? value : "https://" + value;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
+            if (uri.Scheme is not ("http" or "https")) return null;
+            var host = uri.Host.ToLowerInvariant();
+            if (host is not ("tiktok.com" or "www.tiktok.com" or "m.tiktok.com")) return null;
+            handle = uri.GetComponents(UriComponents.Path, UriFormat.Unescaped).Trim('/');
+            if (!handle.StartsWith('@')) return null;
+            handle = handle[1..];
+            if (handle.Contains('/')) return null;
+        }
+        else
+        {
+            handle = value.TrimStart('@').Trim('/');
+            if (OtherSiteEnding().IsMatch(handle)) return null;
+        }
+
+        if (!TikTokHandle().IsMatch(handle)) return null;
+        return TikTokRoot + handle;
+    }
+
+    [GeneratedRegex(@"^[A-Za-z0-9._]{1,24}$")]
+    private static partial Regex TikTokHandle();
+
+    /// <summary>Long enough for a shop's address with a path; short enough for a column a page prints.</summary>
+    public const int WebsiteMaxLength = 200;
+
+    /// <summary>
+    /// The seller's own site, in the one shape the column keeps: "https://shop.example.com", with a
+    /// path and a query kept as they were written.
+    ///
+    /// "example.com", "www.example.com" and "https://example.com/" all become the same value. An
+    /// "http://" address is stored as "https://" because every browser tries the secure one first;
+    /// a shop whose site truly has no certificate is rare enough that a broken-looking link is
+    /// worse than a redirected one. Anything that is not an address on a named host - a script, a
+    /// mailto, a bare word, a host with no dot, a URL carrying a username and password - is refused
+    /// rather than stored in a column the site renders as a link.
+    /// </summary>
+    public static string? NormalizeWebsite(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+
+        var value = raw.Trim();
+        // Refuse before Uri sees anything long: a value this long is not a shop's address.
+        if (value.Length > WebsiteMaxLength * 2) return null;
+
+        if (!value.Contains("://", StringComparison.Ordinal))
+            value = "https://" + value;
+
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)) return null;
+        if (uri.Scheme is not ("http" or "https")) return null;
+        // A credential in a public column would be published on the store page.
+        if (!string.IsNullOrEmpty(uri.UserInfo)) return null;
+        // A port that is not the scheme's own would be dropped by the canonical form, which would
+        // silently point at a different service.
+        if (!uri.IsDefaultPort) return null;
+        if (!WebsiteHost().IsMatch(uri.Host)) return null;
+
+        var path = uri.GetComponents(UriComponents.PathAndQuery, UriFormat.UriEscaped).TrimStart('/');
+        var canonical = "https://" + uri.Host.ToLowerInvariant() + (path.Length == 0 ? string.Empty : "/" + path);
+
+        return canonical.Length <= WebsiteMaxLength && WebsiteShape().IsMatch(canonical) ? canonical : null;
+    }
+
+    /// <summary>A host that is a name: at least one dot, a letter-only top level, no underscores.</summary>
+    [GeneratedRegex(@"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$")]
+    private static partial Regex WebsiteHost();
+
+    /// <summary>
+    /// The stored shape, the same expression 038_profile_platform_links.sql puts on the column, so
+    /// nothing this class returns can fail the database's own check.
+    /// </summary>
+    [GeneratedRegex(@"^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}([/?#]\S*)?$")]
+    private static partial Regex WebsiteShape();
+
     public static string? NormalizeFacebook(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;

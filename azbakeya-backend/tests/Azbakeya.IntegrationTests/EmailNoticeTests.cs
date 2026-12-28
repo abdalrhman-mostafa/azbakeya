@@ -316,7 +316,8 @@ public class EmailNoticeTests
         public Task<Guid> CreateAsync(NewUser user, CancellationToken ct) => throw new NotSupportedException();
 
         public Task UpdateProfileAsync(Guid userId, string fullName, string? whatsapp, string? facebook,
-            string? instagram, short? districtId, CancellationToken ct) => throw new NotSupportedException();
+            string? instagram, string? website, string? tiktok, short? districtId, CancellationToken ct) =>
+            throw new NotSupportedException();
 
         public Task CreateBookstoreProfileAsync(Guid userId, string storeName, CancellationToken ct) =>
             throw new NotSupportedException();
@@ -370,7 +371,8 @@ public class EmailNoticeTests
         public Task<Guid> CreateAsync(NewUser user, CancellationToken ct) => throw new NotSupportedException();
 
         public Task UpdateProfileAsync(Guid userId, string fullName, string? whatsapp, string? facebook,
-            string? instagram, short? districtId, CancellationToken ct) => throw new NotSupportedException();
+            string? instagram, string? website, string? tiktok, short? districtId, CancellationToken ct) =>
+            throw new NotSupportedException();
 
         public Task CreateBookstoreProfileAsync(Guid userId, string storeName, CancellationToken ct) =>
             throw new NotSupportedException();

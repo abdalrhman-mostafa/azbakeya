@@ -44,7 +44,10 @@ public static class ContactEndpoints
                     : listing.FacebookUrl,
                 // Instagram is the seller's account, never the listing's: a shop that runs one
                 // Instagram for all its stock should not have to paste it into every listing.
-                instagramHandle = profile.InstagramHandle
+                instagramHandle = profile.InstagramHandle,
+                // The seller's own site and TikTok, on the same rule: they belong to the account.
+                websiteUrl = profile.WebsiteUrl,
+                tiktokUrl = profile.TikTokUrl
             });
         }).RequireAuthorization(Policies.VerifiedEmail)
           .RequireRateLimiting("seller-contact")
@@ -63,6 +66,8 @@ public static class ContactEndpoints
                     whatsappNumber = (string?)null,
                     facebookUrl = (string?)null,
                     instagramHandle = (string?)null,
+                    websiteUrl = (string?)null,
+                    tiktokUrl = (string?)null,
                     branches = Array.Empty<object>()
                 });
             }
@@ -74,6 +79,8 @@ public static class ContactEndpoints
                 whatsappNumber = profile.WhatsappNumber,
                 facebookUrl = profile.FacebookUrl,
                 instagramHandle = profile.InstagramHandle,
+                websiteUrl = profile.WebsiteUrl,
+                tiktokUrl = profile.TikTokUrl,
                 branches = branches
                     .Where(b => !string.IsNullOrWhiteSpace(b.Phone))
                     .Select(b => new { id = b.Id, phone = b.Phone })

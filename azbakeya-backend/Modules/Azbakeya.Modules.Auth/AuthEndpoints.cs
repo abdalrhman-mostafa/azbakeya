@@ -86,18 +86,18 @@ public static class AuthEndpoints
             return Results.NoContent();
         }).WithName("Logout");
 
-        group.MapGet("/me", (HttpContext http) =>
+        group.MapGet("/me", async (HttpContext http, IUserRepository users, CancellationToken ct) =>
         {
-            var response = CurrentUser(http);
+            var response = await CurrentUserAsync(http, users, ct);
             return response is null ? Results.Unauthorized() : Results.Ok(new { user = response });
         }).RequireAuthorization().WithName("CurrentUser");
 
         // The answer a visitor gets before they are signed in. /me refuses an anonymous caller with
         // 401, which every browser then logs as a failed request on every page, so the site asks this
         // one instead and reads a null user as "nobody is signed in".
-        group.MapGet("/session", (HttpContext http) =>
+        group.MapGet("/session", async (HttpContext http, IUserRepository users, CancellationToken ct) =>
         {
-            var response = CurrentUser(http);
+            var response = await CurrentUserAsync(http, users, ct);
             return Results.Ok(new { user = response });
         }).WithName("CurrentSession");
 
@@ -136,29 +136,21 @@ public static class AuthEndpoints
     /// <summary>
     /// The signed-in user behind the request's session cookie, or null for a visitor with no
     /// session. /me and /session both answer from this, so the two can never disagree.
+    ///
+    /// The row is read rather than rebuilt from the claims: the claims are written once at sign-in,
+    /// and a profile field they do not carry (the Instagram, website and TikTok links) would come
+    /// back empty and be saved back empty by the profile form. The session handler has already
+    /// loaded the row to build the principal, so this is one more indexed read, not a new pattern.
     /// </summary>
-    private static UserResponse? CurrentUser(HttpContext http)
+    private static async Task<UserResponse?> CurrentUserAsync(HttpContext http, IUserRepository users,
+        CancellationToken ct)
     {
         var principal = http.User;
         if (principal.Identity?.IsAuthenticated != true) return null;
+        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) return null;
 
-        return new UserResponse(
-            Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!),
-            principal.FindFirstValue(ClaimTypes.Name) ?? string.Empty,
-            principal.FindFirstValue(ClaimTypes.Email),
-            principal.FindFirstValue("phone"),
-            principal.FindFirstValue("account_type") ?? "INDIVIDUAL",
-            principal.FindFirstValue("account_status") ?? "ACTIVE",
-            short.TryParse(principal.FindFirstValue("district_id"), out var district) ? district : null,
-            principal.FindFirstValue("whatsapp"),
-            principal.FindFirstValue("facebook"),
-            bool.TryParse(principal.FindFirstValue("email_verified"), out var verified) && verified,
-            DateTimeOffset.Parse(principal.FindFirstValue("created_at") ?? DateTimeOffset.UtcNow.ToString("O")),
-            bool.TryParse(principal.FindFirstValue("needs_onboarding"), out var onboarding) && onboarding,
-            bool.TryParse(principal.FindFirstValue("has_password"), out var hasPassword) && hasPassword,
-            // A session made before accounts carried a language has no claim for it, and English is
-            // what those accounts read.
-            AuthService.NormaliseLanguage(principal.FindFirstValue("language")));
+        var user = await users.FindByIdAsync(id, ct);
+        return user is null ? null : UserResponse.From(user);
     }
 
     private static Dictionary<string, string[]> ToProblem(IReadOnlyDictionary<string, string>? errors)

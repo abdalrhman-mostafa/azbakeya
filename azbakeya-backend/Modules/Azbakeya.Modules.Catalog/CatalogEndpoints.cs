@@ -342,7 +342,8 @@ public static class CatalogEndpoints
         }).RequireAuthorization(Policies.VerifiedEmail).WithName("UpdateListing");
 
         catalog.MapPost("/listings/{id:guid}/status", async (Guid id, ChangeStatusRequest request, HttpContext http,
-            IListingRepository repo, IReservationRepository reservations, INotices notices, CancellationToken ct) =>
+            IListingRepository repo, IReservationRepository reservations, INotices notices,
+            IFollowerNotices followers, CancellationToken ct) =>
         {
             if (CurrentUserId(http) is not { } userId) return Results.Unauthorized();
 
@@ -380,6 +381,14 @@ public static class CatalogEndpoints
             if (target == ListingStatus.ACTIVE && current.Status == ListingStatus.DRAFT && updated is not null)
             {
                 try { await notices.PublishedAsync(updated, ct); }
+                catch { /* a notice never fails the change it describes */ }
+
+                // And the readers who follow the shop hear that something new is on the shelf. It
+                // is here rather than in CreateListing because a new listing is a draft until this
+                // call publishes it: a notice at creation would announce a book nobody can open,
+                // and a seller who saves a draft and comes back tomorrow would have told the whole
+                // shop about it twice.
+                try { await followers.ListingPublishedAsync(updated.SellerId, updated.Id, updated.Title, ct); }
                 catch { /* a notice never fails the change it describes */ }
 
                 // And the administrators hear about a listing that went up with a hole in it, once

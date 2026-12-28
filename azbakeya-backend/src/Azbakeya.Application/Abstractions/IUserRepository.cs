@@ -14,7 +14,11 @@ public sealed record PublicUserProfile(
     short? DistrictId,
     DateTimeOffset CreatedAt,
     string? StoreName,
-    string? InstagramHandle);
+    string? InstagramHandle,
+    // The seller's own places online. Public on purpose: a shop's site and its TikTok are how the
+    // shop advertises itself, the same way its address and its opening hours are.
+    string? WebsiteUrl = null,
+    string? TikTokUrl = null);
 
 /// <summary>What happened when a Google identity met the user table.</summary>
 public enum GoogleLinkStatus
@@ -36,7 +40,8 @@ public interface IUserRepository
     Task<bool> EmailExistsAsync(string email, CancellationToken ct);
     Task<bool> PhoneExistsAsync(string phone, CancellationToken ct);
     Task<Guid> CreateAsync(NewUser user, CancellationToken ct);
-    Task UpdateProfileAsync(Guid userId, string fullName, string? whatsapp, string? facebook, string? instagram, short? districtId, CancellationToken ct);
+    Task UpdateProfileAsync(Guid userId, string fullName, string? whatsapp, string? facebook, string? instagram,
+        string? website, string? tiktok, short? districtId, CancellationToken ct);
     Task CreateBookstoreProfileAsync(Guid userId, string storeName, CancellationToken ct);
 
     /// <summary>The seller card a public page renders: name, store, contact, location.</summary>

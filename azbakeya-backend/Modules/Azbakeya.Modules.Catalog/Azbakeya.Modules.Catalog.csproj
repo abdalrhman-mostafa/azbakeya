@@ -11,6 +11,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Reading an .xlsx sheet, which is what a seller's spreadsheet actually is. ClosedXML reads
+         the file the browser uploads; the CSV path stays in the browser and is untouched. -->
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Azbakeya.Application\Azbakeya.Application.csproj" />
     <ProjectReference Include="..\..\src\Azbakeya.Domain\Azbakeya.Domain.csproj" />
   </ItemGroup>

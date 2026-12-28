@@ -14,6 +14,10 @@ public sealed record User
     public string? WhatsappNumber { get; init; }
     public string? FacebookUrl { get; init; }
     public string? InstagramHandle { get; init; }
+    /// <summary>The seller's own site, canonical "https://host/path". Optional, like the other links.</summary>
+    public string? WebsiteUrl { get; init; }
+    /// <summary>The seller's TikTok profile, canonical "https://www.tiktok.com/@handle". Optional.</summary>
+    public string? TikTokUrl { get; init; }
     public DateTimeOffset? EmailVerifiedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 

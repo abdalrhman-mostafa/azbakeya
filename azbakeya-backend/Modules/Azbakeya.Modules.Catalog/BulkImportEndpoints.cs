@@ -5,20 +5,24 @@ using Azbakeya.Domain.Users;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
 
 namespace Azbakeya.Modules.Catalog;
 
 public sealed record BulkRowsRequest(IReadOnlyList<BulkRow>? Rows);
 
 /// <summary>
-/// The sheet import, in three calls:
+/// The sheet import, in four calls:
 ///
 ///   GET  /api/listings/bulk/template   the CSV the seller fills in, with the exact headers
+///   POST /api/listings/bulk/sheet      an .xlsx file read into the same rows the browser produces
 ///   POST /api/listings/bulk/preview    per-row verdicts, nothing written
 ///   POST /api/listings/bulk/commit     one transaction, or nothing at all
 ///
-/// The file is parsed in the browser, so it is uploaded once (as rows) and never stored. That is
-/// why the request body is rows and not a multipart file.
+/// A CSV is parsed in the browser, so it is uploaded once (as rows) and never stored; that is why
+/// the preview and the commit take rows rather than a file. An .xlsx is a zip of XML that no
+/// browser parser on this site can read, so that one file is sent here, read, and forgotten: what
+/// comes back is the same rows, and the preview and commit that follow are the same two calls.
 /// </summary>
 public static class BulkImportEndpoints
 {
@@ -51,6 +55,62 @@ public static class BulkImportEndpoints
 
             return Results.File(bytes, "text/csv; charset=utf-8", "azbakeya-listings-template.csv");
         }).WithName("BulkTemplate");
+
+        // The .xlsx a seller actually has open in Excel. The bytes are read by the server, which is
+        // the only side that can open a zip of XML, and the answer is the same row list the
+        // browser's CSV reader builds: everything after this call is the path a CSV already takes.
+        group.MapPost("/sheet", async (HttpContext http, ILoggerFactory loggers, CancellationToken ct) =>
+        {
+            if (CurrentUserId(http) is not { } _) return Results.Unauthorized();
+            var accountType = http.User.FindFirstValue("account_type");
+            if (!AccountRoles.CanSell(accountType))
+                return Results.Problem("This account cannot list books.", statusCode: 403);
+
+            // Refused before the body is buffered: a caller does not get to make the server read a
+            // hundred megabytes before being told the file is too big.
+            if (http.Request.ContentLength is > BulkSheetReader.MaxBytes + 1024 * 1024)
+                return Results.Problem(
+                    $"The sheet has to be under {BulkSheetReader.MaxBytes / (1024 * 1024)} MB.",
+                    statusCode: StatusCodes.Status413PayloadTooLarge);
+
+            if (!http.Request.HasFormContentType)
+                return Results.Problem("Send the sheet as a multipart form.", statusCode: 400);
+
+            IFormCollection form;
+            try
+            {
+                form = await http.Request.ReadFormAsync(ct);
+            }
+            catch (Exception exception) when (exception is InvalidDataException or BadHttpRequestException)
+            {
+                return Results.Problem("The sheet could not be read. Send an .xlsx file.", statusCode: 400);
+            }
+
+            var file = form.Files.FirstOrDefault(candidate => candidate.Length > 0);
+            if (file is null) return Results.Problem("Choose an .xlsx file.", statusCode: 400);
+            if (file.Length > BulkSheetReader.MaxBytes)
+                return Results.Problem(
+                    $"The sheet has to be under {BulkSheetReader.MaxBytes / (1024 * 1024)} MB.",
+                    statusCode: StatusCodes.Status413PayloadTooLarge);
+
+            using var stream = file.OpenReadStream();
+            using var buffer = new MemoryStream((int)Math.Min(file.Length, BulkSheetReader.MaxBytes));
+            await stream.CopyToAsync(buffer, ct);
+            buffer.Position = 0;
+
+            var read = BulkSheetReader.Read(buffer);
+            loggers.CreateLogger("BulkSheet")
+                .LogInformation("Read {Rows} rows from an uploaded sheet for {User}; ignored {Ignored} columns.",
+                    read.Rows.Count, CurrentUserId(http), read.Ignored.Count);
+
+            return Results.Ok(new
+            {
+                rows = read.Rows,
+                ignored = read.Ignored,
+                missing = read.Missing,
+                sheetProblem = read.SheetProblem
+            });
+        }).WithName("BulkSheet");
 
         group.MapPost("/preview", async (BulkRowsRequest request, HttpContext http,
             BulkImportService service, CancellationToken ct) =>

@@ -69,6 +69,7 @@ public sealed class BulkImportService
     private readonly IBookstoreRepository _bookstores;
     private readonly IConfiguration _config;
     private readonly IObjectStorage _storage;
+    private readonly IFollowerNotices _followers;
 
     public BulkImportService(
         IListingRepository listings,
@@ -76,7 +77,8 @@ public sealed class BulkImportService
         ILocationRepository locations,
         IBookstoreRepository bookstores,
         IConfiguration config,
-        IObjectStorage storage)
+        IObjectStorage storage,
+        IFollowerNotices followers)
     {
         _listings = listings;
         _catalog = catalog;
@@ -84,6 +86,7 @@ public sealed class BulkImportService
         _bookstores = bookstores;
         _config = config;
         _storage = storage;
+        _followers = followers;
     }
 
     public async Task<BulkReport> ValidateAsync(Guid sellerId, string accountType,
@@ -248,6 +251,18 @@ public sealed class BulkImportService
         catch
         {
             // The listings are already committed; a missing audit row must not fail the import.
+        }
+
+        // The shop's followers hear about the batch once, not once per row: a sheet of forty-five
+        // books is one shelf arriving, and forty-five pushes for it is how a reader ends up turning
+        // the notice off. After the insert, so a notice can never take the import down with it.
+        try
+        {
+            await _followers.ListingsImportedAsync(sellerId, ids.Count, ct);
+        }
+        catch
+        {
+            // The books are on the shelf; the notice is a courtesy and is not retried.
         }
 
         return (report, new BulkCommitResult(jobId, ids.Count));
