@@ -20,6 +20,13 @@ set -uo pipefail
 : "${DEPLOY_PATH:?DEPLOY_PATH must be set}"
 : "${E2E_EMAIL:?E2E_EMAIL must be set}"
 
+# The addresses this run may touch: the buyer, plus any sellers a request proof needs. A seller
+# cannot post a book until its address is verified, and nothing outside the host can click a link.
+EMAIL_ARRAY="'${E2E_EMAIL}'"
+for extra in ${E2E_EXTRA_EMAILS//,/ }; do
+  [ -n "$extra" ] && EMAIL_ARRAY="${EMAIL_ARRAY},'${extra}'"
+done
+
 cd "$DEPLOY_PATH"
 
 log() { printf '%s  %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
@@ -35,10 +42,10 @@ q() { docker exec -i "$PG_ID" psql -U "$PG_USER" -d "$PG_DB" -tA -F'|' -v ON_ERR
 log "the test buyer"
 q "select id, email, email_verified_at is not null from auth.users where lower(email) = lower('${E2E_EMAIL}')" | sed "s/^/  /"
 
-log "marking the test buyer verified"
+log "marking the test accounts verified"
 q "update auth.users set email_verified_at = now()
-     where lower(email) = lower('${E2E_EMAIL}') and email_verified_at is null
-   returning 'verified ' || id::text" | sed "s/^/  /"
+     where lower(email) = any(array[${EMAIL_ARRAY}]) and email_verified_at is null
+   returning 'verified ' || email" | sed "s/^/  /"
 
 log "threads that buyer opened"
 q "select c.id, c.seller_id, coalesce(c.listing_id::text, 'direct'),
@@ -81,7 +88,7 @@ if [ "${E2E_DELETE:-0}" = "1" ]; then
   # thread, then the account. A failed step rolls the lot back rather than leaving half of it.
   docker exec -i "$PG_ID" psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 2>&1 <<SQL | sed "s/^/  /"
 begin;
-create temp table doomed as select id from auth.users where lower(email) = lower('${E2E_EMAIL}');
+create temp table doomed as select id from auth.users where lower(email) = any(array[${EMAIL_ARRAY}]);
 delete from notifications.notifications
  where recipient_id in (select id from doomed)
     or entity_id in (select c.id from chat.conversations c where c.buyer_id in (select id from doomed));
@@ -94,9 +101,9 @@ delete from catalog.reservations where buyer_id in (select id from doomed) or se
 -- still point at it: this is what stopped the first delete with listings_seller_fk.
 delete from catalog.listings where seller_id in (select id from doomed);
 delete from auth.users where id in (select id from doomed);
-select 'accounts left', count(*) from auth.users where lower(email) = lower('${E2E_EMAIL}');
+select 'accounts left', count(*) from auth.users where lower(email) = any(array[${EMAIL_ARRAY}]);
 select 'threads left', count(*) from chat.conversations c
-  join auth.users u on u.id = c.buyer_id where lower(u.email) = lower('${E2E_EMAIL}');
+  join auth.users u on u.id = c.buyer_id where lower(u.email) = any(array[${EMAIL_ARRAY}]);
 commit;
 SQL
 fi

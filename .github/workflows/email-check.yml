@@ -42,6 +42,7 @@ jobs:
       EC2_INSTANCE_ID: i-02e762676660f5521
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
       E2E_EMAIL: request-e2e@azbakeya.com
+      E2E_EXTRA_EMAILS: "request-e2e+s1@azbakeya.com,request-e2e+s2@azbakeya.com"
       CHECK_SHA: ${{ github.sha }}
 
     steps:
@@ -86,6 +87,7 @@ jobs:
             printf ' DEPLOY_PATH=%q' "$DEPLOY_PATH"
             printf ' CHECK_SHA=%q' "$CHECK_SHA"
             printf ' E2E_EMAIL=%q' "$E2E_EMAIL"
+            printf ' E2E_EXTRA_EMAILS=%q' "${E2E_EXTRA_EMAILS:-}"
             printf " bash -c '"
             cat "$RUNNER_TEMP/remote-clean.sh"
             printf "'"
