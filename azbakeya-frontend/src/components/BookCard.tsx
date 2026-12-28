@@ -37,7 +37,10 @@ export function BookCard({
     return (
       <div
         className={cx(
-          "group flex items-center gap-4 border-b border-rule py-3 transition-colors duration-[140ms] ease-out hover:bg-cream-2",
+          // min-w-0 because this used to be an anchor and is now a div: a grid cell's automatic
+          // minimum is its content's, so a long title would push the row wider than the column it
+          // sits in and the whole page sideways on a phone.
+          "group flex min-w-0 items-center gap-4 border-b border-rule py-3 transition-colors duration-[140ms] ease-out hover:bg-cream-2",
           className,
         )}
       >
