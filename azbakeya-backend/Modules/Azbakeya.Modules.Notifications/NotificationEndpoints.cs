@@ -56,9 +56,14 @@ public static class NotificationEndpoints
             INotificationRepository repo, CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
+
+            // A page built before the new-book switch existed sends the four fields it knows. Reading
+            // the stored row for the fifth is what keeps that save from turning a reader's "off"
+            // back on; a missing row means the defaults, which is what GetPreferencesAsync answers.
+            var current = await repo.GetPreferencesAsync(userId, ct);
             var saved = await repo.SavePreferencesAsync(userId, new NotificationPreferences(
                 request.InAppEnabled, request.PushEnabled, request.EmailEnabled, request.WhatsappAlertsEnabled,
-                request.NewListingEnabled ?? true), ct);
+                request.NewListingEnabled ?? current.NewListingEnabled), ct);
             return Results.Ok(new { preferences = saved });
         }).WithName("SaveNotificationPreferences");
 

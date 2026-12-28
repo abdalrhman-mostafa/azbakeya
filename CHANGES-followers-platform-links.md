@@ -85,3 +85,21 @@ clock, every day.
 carry no Instagram. The profile form therefore loaded the field empty and saved it back empty, so
 any Save on the profile cleared a seller's Instagram link. Both endpoints now read the account row,
 which is where the profile's links live.
+
+## What has not been run on this branch
+
+Two gates were not run here, and both must pass before this branch is merged or deployed.
+
+- `eslint` and `next build` (the frontend). The sandbox could not finish `npm ci`: eight attempts
+  were each cut off at the run's own time limit, and `node_modules` never got as far as `next` and
+  `eslint`. Nothing about the code is known to be wrong - the two build guards that do run without
+  dependencies are green (`check-dictionary-keys`, `check-locale-links`) and every changed file
+  parses - but the linter and the compiler have not seen it. Run, from `azbakeya-frontend`:
+
+      npm ci && npm run lint && npm run build
+
+- The two migrations (`038_profile_platform_links.sql`, `039_new_listing_preference.sql`) have not
+  run against a real Postgres, and the integration suite needs a database that this environment
+  does not have. The deploy applies the migrations; a staging run before production is worth it.
+
+Everything else is green: `dotnet build` with no warnings or errors, and 406 of 406 unit tests.
