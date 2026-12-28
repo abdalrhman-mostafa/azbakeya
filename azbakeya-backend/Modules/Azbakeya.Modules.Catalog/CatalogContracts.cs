@@ -47,7 +47,12 @@ public sealed record ListingResponse(
     IReadOnlyList<PhotoResponse> Photos, string? Publisher, string? Edition, int? PageCount,
     short? PublicationYear,
     long CatalogNo, string? CoverPlateTone, Guid? BranchId, int FavoriteCount, int ViewCount,
-    string? WhatsappNumber, string? FacebookUrl, bool Promoted = false, HoldResponse? Hold = null);
+    string? WhatsappNumber, string? FacebookUrl, bool Promoted = false, HoldResponse? Hold = null,
+    /// <summary>
+    /// The shop's name and address for the line under the book's title. Null for an individual, and
+    /// for a shop that has not named itself, so the page knows to print nothing there.
+    /// </summary>
+    string? SellerName = null, string? SellerSlug = null);
 
 /// <summary>
 /// Why a book is off the shelf, as the page reads it. Three different things set RESERVED and they
@@ -107,5 +112,5 @@ public static class ListingMapper
         listing.Edition, listing.PageCount, listing.PublicationYear, listing.CatalogNo,
         listing.CoverPlateTone, listing.BranchId,
         listing.FavoriteCount, listing.ViewCount, listing.WhatsappNumber, listing.FacebookUrl,
-        listing.Promoted, hold);
+        listing.Promoted, hold, listing.SellerName, listing.SellerSlug);
 }

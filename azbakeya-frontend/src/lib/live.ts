@@ -17,6 +17,9 @@ export interface ApiListing {
   id: string;
   sellerId: string;
   sellerType: "INDIVIDUAL" | "BOOKSTORE";
+  /** A shop's own name and address, for the line under the book's title. Null for an individual. */
+  sellerName?: string | null;
+  sellerSlug?: string | null;
   title: string;
   authorText: string | null;
   isbn13: string | null;
@@ -227,6 +230,8 @@ export function toBookListing(listing: ApiListing, names: ReferenceData): BookLi
     listedAt: listing.createdAt.slice(0, 10),
     sellerId: listing.sellerId,
     sellerType: SELLER_TYPES[listing.sellerType],
+    sellerName: listing.sellerName ?? null,
+    sellerSlug: listing.sellerSlug ?? null,
     publisher: listing.publisher ?? undefined,
     edition: listing.edition ?? null,
     pageCount: listing.pageCount ?? null,

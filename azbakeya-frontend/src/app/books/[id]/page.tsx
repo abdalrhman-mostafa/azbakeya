@@ -144,6 +144,16 @@ export default async function BookPage({ params }: PageProps<"/books/[id]">) {
 
         <div>
           <h1 className="t-h1 break-words text-brown">{listingTitle(book.title)}</h1>
+          {/* A shop's name under the title, linked to the shop's own page. An individual seller
+              gets nothing here: the book is the subject, and the person is met further down. */}
+          {book.sellerName && book.sellerSlug && (
+            <Link
+              href={`/en/s/${book.sellerSlug}`}
+              className="mt-1.5 inline-block text-[13.5px] text-brown-2 underline decoration-rule underline-offset-4 hover:text-brown"
+            >
+              {book.sellerName}
+            </Link>
+          )}
           {book.titleAr && (
             <p dir="auto" className="font-arabic mt-2 text-[19px] break-words text-brown-2">
               {book.titleAr}

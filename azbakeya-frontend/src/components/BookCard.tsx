@@ -35,32 +35,49 @@ export function BookCard({
 
   if (variant === "compact") {
     return (
-      <Link
-        href={hrefFor(locale, `/books/${book.id}`)}
+      <div
         className={cx(
           "group flex items-center gap-4 border-b border-rule py-3 transition-colors duration-[140ms] ease-out hover:bg-cream-2",
           className,
         )}
       >
-        <BookCover
-          tone={book.plateTone}
-          title={listingTitle(book.title, locale)}
-          titleAr={book.titleAr}
-          author={book.author}
-          authorAr={book.authorAr}
-          coverUrl={book.coverUrl}
-          isbn={book.isbn}
-          size="sm"
-          className="w-20 shrink-0"
-        />
+        <Link href={hrefFor(locale, `/books/${book.id}`)} className="shrink-0">
+          <BookCover
+            tone={book.plateTone}
+            title={listingTitle(book.title, locale)}
+            titleAr={book.titleAr}
+            author={book.author}
+            authorAr={book.authorAr}
+            coverUrl={book.coverUrl}
+            isbn={book.isbn}
+            size="sm"
+            className="w-20 shrink-0"
+          />
+        </Link>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-display text-[15px] font-semibold text-brown">
+          <Link
+            href={hrefFor(locale, `/books/${book.id}`)}
+            className="block truncate font-display text-[15px] font-semibold text-brown"
+          >
             {listingTitle(book.title, locale)}
-          </p>
+          </Link>
+          {/* The shop's name under the title, linked to the shop. The list view is the phone's
+              default, so it is here as well as on the grid card. */}
+          {book.sellerName && book.sellerSlug && (
+            <Link
+              href={hrefFor(locale, `/s/${book.sellerSlug}`)}
+              className="block truncate text-[11px] text-brown-2 underline decoration-rule underline-offset-4 hover:text-brown"
+            >
+              {book.sellerName}
+            </Link>
+          )}
           <p className="truncate text-[11px] text-muted">{book.author}</p>
-          <p className="mt-1 font-display text-[13px] text-brown tabular-nums">
+          <Link
+            href={hrefFor(locale, `/books/${book.id}`)}
+            className="mt-1 block font-display text-[13px] text-brown tabular-nums"
+          >
             {price} {book.priceEgp === null ? "" : t(locale, "card.currency")}
-          </p>
+          </Link>
           {/* The list view is the phone's default, so the marking has to be here too. */}
           {book.promoted && (
             <p className="mt-0.5 text-[9.5px] tracking-[0.06em] uppercase text-muted">
@@ -68,7 +85,7 @@ export function BookCard({
             </p>
           )}
         </div>
-      </Link>
+      </div>
     );
   }
 
@@ -108,6 +125,21 @@ export function BookCard({
             {book.titleAr}
           </p>
         )}
+      </Link>
+
+      {/* The shop's name, under the book's title and linked to the shop's own page. Nothing here
+          for an individual seller. A link of its own rather than one inside the book's: an anchor
+          inside an anchor is not markup a browser can be trusted with. */}
+      {book.sellerName && book.sellerSlug && (
+        <Link
+          href={hrefFor(locale, `/s/${book.sellerSlug}`)}
+          className="mt-1 block max-w-full truncate text-[11.5px] text-brown-2 underline decoration-rule underline-offset-4 hover:text-brown"
+        >
+          {book.sellerName}
+        </Link>
+      )}
+
+      <div>
         <p className="mt-1.5 text-[11px] break-words text-muted">{book.author}</p>
 
         <div className="mt-2.5 flex items-baseline justify-between gap-2 border-t border-rule pt-2">
@@ -132,7 +164,7 @@ export function BookCard({
             Promoted
           </p>
         )}
-      </Link>
+      </div>
     </article>
   );
 }

@@ -125,6 +125,12 @@ export interface BookListing {
   listedAt: string;
   sellerId: string;
   sellerType?: SellerType;
+  /**
+   * The shop's name and its address, printed under the book's title when the seller is a bookshop.
+   * Both are null for an individual, who is shown with nothing under the title.
+   */
+  sellerName?: string | null;
+  sellerSlug?: string | null;
   publisher?: string;
   /** The edition as printed on the copy, when the seller gave one. */
   edition?: string | null;

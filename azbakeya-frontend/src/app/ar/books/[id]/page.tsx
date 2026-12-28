@@ -26,6 +26,7 @@ import { cx } from "@/lib/ui";
 import { t, type StringId } from "@/lib/i18n/dictionary";
 import { JsonLd } from "@/components/JsonLd";
 import { bookJsonLd, breadcrumbJsonLd, listingDescription } from "@/lib/seo";
+import { listingTitle } from "@/lib/listing-title";
 
 type Tr = (id: StringId) => string;
 
@@ -168,7 +169,16 @@ export default async function ArabicBookPage({
         <BookGallery book={book} />
 
         <div>
-          <h1 className="t-h1 break-words text-brown">{book.title}</h1>
+          <h1 className="t-h1 break-words text-brown">{listingTitle(book.title, "ar")}</h1>
+          {/* اسم المكتبة تحت العنوان، مربوط بصفحة المكتبة. البائع الفرد مش بيظهر تحته حاجة. */}
+          {book.sellerName && book.sellerSlug && (
+            <Link
+              href={`/s/${book.sellerSlug}`}
+              className="mt-1.5 inline-block text-[13.5px] text-brown-2 underline decoration-rule underline-offset-4 hover:text-brown"
+            >
+              {book.sellerName}
+            </Link>
+          )}
           {book.titleAr && (
             <p dir="auto" className="font-arabic mt-2 text-[19px] break-words text-brown-2">
               {book.titleAr}

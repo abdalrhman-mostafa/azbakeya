@@ -22,6 +22,14 @@ public sealed record Listing
     /// </summary>
     public bool Promoted { get; init; }
 
+    /// <summary>
+    /// The shop's own name and address, read from its profile, for the line under the book's title.
+    /// Both are null for an individual seller, who is shown with nothing under the title, and null
+    /// for a shop that has not named itself yet.
+    /// </summary>
+    public string? SellerName { get; init; }
+    public string? SellerSlug { get; init; }
+
     /// <summary>The number this listing's buyers should use. Null falls back to the account's.</summary>
     public string? WhatsappNumber { get; init; }
 

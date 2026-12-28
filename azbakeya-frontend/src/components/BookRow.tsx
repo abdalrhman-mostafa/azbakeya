@@ -79,6 +79,10 @@ export function BookRow({
         <p className="t-h3 text-brown">
           <span className="link-draw">{listingTitle(book.title, locale)}</span>
         </p>
+        {/* A shop's name under the book's title. Text here rather than a link: the whole row is one
+            link to the book, and an anchor inside an anchor is not markup a browser can be trusted
+            with. The grid card and the book page link it to the shop. */}
+        {book.sellerName && <p className="t-meta mt-0.5 truncate text-brown-2">{book.sellerName}</p>}
         <p className="t-meta mt-1 truncate text-muted">
           {book.author}
           {book.publisher ? ` · ${book.publisher}` : ""}

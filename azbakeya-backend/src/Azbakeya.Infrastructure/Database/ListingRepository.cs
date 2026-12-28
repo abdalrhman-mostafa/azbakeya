@@ -25,6 +25,14 @@ public sealed class ListingRepository : IListingRepository
         (select coalesce(sum(v.views), 0) from catalog.listing_daily_views v where v.listing_id = l.id)
             AS ViewCount,
         l.whatsapp_number AS WhatsappNumber, l.facebook_url AS FacebookUrl,
+        -- A shop's own name and address, for the line under the book's title. Both are null for an
+        -- individual seller, who is shown with nothing under the title.
+        case when l.seller_type = 'BOOKSTORE'
+             then (select bp.store_name from auth.bookstore_profiles bp where bp.user_id = l.seller_id)
+        end AS SellerName,
+        case when l.seller_type = 'BOOKSTORE'
+             then (select bp.slug from auth.bookstore_profiles bp where bp.user_id = l.seller_id)
+        end AS SellerSlug,
         -- A shop on a live plan that includes promotion. Read from the subscription, so it stops
         -- the moment the plan ends rather than needing anything to switch it off.
         exists (
@@ -509,6 +517,8 @@ public sealed class ListingRepository : IListingRepository
         public DateTimeOffset? ExpiresAt { get; init; }
         public DateTimeOffset? SoldAt { get; init; }
         public string? WhatsappNumber { get; init; }
+        public string? SellerName { get; init; }
+        public string? SellerSlug { get; init; }
         public string? FacebookUrl { get; init; }
         public int FavoriteCount { get; init; }
         public int ViewCount { get; init; }
@@ -519,6 +529,8 @@ public sealed class ListingRepository : IListingRepository
             Id = Id,
             SellerId = SellerId,
             SellerType = Enum.Parse<SellerType>(SellerType),
+            SellerName = SellerName,
+            SellerSlug = SellerSlug,
             BookEditionId = BookEditionId,
             Title = Title,
             AuthorText = AuthorText,
