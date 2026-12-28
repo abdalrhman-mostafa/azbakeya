@@ -106,11 +106,11 @@ delete from chat.external_contact_clicks
  where seller_id in (select id from doomed) or viewer_id in (select id from doomed)
     or listing_id in (select id from doomed_listings);
 delete from exchange.proposals where proposer_id in (select id from doomed) or receiver_id in (select id from doomed);
-delete from moderation.listing_reports
- where reporter_id in (select id from doomed) or listing_id in (select id from doomed_listings);
 delete from moderation.actions
  where target_user_id in (select id from doomed) or admin_id in (select id from doomed)
     or listing_id in (select id from doomed_listings);
+delete from moderation.listing_reports
+ where reporter_id in (select id from doomed) or listing_id in (select id from doomed_listings);
 delete from catalog.bulk_import_jobs where bookstore_user_id in (select id from doomed);
 delete from ads.payments where store_user_id in (select id from doomed);
 delete from ads.campaigns where bookstore_user_id in (select id from doomed);
