@@ -28,6 +28,17 @@ public sealed class UserRepository : IUserRepository
         return row?.ToDomain();
     }
 
+    public async Task<IReadOnlyList<User>> ListActiveAdminsAsync(CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        var rows = await db.QueryAsync<UserRow>($"""
+            select {SelectColumns} from auth.users
+             where account_type = 'ADMIN' and deleted_at is null and account_status = 'ACTIVE'
+             order by created_at
+            """);
+        return rows.Select(row => row.ToDomain()).ToList();
+    }
+
     public async Task<User?> FindByIdAsync(Guid id, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);

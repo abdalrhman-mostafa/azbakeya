@@ -11,6 +11,7 @@ import { cx, field, label, pill, pillBase, pillSize } from "@/lib/ui";
 import { hrefFor } from "@/lib/i18n/locales";
 import { CONDITION_WORD } from "@/lib/i18n/words";
 import { listingTitle } from "@/lib/listing-title";
+import { uploadListingPhoto } from "@/lib/listing-photos";
 
 /**
  * The moderation console: what the site looks like from above, who is on it, and the actions an
@@ -626,6 +627,31 @@ function Confirm({
   );
 }
 
+type ListingDetail = {
+  id: string; sellerId: string; title: string; status: string; authorText: string | null;
+  isbn13: string | null; language: string; genreId: number; governorateId: number; districtId: number;
+  listingType: string; condition: string; description: string | null; priceEgp: number | null;
+  quantity: number; publisher: string | null; coverUrl: string | null; edition: string | null;
+  pageCount: number | null; publicationYear: number | null; whatsappNumber: string | null;
+  facebookUrl: string | null; photos: { id: string; imageUrl: string; sortOrder: number }[];
+};
+
+type PlaceOption = { id: number; name: string; governorateId?: number };
+
+const LANGUAGES = [["ar", "Arabic"], ["en", "English"], ["fr", "French"], ["de", "German"], ["other", "Other"]] as const;
+const TYPES = [["SALE", "For sale"], ["EXCHANGE", "For exchange"], ["BOTH", "Sale or exchange"]] as const;
+
+/**
+ * The edit form: every field a seller can set, and the photos.
+ *
+ * It opens on what the listing really holds, read from the API rather than from the row that opened
+ * it, because a row in a list is a summary. Only what the admin changed is sent, so the audit line
+ * names the real edits; a field they emptied is named in `clear`, because an empty number and an
+ * untouched number both arrive as nothing.
+ *
+ * The labels are written here in English rather than added to the dictionary: the console is an
+ * English surface, and a second language for it is a decision nobody has made.
+ */
 function EditListing({
   listing, genres, onCancel, onSaved,
 }: {
@@ -635,28 +661,151 @@ function EditListing({
   onSaved: (message: string) => Promise<void>;
 }) {
   const locale = useLocale();
-  const [title, setTitle] = useState(listing.title);
-  const [author, setAuthor] = useState(listing.authorText ?? "");
-  const [price, setPrice] = useState(String(listing.priceEgp));
-  const [condition, setCondition] = useState(listing.condition ?? "GOOD");
-  const [genreId, setGenreId] = useState(listing.genreId ? String(listing.genreId) : "");
-  const [description, setDescription] = useState(listing.description ?? "");
+  const [detail, setDetail] = useState<ListingDetail | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [form, setForm] = useState<Record<string, string>>({});
+  const [places, setPlaces] = useState<{ governorates: PlaceOption[]; districts: PlaceOption[] }>({
+    governorates: [], districts: [],
+  });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement | null>(null);
 
-  // Only what actually changed goes to the server, so the audit line names the real edits.
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const body = await apiGet<ListingDetail>(`/api/moderation/admin/listings/${listing.id}`);
+        if (!live) return;
+        if (!body) { setLoadError("This listing could not be read."); return; }
+        setDetail(body);
+        setForm({
+        title: body.title ?? "",
+        authorText: body.authorText ?? "",
+        isbn13: body.isbn13 ?? "",
+        language: body.language,
+        genreId: body.genreId ? String(body.genreId) : "",
+        governorateId: String(body.governorateId),
+        districtId: String(body.districtId),
+        listingType: body.listingType,
+        condition: body.condition,
+        description: body.description ?? "",
+        priceEgp: body.priceEgp === null ? "" : String(body.priceEgp),
+        quantity: String(body.quantity),
+        publisher: body.publisher ?? "",
+        coverUrl: body.coverUrl ?? "",
+        edition: body.edition ?? "",
+        pageCount: body.pageCount === null ? "" : String(body.pageCount),
+        publicationYear: body.publicationYear === null ? "" : String(body.publicationYear),
+        whatsappNumber: body.whatsappNumber ?? "",
+        facebookUrl: body.facebookUrl ?? "",
+        });
+      } catch (cause) {
+        if (!live) return;
+        setLoadError(cause instanceof Error ? cause.message : "This listing could not be read.");
+      }
+    })();
+    return () => { live = false; };
+  }, [listing.id, attempt]);
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const [governorates, districts] = await Promise.all([
+        apiGet<{ items: { id: number; nameEn: string }[] }>("/api/locations/governorates"),
+        apiGet<{ items: { id: number; nameEn: string; governorateId: number }[] }>("/api/locations/districts"),
+      ]);
+      if (!live) return;
+      setPlaces({
+        governorates: (governorates?.items ?? []).map((item) => ({ id: item.id, name: item.nameEn })),
+        districts: (districts?.items ?? []).map((item) => ({
+          id: item.id, name: item.nameEn, governorateId: item.governorateId,
+        })),
+      });
+    })();
+    return () => { live = false; };
+  }, []);
+
+  const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
+
+  // Only what actually changed goes to the server. A text field the admin emptied is sent as an
+  // empty string, which the API reads as "clear it"; a number has no empty value, so an emptied
+  // number is named in `clear` instead.
   const changes = useMemo(() => {
+    if (!detail) return { body: {} as Record<string, unknown>, clear: [] as string[] };
     const body: Record<string, unknown> = {};
-    if (title.trim() !== listing.title) body.title = title.trim();
-    if (author.trim() !== (listing.authorText ?? "")) body.authorText = author.trim();
-    if (Number(price) !== Number(listing.priceEgp)) body.priceEgp = Number(price);
-    if (condition !== (listing.condition ?? "GOOD")) body.condition = condition;
-    if (genreId && Number(genreId) !== (listing.genreId ?? 0)) body.genreId = Number(genreId);
-    if (description.trim() !== (listing.description ?? "")) body.description = description.trim();
-    return body;
-  }, [author, condition, description, genreId, listing, price, title]);
+    const clear: string[] = [];
 
-  const count = Object.keys(changes).length;
+    const text = (key: keyof ListingDetail, field: string) => {
+      const before = (detail[key] ?? "") as string;
+      const after = form[field] ?? "";
+      if (after.trim() !== String(before).trim()) body[field] = after.trim();
+    };
+    const number = (key: keyof ListingDetail, field: string) => {
+      const before = detail[key] === null || detail[key] === undefined ? "" : String(detail[key]);
+      const after = (form[field] ?? "").trim();
+      if (after === String(before)) return;
+      if (after === "") clear.push(field); else body[field] = Number(after);
+    };
+    const pick = (key: keyof ListingDetail, field: string) => {
+      const after = form[field] ?? "";
+      if (after !== "" && after !== String(detail[key] ?? "")) body[field] = field === "genreId"
+        ? Number(after) : after;
+    };
+
+    text("title", "title");
+    text("authorText", "authorText");
+    text("isbn13", "isbn13");
+    text("publisher", "publisher");
+    text("edition", "edition");
+    text("description", "description");
+    text("whatsappNumber", "whatsappNumber");
+    text("facebookUrl", "facebookUrl");
+    text("coverUrl", "coverUrl");
+    number("priceEgp", "priceEgp");
+    number("quantity", "quantity");
+    number("pageCount", "pageCount");
+    number("publicationYear", "publicationYear");
+    pick("language", "language");
+    pick("listingType", "listingType");
+    pick("condition", "condition");
+    pick("genreId", "genreId");
+    pick("governorateId", "governorateId");
+    pick("districtId", "districtId");
+
+    return { body, clear };
+  }, [detail, form]);
+
+  const count = Object.keys(changes.body).length + changes.clear.length;
+  const districts = places.districts.filter(
+    (district) => String(district.governorateId) === form.governorateId,
+  );
+
+  const act = async (path: string, method: "POST" | "DELETE", message: string) => {
+    setError(null);
+    try {
+      await apiMutate(path, method);
+      await onSaved(message);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "That did not work.");
+    }
+  };
+
+  if (loadError) {
+    return (
+      <p className="mt-3 border border-rule bg-oatmeal/40 px-4 py-3 text-[12px] text-coral">
+        {loadError}{" "}
+        <button type="button" onClick={() => { setLoadError(null); setAttempt((value) => value + 1); }} className="underline">Try again</button>
+      </p>
+    );
+  }
+
+  if (!detail) return <p className="mt-3 text-[12px] text-ink/60">Reading the listing…</p>;
+
+  const base = `/api/moderation/admin/listings/${detail.id}`;
 
   return (
     <form
@@ -666,7 +815,7 @@ function EditListing({
         if (count === 0) { setError(t(locale, "adm.nothingChanged")); return; }
         setSaving(true);
         setError(null);
-        apiMutate(`/api/moderation/admin/listings/${listing.id}`, "PATCH", changes)
+        apiMutate(`${base}`, "PATCH", { ...changes.body, clear: changes.clear })
           .then(() => onSaved(t(locale, "adm.savedTo").replace("{n}", String(count)).replace("{title}", listingTitle(listing.title, "en"))))
           .catch((cause) => setError(cause instanceof Error ? cause.message : t(locale, "adm.didNotSave")))
           .finally(() => setSaving(false));
@@ -674,24 +823,106 @@ function EditListing({
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <label><span className={label}>{t(locale, "adm.editTitle")}</span>
-          <input className={field} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+          <input className={field} value={form.title} onChange={(event) => set("title", event.target.value)} /></label>
         <label><span className={label}>{t(locale, "adm.editAuthor")}</span>
-          <input className={field} value={author} onChange={(event) => setAuthor(event.target.value)} /></label>
+          <input className={field} value={form.authorText} onChange={(event) => set("authorText", event.target.value)} /></label>
         <label><span className={label}>{t(locale, "adm.editPrice")}</span>
-          <input className={field} type="number" min={1} value={price} onChange={(event) => setPrice(event.target.value)} /></label>
+          <input className={field} type="number" min={1} value={form.priceEgp} onChange={(event) => set("priceEgp", event.target.value)} /></label>
+        <label><span className={label}>Copies</span>
+          <input className={field} type="number" min={0} value={form.quantity} onChange={(event) => set("quantity", event.target.value)} /></label>
         <label><span className={label}>{t(locale, "adm.editCondition")}</span>
-          <select className={field} value={condition} onChange={(event) => setCondition(event.target.value)}>
+          <select className={field} value={form.condition} onChange={(event) => set("condition", event.target.value)}>
             {CONDITIONS.map(([value, text]) => <option key={value} value={value}>{t(locale, CONDITION_WORD[text])}</option>)}
           </select></label>
-        <label className="sm:col-span-2"><span className={label}>{t(locale, "adm.editCategory")}</span>
-          <select className={field} value={genreId} onChange={(event) => setGenreId(event.target.value)}>
+        <label><span className={label}>Listing type</span>
+          <select className={field} value={form.listingType} onChange={(event) => set("listingType", event.target.value)}>
+            {TYPES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+          </select></label>
+        <label><span className={label}>Language</span>
+          <select className={field} value={form.language} onChange={(event) => set("language", event.target.value)}>
+            {LANGUAGES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+          </select></label>
+        <label><span className={label}>{t(locale, "adm.editCategory")}</span>
+          <select className={field} value={form.genreId} onChange={(event) => set("genreId", event.target.value)}>
             <option value="">{t(locale, "adm.leaveAsIs")}</option>
             {genres.map((genre) => <option key={genre.id} value={genre.id}>{genre.name}</option>)}
           </select></label>
+        <label><span className={label}>Governorate</span>
+          <select className={field} value={form.governorateId}
+            onChange={(event) => { set("governorateId", event.target.value); set("districtId", ""); }}>
+            {places.governorates.map((place) => <option key={place.id} value={place.id}>{place.name}</option>)}
+          </select></label>
+        <label><span className={label}>District</span>
+          <select className={field} value={form.districtId} onChange={(event) => set("districtId", event.target.value)}>
+            <option value="">{t(locale, "adm.leaveAsIs")}</option>
+            {districts.map((place) => <option key={place.id} value={place.id}>{place.name}</option>)}
+          </select></label>
+        <label><span className={label}>ISBN-13</span>
+          <input className={field} value={form.isbn13} onChange={(event) => set("isbn13", event.target.value)} /></label>
+        <label><span className={label}>Publisher</span>
+          <input className={field} value={form.publisher} onChange={(event) => set("publisher", event.target.value)} /></label>
+        <label><span className={label}>Edition</span>
+          <input className={field} value={form.edition} onChange={(event) => set("edition", event.target.value)} /></label>
+        <label><span className={label}>Pages</span>
+          <input className={field} type="number" min={1} value={form.pageCount} onChange={(event) => set("pageCount", event.target.value)} /></label>
+        <label><span className={label}>Publication year</span>
+          <input className={field} type="number" min={1500} max={2100} value={form.publicationYear}
+            onChange={(event) => set("publicationYear", event.target.value)} /></label>
+        <label><span className={label}>Cover link</span>
+          <input className={field} value={form.coverUrl} onChange={(event) => set("coverUrl", event.target.value)} /></label>
+        <label><span className={label}>WhatsApp number</span>
+          <input className={field} value={form.whatsappNumber} onChange={(event) => set("whatsappNumber", event.target.value)} /></label>
+        <label><span className={label}>Facebook link</span>
+          <input className={field} value={form.facebookUrl} onChange={(event) => set("facebookUrl", event.target.value)} /></label>
         <label className="sm:col-span-2"><span className={label}>{t(locale, "adm.editDescription")}</span>
-          <textarea className={cx(field, "min-h-24")} value={description}
-            onChange={(event) => setDescription(event.target.value)} /></label>
+          <textarea className={cx(field, "min-h-24")} value={form.description}
+            onChange={(event) => set("description", event.target.value)} /></label>
       </div>
+
+      <div className="mt-4 border-t border-rule pt-3">
+        <span className={label}>Photos</span>
+        <ul className="mt-2 flex flex-wrap gap-3">
+          {detail.photos.map((photo) => (
+            <li key={photo.id} className="w-28">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo.imageUrl} alt="" className="h-28 w-28 border border-rule object-cover" />
+              <div className="mt-1 flex flex-wrap gap-1">
+                {detail.coverUrl === photo.imageUrl
+                  ? <span className="text-[11px] text-ink/60">Cover</span>
+                  : <button type="button" className="text-[11px] underline"
+                      onClick={() => void act(`${base}/photos/${photo.id}/cover`, "POST", "Made a photo the cover.")}>
+                      Make cover
+                    </button>}
+                <button type="button" className="text-[11px] text-coral underline"
+                  onClick={() => void act(`${base}/photos/${photo.id}`, "DELETE", "Removed a photo.")}>
+                  Remove
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+          onChange={async (event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            setUploading(true);
+            setError(null);
+            try {
+              await uploadListingPhoto(detail.id, file, detail.photos.length + 1, () => {}, base);
+              await onSaved("Added a photo.");
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : "That photo did not upload.");
+            } finally {
+              setUploading(false);
+            }
+          }} />
+        <button type="button" disabled={uploading} onClick={() => fileInput.current?.click()}
+          className={cx(pillBase, pillSize.md, pill.outline, "mt-2")}>
+          {uploading ? "Uploading…" : "Add a photo"}
+        </button>
+      </div>
+
       {error && <p className="mt-2 text-[12px] text-coral">{error}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="submit" disabled={saving || count === 0} className={cx(pillBase, pillSize.md, pill.accent)}>

@@ -22,10 +22,55 @@ public sealed class ModerationRepository : IModerationRepository
     {
         public string? Title { get; set; }
         public string? AuthorText { get; set; }
+        public string? Isbn13 { get; set; }
+        public string? Language { get; set; }
+        public int? GenreId { get; set; }
+        public int? GovernorateId { get; set; }
+        public int? DistrictId { get; set; }
+        public string? ListingType { get; set; }
         public decimal? PriceEgp { get; set; }
         public string? Condition { get; set; }
-        public short? GenreId { get; set; }
         public string? Description { get; set; }
+        public int? Quantity { get; set; }
+        public string? Publisher { get; set; }
+        public string? CoverUrl { get; set; }
+        public string? Edition { get; set; }
+        public int? PageCount { get; set; }
+        public int? PublicationYear { get; set; }
+        public string? WhatsappNumber { get; set; }
+        public string? FacebookUrl { get; set; }
+    }
+
+    /// <summary>
+    /// The edit form's listing as the query returns it. A plain class with settable properties,
+    /// built into <see cref="AdminListingDetail"/> by hand: the record carries the photos too, which
+    /// no single row has, and Dapper cannot construct a record whose parameters the result does not
+    /// carry.
+    /// </summary>
+    private sealed class ListingDetailRow
+    {
+        public Guid Id { get; set; }
+        public Guid SellerId { get; set; }
+        public string Title { get; set; } = "";
+        public string Status { get; set; } = "";
+        public string? AuthorText { get; set; }
+        public string? Isbn13 { get; set; }
+        public string Language { get; set; } = "ar";
+        public int GenreId { get; set; }
+        public int GovernorateId { get; set; }
+        public int DistrictId { get; set; }
+        public string ListingType { get; set; } = "";
+        public string Condition { get; set; } = "";
+        public string? Description { get; set; }
+        public decimal? PriceEgp { get; set; }
+        public int Quantity { get; set; }
+        public string? Publisher { get; set; }
+        public string? CoverUrl { get; set; }
+        public string? Edition { get; set; }
+        public int? PageCount { get; set; }
+        public int? PublicationYear { get; set; }
+        public string? WhatsappNumber { get; set; }
+        public string? FacebookUrl { get; set; }
     }
 
     /// <summary>One account, read inside a transaction with its row locked.</summary>
@@ -355,17 +400,50 @@ public sealed class ModerationRepository : IModerationRepository
     public async Task<bool> EditListingAsync(Guid listingId, Guid adminId, AdminListingEdit edit, string reason,
         CancellationToken ct)
     {
+        var cleared = (edit.Clear ?? Array.Empty<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Every field a seller can set, in one table: the column it lives in, the value the admin
+        // sent (null when they did not touch it), whether the column may be emptied, and how to read
+        // the old value for the audit. One list, so a field cannot be writable but unaudited.
+        var fields = new (string Name, string Column, object? Value, bool Nullable, Func<ListingBefore, object?> Read)[]
+        {
+            ("title", "title", edit.Title, false, b => b.Title),
+            ("authorText", "author_text", edit.AuthorText, true, b => b.AuthorText),
+            ("isbn13", "isbn_13", edit.Isbn13, true, b => b.Isbn13),
+            ("language", "language", edit.Language, false, b => b.Language),
+            ("genreId", "genre_id", edit.GenreId, false, b => b.GenreId),
+            ("governorateId", "governorate_id", edit.GovernorateId, false, b => b.GovernorateId),
+            ("districtId", "district_id", edit.DistrictId, false, b => b.DistrictId),
+            ("listingType", "listing_type", edit.ListingType, false, b => b.ListingType),
+            ("condition", "condition", edit.Condition, false, b => b.Condition),
+            ("description", "description", edit.Description, true, b => b.Description),
+            ("priceEgp", "price_egp", edit.PriceEgp, true, b => b.PriceEgp),
+            ("quantity", "quantity", edit.Quantity, false, b => b.Quantity),
+            ("publisher", "publisher", edit.Publisher, true, b => b.Publisher),
+            ("coverUrl", "cover_url", edit.CoverUrl, true, b => b.CoverUrl),
+            ("edition", "edition", edit.Edition, true, b => b.Edition),
+            ("pageCount", "page_count", edit.PageCount, true, b => b.PageCount),
+            ("publicationYear", "publication_year", edit.PublicationYear, true, b => b.PublicationYear),
+            ("whatsappNumber", "whatsapp_number", edit.WhatsappNumber, true, b => b.WhatsappNumber),
+            ("facebookUrl", "facebook_url", edit.FacebookUrl, true, b => b.FacebookUrl)
+        };
+
         var sets = new List<string>();
         var parameters = new DynamicParameters();
         parameters.Add("listingId", listingId);
 
-        if (edit.Title is { } title) { sets.Add("title = @title"); parameters.Add("title", title); }
-        if (edit.AuthorText is { } author) { sets.Add("author_text = @author"); parameters.Add("author", author); }
-        if (edit.PriceEgp is { } price) { sets.Add("price_egp = @price"); parameters.Add("price", price); }
-        if (edit.Condition is { } condition) { sets.Add("condition = @condition"); parameters.Add("condition", condition); }
-        if (edit.GenreId is { } genreId) { sets.Add("genre_id = @genreId"); parameters.Add("genreId", genreId); }
-        if (edit.Description is { } description)
-        { sets.Add("description = @description"); parameters.Add("description", description); }
+        foreach (var field in fields)
+        {
+            if (field.Value is not null)
+            {
+                sets.Add($"{field.Column} = @{field.Name}");
+                parameters.Add(field.Name, field.Value);
+            }
+            else if (field.Nullable && cleared.Contains(field.Name))
+            {
+                sets.Add($"{field.Column} = null");
+            }
+        }
 
         if (sets.Count == 0) return false;
 
@@ -375,8 +453,12 @@ public sealed class ModerationRepository : IModerationRepository
         // The row as it stands, read under the same transaction that overwrites it: the audit is
         // the old value beside the new one, and an old value read outside the write could be stale.
         var before = await db.QuerySingleOrDefaultAsync<ListingBefore>("""
-            select title as Title, author_text as AuthorText, price_egp as PriceEgp,
-                   condition as Condition, genre_id as GenreId, description as Description
+            select title, author_text as AuthorText, isbn_13 as Isbn13, language,
+                   genre_id::int as GenreId, governorate_id::int as GovernorateId, district_id::int as DistrictId,
+                   listing_type as ListingType, condition, description, price_egp as PriceEgp,
+                   quantity, publisher, cover_url as CoverUrl, edition, page_count as PageCount,
+                   publication_year::int as PublicationYear, whatsapp_number as WhatsappNumber,
+                   facebook_url as FacebookUrl
               from catalog.listings
              where id = @listingId and deleted_at is null
              for update
@@ -395,16 +477,14 @@ public sealed class ModerationRepository : IModerationRepository
         // What changed, field by field, from the old value to the new one. Only the fields the admin
         // actually sent, which is the same list the reason names.
         var details = new Dictionary<string, object?>();
-        void Record(string field, object? from, object? to)
+        foreach (var field in fields)
         {
-            if (!Equals(from, to)) details[field] = new { from, to };
+            var touched = field.Value is not null || (field.Nullable && cleared.Contains(field.Name));
+            if (!touched) continue;
+
+            var from = field.Read(before);
+            if (!Equals(from, field.Value)) details[field.Name] = new { from, to = field.Value };
         }
-        if (edit.Title is { } newTitle) Record("title", before.Title, newTitle);
-        if (edit.AuthorText is { } newAuthor) Record("authorText", before.AuthorText, newAuthor);
-        if (edit.PriceEgp is { } newPrice) Record("priceEgp", before.PriceEgp, newPrice);
-        if (edit.Condition is { } newCondition) Record("condition", before.Condition, newCondition);
-        if (edit.GenreId is { } newGenre) Record("genreId", before.GenreId, newGenre);
-        if (edit.Description is { } newDescription) Record("description", before.Description, newDescription);
 
         await db.ExecuteAsync("""
             insert into moderation.actions (listing_id, admin_id, action_type, reason, details)
@@ -419,6 +499,59 @@ public sealed class ModerationRepository : IModerationRepository
 
         tx.Commit();
         return true;
+    }
+
+    public async Task<AdminListingDetail?> GetListingForEditAsync(Guid listingId, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+
+        // Every column is cast to the type the record declares: without the casts Dapper reads the
+        // enum types and smallints as their own types and finds no constructor.
+        var row = await db.QuerySingleOrDefaultAsync<ListingDetailRow>("""
+            select l.id, l.seller_id as SellerId, l.title, l.status::text as Status,
+                   l.author_text as AuthorText, l.isbn_13 as Isbn13, l.language, l.genre_id::int as GenreId,
+                   l.governorate_id::int as GovernorateId, l.district_id::int as DistrictId,
+                   l.listing_type::text as ListingType, l.condition::text as Condition,
+                   l.description, l.price_egp as PriceEgp, l.quantity, l.publisher,
+                   l.cover_url as CoverUrl, l.edition, l.page_count as PageCount,
+                   l.publication_year::int as PublicationYear, l.whatsapp_number as WhatsappNumber,
+                   l.facebook_url as FacebookUrl
+              from catalog.listings l
+             where l.id = @listingId and l.deleted_at is null
+            """, new { listingId });
+
+        if (row is null) return null;
+
+        var photos = await db.QueryAsync<AdminListingPhoto>("""
+            select id, image_url as ImageUrl, sort_order as SortOrder
+              from catalog.listing_photos
+             where listing_id = @listingId
+             order by sort_order, id
+            """, new { listingId });
+
+        return new AdminListingDetail(row.Id, row.SellerId, row.Title, row.Status, row.AuthorText, row.Isbn13,
+            row.Language, (short)row.GenreId, (short)row.GovernorateId, (short)row.DistrictId,
+            row.ListingType, row.Condition,
+            row.Description, row.PriceEgp, row.Quantity, row.Publisher, row.CoverUrl, row.Edition, row.PageCount,
+            row.PublicationYear is { } year ? (short)year : null, row.WhatsappNumber, row.FacebookUrl,
+            photos.ToList());
+    }
+
+    public async Task RecordListingActionAsync(Guid listingId, Guid adminId, string actionType, string reason,
+        object? details, CancellationToken ct)
+    {
+        using var db = await _factory.OpenAsync(ct);
+        await db.ExecuteAsync("""
+            insert into moderation.actions (listing_id, admin_id, action_type, reason, details)
+            values (@listingId, @adminId, @actionType, @reason, @details::jsonb)
+            """, new
+        {
+            listingId,
+            adminId,
+            actionType,
+            reason,
+            details = details is null ? null : System.Text.Json.JsonSerializer.Serialize(details)
+        });
     }
 
     public async Task<IReadOnlyList<AdminUserSummary>> SearchUsersAsync(string? query, int limit,

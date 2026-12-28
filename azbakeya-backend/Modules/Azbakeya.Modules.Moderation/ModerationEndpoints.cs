@@ -1,9 +1,12 @@
 using System.Security.Claims;
 using Azbakeya.Application.Abstractions;
+using Azbakeya.Modules.Catalog;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace Azbakeya.Modules.Moderation;
 
@@ -24,7 +27,17 @@ public sealed record AdminRoleRequest(string? Role, string? Reason);
 /// form that shows the current values can send only what the administrator actually changed.
 /// </summary>
 public sealed record AdminListingEditRequest(
-    string? Title, string? AuthorText, decimal? PriceEgp, string? Condition, int? GenreId, string? Description);
+    string? Title, string? AuthorText, decimal? PriceEgp, string? Condition, int? GenreId, string? Description,
+    string? Isbn13 = null, string? Language = null, int? GovernorateId = null, int? DistrictId = null,
+    string? ListingType = null, int? Quantity = null, string? Publisher = null, string? CoverUrl = null,
+    string? Edition = null, int? PageCount = null, short? PublicationYear = null,
+    string? WhatsappNumber = null, string? FacebookUrl = null,
+    /// <summary>
+    /// Fields the admin emptied. A number has no empty value, so a null in the body can only mean
+    /// "leave it as it is"; naming the field here is how the console says "clear it". A text field
+    /// sent as an empty string means the same thing and needs no entry.
+    /// </summary>
+    string[]? Clear = null);
 
 public static class ModerationEndpoints
 {
@@ -236,41 +249,123 @@ public static class ModerationEndpoints
                 : UserOutcome(outcome);
         }).WithName("SetUserRole");
 
+        // The form opens on this: every field a seller can set, and the photos, so an admin edits
+        // what is really there rather than the six columns the user panel's row happens to carry.
+        admin.MapGet("/listings/{id:guid}", async (Guid id, IModerationRepository repo, CancellationToken ct) =>
+        {
+            var listing = await repo.GetListingForEditAsync(id, ct);
+            return listing is null ? Results.NotFound() : Results.Ok(listing);
+        }).WithName("AdminGetListing");
+
         admin.MapPatch("/listings/{id:guid}", async (Guid id, AdminListingEditRequest request, HttpContext http,
-            IModerationRepository repo, CancellationToken ct) =>
+            IModerationRepository repo, IListingRepository listings, ICatalogRepository catalog,
+            ILocationRepository locations, CancellationToken ct) =>
         {
             if (UserId(http) is not { } adminId) return Results.Unauthorized();
 
-            // The title is optional on a listing now, so an empty one sent here is a real answer -
-            // the admin is clearing it - rather than "leave it alone". Null still means no change.
-            var title = request.Title?.Trim();
-            if (title is { Length: > 200 })
-                return Results.ValidationProblem(Problem("title", "Keep the title under 200 characters."));
-            if (title is { Length: > 0 and < 2 })
-                return Results.ValidationProblem(Problem("title", "A title needs at least two characters."));
+            var current = await listings.GetByIdAsync(id, ct);
+            if (current is null)
+                return Results.Problem("That listing does not exist or has been deleted.", statusCode: 404);
 
-            var author = string.IsNullOrWhiteSpace(request.AuthorText) ? null : request.AuthorText!.Trim();
-            if (author is { Length: > 200 })
-                return Results.ValidationProblem(Problem("authorText", "Keep the author under 200 characters."));
+            var clear = (request.Clear ?? Array.Empty<string>())
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name.Trim())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            var condition = request.Condition?.Trim().ToUpperInvariant();
-            if (condition is not null && condition is not ("NEW" or "LIKE_NEW" or "GOOD" or "ACCEPTABLE"))
-                return Results.ValidationProblem(Problem("condition",
-                    "Condition must be NEW, LIKE_NEW, GOOD or ACCEPTABLE."));
-
-            if (request.PriceEgp is <= 0 or > 1_000_000)
-                return Results.ValidationProblem(Problem("priceEgp", "Enter a price between 1 and 1,000,000 EGP."));
-
-            var description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description!.Trim();
-            if (description is { Length: > 4000 })
-                return Results.ValidationProblem(Problem("description", "Keep the description under 4000 characters."));
-
-            var edit = new AdminListingEdit(title, author, request.PriceEgp, condition, request.GenreId, description);
-            var changed = string.Join(", ", new (string? Value, string Name)[]
+            // A text the admin emptied is a field they cleared, which is the same answer as naming it
+            // in Clear. The numbers have no empty value, so for those Clear is the only way to say it.
+            string? Line(string? value, string name)
             {
-                (title, "title"), (author, "author"), (request.PriceEgp?.ToString(), "price"),
-                (condition, "condition"), (request.GenreId?.ToString(), "category"), (description, "description")
-            }.Where(pair => pair.Value is not null).Select(pair => pair.Name));
+                if (value is null) return null;
+                var trimmed = value.Trim();
+                if (trimmed.Length == 0) { clear.Add(name); return null; }
+                return trimmed;
+            }
+
+            T? Number<T>(T? given, T? existing, string name) where T : struct =>
+                clear.Contains(name) ? null : given ?? existing;
+
+            // An empty title is a real answer here: a listing may carry none, and the site prints a
+            // fallback. So the title is read as sent, not treated as "leave it alone".
+            var title = request.Title?.Trim();
+
+            var merged = new ListingValidator.Draft
+            {
+                Title = title ?? current.Title,
+                AuthorText = clear.Contains("authorText") ? null : Line(request.AuthorText, "authorText") ?? current.AuthorText,
+                Isbn13 = clear.Contains("isbn13") ? null : Line(request.Isbn13, "isbn13") ?? current.Isbn13,
+                Language = Line(request.Language, "language") ?? current.Language,
+                GenreId = (short)(Number(request.GenreId, (int)current.GenreId, "genreId") ?? current.GenreId),
+                GovernorateId = (short)(Number(request.GovernorateId, (int)current.GovernorateId, "governorateId")
+                                        ?? current.GovernorateId),
+                DistrictId = (short)(Number(request.DistrictId, (int)current.DistrictId, "districtId")
+                                     ?? current.DistrictId),
+                ListingType = Line(request.ListingType, "listingType") ?? current.ListingType.ToString(),
+                Condition = Line(request.Condition, "condition") ?? current.Condition.ToString(),
+                Description = clear.Contains("description") ? null : Line(request.Description, "description") ?? current.Description,
+                Publisher = clear.Contains("publisher") ? null : Line(request.Publisher, "publisher") ?? current.Publisher,
+                Edition = clear.Contains("edition") ? null : Line(request.Edition, "edition") ?? current.Edition,
+                PageCount = Number(request.PageCount, current.PageCount, "pageCount"),
+                PublicationYear = Number(request.PublicationYear, current.PublicationYear, "publicationYear"),
+                CoverUrl = clear.Contains("coverUrl") ? null : Line(request.CoverUrl, "coverUrl") ?? current.CoverUrl,
+                PriceEgp = Number(request.PriceEgp, current.PriceEgp, "priceEgp"),
+                Quantity = Number(request.Quantity, current.Quantity, "quantity") ?? current.Quantity,
+                SourceMethod = current.SourceMethod.ToString(),
+                Status = current.Status.ToString(),
+                WhatsappNumber = clear.Contains("whatsappNumber")
+                    ? null : Line(request.WhatsappNumber, "whatsappNumber") ?? current.WhatsappNumber,
+                FacebookUrl = clear.Contains("facebookUrl")
+                    ? null : Line(request.FacebookUrl, "facebookUrl") ?? current.FacebookUrl
+            };
+
+            // The same rules the seller's own form is held to, run on the listing as it would be
+            // after this edit. An admin can fix a listing; they cannot save one the site would
+            // refuse from its seller.
+            var errors = ListingValidator.Validate(merged);
+            if (errors.Count > 0) return Results.ValidationProblem(errors);
+
+            if (request.GenreId is { } genreId && !await catalog.GenreExistsAsync((short)genreId, ct))
+                return Results.ValidationProblem(Problem("genreId", "Unknown genre."));
+
+            if ((request.GovernorateId is not null || request.DistrictId is not null)
+                && !(await locations.GetDistrictsAsync(merged.GovernorateId, ct))
+                    .Any(district => district.Id == merged.DistrictId))
+                return Results.ValidationProblem(
+                    Problem("districtId", "Choose a district inside the chosen governorate."));
+
+            var edit = new AdminListingEdit(
+                title, Line(request.AuthorText, "authorText"), Number(request.PriceEgp, (decimal?)null, "priceEgp"),
+                Line(request.Condition, "condition")?.ToUpperInvariant(), request.GenreId,
+                Line(request.Description, "description"),
+                Isbn13: Line(request.Isbn13, "isbn13"),
+                Language: Line(request.Language, "language"),
+                GovernorateId: request.GovernorateId,
+                DistrictId: request.DistrictId,
+                ListingType: Line(request.ListingType, "listingType")?.ToUpperInvariant(),
+                Quantity: request.Quantity,
+                Publisher: Line(request.Publisher, "publisher"),
+                CoverUrl: Line(request.CoverUrl, "coverUrl"),
+                Edition: Line(request.Edition, "edition"),
+                PageCount: request.PageCount,
+                PublicationYear: request.PublicationYear,
+                WhatsappNumber: Line(request.WhatsappNumber, "whatsappNumber"),
+                FacebookUrl: Line(request.FacebookUrl, "facebookUrl"),
+                Clear: clear.ToList());
+
+            var changed = string.Join(", ", new (bool Set, string Name)[]
+            {
+                (edit.Title is not null, "title"), (edit.AuthorText is not null, "author"),
+                (edit.PriceEgp is not null, "price"), (edit.Condition is not null, "condition"),
+                (edit.GenreId is not null, "category"), (edit.Description is not null, "description"),
+                (edit.Isbn13 is not null, "ISBN"), (edit.Language is not null, "language"),
+                (edit.GovernorateId is not null, "governorate"), (edit.DistrictId is not null, "district"),
+                (edit.ListingType is not null, "listing type"), (edit.Quantity is not null, "quantity"),
+                (edit.Publisher is not null, "publisher"), (edit.CoverUrl is not null, "cover"),
+                (edit.Edition is not null, "edition"), (edit.PageCount is not null, "page count"),
+                (edit.PublicationYear is not null, "publication year"),
+                (edit.WhatsappNumber is not null, "WhatsApp number"), (edit.FacebookUrl is not null, "Facebook link")
+            }.Where(pair => pair.Set).Select(pair => pair.Name).Concat(
+                clear.Select(name => $"cleared {name}")));
 
             if (changed.Length == 0)
                 return Results.ValidationProblem(Problem("title", "Nothing to change."));
@@ -280,6 +375,145 @@ public static class ModerationEndpoints
                 ? Results.Ok(new { listingId = id, edited = changed })
                 : Results.Problem("That listing does not exist or has been deleted.", statusCode: 404);
         }).WithName("AdminEditListing");
+
+        // Photos, on the same audited path as the fields: the admin uploads exactly the way a seller
+        // does - presign, upload, confirm - and every photo action leaves a line in the log.
+        admin.MapPost("/listings/{id:guid}/photos/presign", async (Guid id, PresignPhotoRequest request,
+            HttpContext http, IListingRepository repo, IObjectStorage storage, IConfiguration config,
+            CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } adminId) return Results.Unauthorized();
+            if (!storage.IsConfigured)
+                return Results.Problem("Image storage is not configured on this server.", statusCode: 503);
+
+            var listing = await repo.GetByIdAsync(id, ct);
+            if (listing is null) return Results.NotFound();
+
+            var extension = ImageRules.ExtensionFor(request.ContentType);
+            if (extension is null)
+                return Results.ValidationProblem(Problem("contentType", "Images must be JPEG, PNG or WebP."));
+
+            var maxBytes = config.GetValue("Storage:MaxUploadBytes", 5 * 1024 * 1024);
+            if (request.SizeBytes <= 0) return Results.ValidationProblem(Problem("sizeBytes", "Unknown file size."));
+            if (request.SizeBytes > maxBytes)
+                return Results.ValidationProblem(Problem("sizeBytes",
+                    $"Images must be under {maxBytes / (1024 * 1024)} MB."));
+
+            if (await repo.CountPhotosAsync(id, ct) >= config.GetValue("Storage:MaxPhotosPerListing", 8))
+                return Results.Problem("This listing already has the maximum number of photos.", statusCode: 409);
+
+            var key = $"listings/{id:N}/{Guid.NewGuid():N}{extension}";
+            var lifetime = TimeSpan.FromSeconds(config.GetValue("Storage:UploadUrlTtlSeconds", 900));
+            var upload = storage.CreateUploadUrl(key, request.ContentType!, request.SizeBytes, lifetime);
+
+            return Results.Ok(new PresignPhotoResponse(upload.Url, upload.ObjectKey, storage.PublicUrl(upload.ObjectKey),
+                upload.ExpiresAt));
+        }).WithName("AdminPresignListingPhoto");
+
+        admin.MapPost("/listings/{id:guid}/photos", async (Guid id, ConfirmPhotoRequest request, HttpContext http,
+            IModerationRepository moderation, IListingRepository repo, IObjectStorage storage, IConfiguration config,
+            CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } adminId) return Results.Unauthorized();
+            if (!storage.IsConfigured)
+                return Results.Problem("Image storage is not configured on this server.", statusCode: 503);
+
+            var listing = await repo.GetByIdAsync(id, ct);
+            if (listing is null) return Results.NotFound();
+
+            var key = request.ObjectKey?.Trim();
+            if (string.IsNullOrWhiteSpace(key) || !key.StartsWith($"listings/{id:N}/", StringComparison.Ordinal))
+                return Results.ValidationProblem(Problem("objectKey", "Unknown upload."));
+
+            var stored = await storage.StatAsync(key, ct);
+            if (stored is null) return Results.ValidationProblem(Problem("objectKey", "Upload was not found in storage."));
+
+            if (ImageRules.ExtensionFor(stored.ContentType) is null)
+            {
+                await storage.DeleteAsync(key, ct);
+                return Results.ValidationProblem(Problem("objectKey", "The uploaded file is not a JPEG, PNG or WebP image."));
+            }
+
+            var maxBytes = config.GetValue("Storage:MaxUploadBytes", 5 * 1024 * 1024);
+            if (stored.SizeBytes > maxBytes)
+            {
+                await storage.DeleteAsync(key, ct);
+                return Results.ValidationProblem(Problem("objectKey", "The uploaded file is too large."));
+            }
+
+            var count = await repo.CountPhotosAsync(id, ct);
+            var sortOrder = request.SortOrder ?? (short)(count + 1);
+            var url = storage.PublicUrl(await storage.ServedKeyAsync(key, ct));
+            var photo = await repo.AddPhotoAsync(id, url, sortOrder, ct);
+
+            if (await repo.IsCoverMissingAsync(id, ct)) await repo.SetCoverAsync(id, url, ct);
+
+            await moderation.RecordListingActionAsync(id, adminId, "EDIT_LISTING", "Added a photo.",
+                new { photoId = photo.Id, imageUrl = url }, ct);
+
+            return Results.Created($"/api/listings/{id}/photos/{photo.Id}",
+                new PhotoResponse(photo.Id, photo.ImageUrl, photo.SortOrder));
+        }).WithName("AdminConfirmListingPhoto");
+
+        admin.MapDelete("/listings/{id:guid}/photos/{photoId:guid}", async (Guid id, Guid photoId, HttpContext http,
+            IModerationRepository moderation, IListingRepository repo, IObjectStorage storage,
+            ILoggerFactory logs, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } adminId) return Results.Unauthorized();
+
+            var listing = await repo.GetByIdAsync(id, ct);
+            if (listing is null) return Results.NotFound();
+
+            var photo = (await repo.GetPhotosAsync(id, ct)).FirstOrDefault(item => item.Id == photoId);
+            if (photo is null || !await repo.DeletePhotoAsync(id, photoId, ct)) return Results.NotFound();
+
+            // The row is gone, so the picture goes too: its URL keeps serving the object otherwise.
+            if (storage.IsConfigured && storage.ObjectKeyFromUrl(photo.ImageUrl) is { } key)
+            {
+                try
+                {
+                    await storage.DeleteAsync(key, ct);
+                }
+                catch (Exception cause)
+                {
+                    logs.CreateLogger("Azbakeya.Modules.Moderation.DeletePhoto")
+                        .LogWarning(cause, "The photo row was deleted but its object {Key} was not.", key);
+                }
+            }
+
+            // A cover pointing at the photo that just went is a broken card, so it moves to the
+            // first picture left, or to no picture at all.
+            string? newCover = listing.CoverUrl;
+            if (string.Equals(listing.CoverUrl, photo.ImageUrl, StringComparison.Ordinal))
+            {
+                var remaining = await repo.GetPhotosAsync(id, ct);
+                newCover = remaining.Count > 0 ? remaining[0].ImageUrl : null;
+                await repo.SetCoverAsync(id, newCover, ct);
+            }
+
+            await moderation.RecordListingActionAsync(id, adminId, "EDIT_LISTING", "Removed a photo.",
+                new { photoId, imageUrl = photo.ImageUrl, cover = new { from = listing.CoverUrl, to = newCover } }, ct);
+
+            return Results.NoContent();
+        }).WithName("AdminDeleteListingPhoto");
+
+        admin.MapPost("/listings/{id:guid}/photos/{photoId:guid}/cover", async (Guid id, Guid photoId, HttpContext http,
+            IModerationRepository moderation, IListingRepository repo, CancellationToken ct) =>
+        {
+            if (UserId(http) is not { } adminId) return Results.Unauthorized();
+
+            var listing = await repo.GetByIdAsync(id, ct);
+            if (listing is null) return Results.NotFound();
+
+            var photo = (await repo.GetPhotosAsync(id, ct)).FirstOrDefault(item => item.Id == photoId);
+            if (photo is null) return Results.NotFound();
+
+            await repo.SetCoverAsync(id, photo.ImageUrl, ct);
+            await moderation.RecordListingActionAsync(id, adminId, "EDIT_LISTING", "Made a photo the cover.",
+                new { photoId, cover = new { from = listing.CoverUrl, to = photo.ImageUrl } }, ct);
+
+            return Results.NoContent();
+        }).WithName("AdminSetListingCoverPhoto");
 
         // The console pages through this list a window at a time: `limit` is the window, `offset`
         // how far in it starts. Both are clamped, so a hand-written query cannot ask for everything

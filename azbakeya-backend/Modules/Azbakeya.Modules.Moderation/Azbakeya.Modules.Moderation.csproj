@@ -13,5 +13,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Azbakeya.Application\Azbakeya.Application.csproj" />
     <ProjectReference Include="..\..\src\Azbakeya.Domain\Azbakeya.Domain.csproj" />
+    <!-- The console edits a listing with the seller's own rules and photo pipeline, so the two
+         cannot drift: ListingValidator, ImageRules and the photo contracts come from the catalog. -->
+    <ProjectReference Include="..\Azbakeya.Modules.Catalog\Azbakeya.Modules.Catalog.csproj" />
   </ItemGroup>
 </Project>

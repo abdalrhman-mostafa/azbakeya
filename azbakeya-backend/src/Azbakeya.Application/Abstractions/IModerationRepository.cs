@@ -16,9 +16,33 @@ public sealed record AdminListingSummary(
 
 public sealed record AdminUserDetail(AdminUserSummary User, IReadOnlyList<AdminListingSummary> Listings);
 
-/// <summary>The fields an administrator may change. A null field means "leave it as it is".</summary>
+/// <summary>One photo of a listing, as the console edits it.</summary>
+public sealed record AdminListingPhoto(Guid Id, string ImageUrl, short SortOrder);
+
+/// <summary>
+/// One listing as the console's edit form needs it: every field a seller can set, and the photos.
+/// The summary the user panel lists is deliberately thinner; this is what the form opens on, so an
+/// administrator changes what is really there rather than what a row happened to carry.
+/// </summary>
+public sealed record AdminListingDetail(
+    Guid Id, Guid SellerId, string Title, string Status, string? AuthorText, string? Isbn13, string Language,
+    short GenreId, short GovernorateId, short DistrictId, string ListingType, string Condition,
+    string? Description, decimal? PriceEgp, int Quantity, string? Publisher, string? CoverUrl, string? Edition,
+    int? PageCount, short? PublicationYear, string? WhatsappNumber, string? FacebookUrl,
+    IReadOnlyList<AdminListingPhoto> Photos);
+
+/// <summary>
+/// The fields an administrator may change: every one a seller can set. A null field means "leave it
+/// as it is", which is why a field the admin emptied is named in <paramref name="Clear"/> instead of
+/// sent as null - a patch cannot otherwise tell "clear this" from "did not touch it".
+/// </summary>
 public sealed record AdminListingEdit(
-    string? Title, string? AuthorText, decimal? PriceEgp, string? Condition, int? GenreId, string? Description);
+    string? Title, string? AuthorText, decimal? PriceEgp, string? Condition, int? GenreId, string? Description,
+    string? Isbn13 = null, string? Language = null, int? GovernorateId = null, int? DistrictId = null,
+    string? ListingType = null, int? Quantity = null, string? Publisher = null, string? CoverUrl = null,
+    string? Edition = null, int? PageCount = null, short? PublicationYear = null,
+    string? WhatsappNumber = null, string? FacebookUrl = null,
+    IReadOnlyList<string>? Clear = null);
 
 /// <summary>Every number the console's dashboard shows, each one from its own count.</summary>
 public sealed record AdminStats(
@@ -66,6 +90,16 @@ public interface IModerationRepository
     /// <summary>Applies only the fields that were given, and records the edit with what changed.</summary>
     Task<bool> EditListingAsync(Guid listingId, Guid adminId, AdminListingEdit edit, string reason,
         CancellationToken ct);
+
+    /// <summary>Every field a seller can set, plus the photos, for the console's edit form.</summary>
+    Task<AdminListingDetail?> GetListingForEditAsync(Guid listingId, CancellationToken ct);
+
+    /// <summary>
+    /// One audited line for a change to a listing that is not a field edit - a photo added, removed
+    /// or made the cover - so the photo path lands in the same log as everything else.
+    /// </summary>
+    Task RecordListingActionAsync(Guid listingId, Guid adminId, string actionType, string reason,
+        object? details, CancellationToken ct);
 
     Task<IReadOnlyList<AdminUserSummary>> SearchUsersAsync(string? query, int limit, int offset, CancellationToken ct);
     Task<AdminUserDetail?> GetUserAsync(Guid userId, CancellationToken ct);

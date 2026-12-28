@@ -56,6 +56,25 @@ public sealed class NotificationRepository : INotificationRepository
             """, new { userId });
     }
 
+    public async Task WriteAsync(IReadOnlyList<NotificationMessage> messages, CancellationToken ct)
+    {
+        if (messages.Count == 0) return;
+
+        using var db = await _factory.OpenAsync(ct);
+        foreach (var message in messages)
+        {
+            // The same statement the transactional writer runs, with its own connection: it honours
+            // the recipient's in-app switch, and a missing preferences row means the defaults, which
+            // are on.
+            await db.ExecuteAsync("""
+                insert into notifications.notifications
+                    (recipient_id, type, title_en, title_ar, body_en, body_ar, entity_type, entity_id)
+                select @RecipientId, @Type, @TitleEn, @TitleAr, @BodyEn, @BodyAr, @EntityType, @EntityId
+                 where coalesce((select in_app_enabled from notifications.preferences where user_id = @RecipientId), true)
+                """, message);
+        }
+    }
+
     public async Task<NotificationPreferences> GetPreferencesAsync(Guid userId, CancellationToken ct)
     {
         using var db = await _factory.OpenAsync(ct);

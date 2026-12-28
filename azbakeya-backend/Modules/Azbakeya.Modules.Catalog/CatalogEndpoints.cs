@@ -381,6 +381,16 @@ public static class CatalogEndpoints
             {
                 try { await notices.PublishedAsync(updated, ct); }
                 catch { /* a notice never fails the change it describes */ }
+
+                // And the administrators hear about a listing that went up with a hole in it, once
+                // per listing, with what is wrong named. Claimed on the listing, so publishing,
+                // editing and publishing again does not ask a second time.
+                var reasons = NeedsLook.Reasons(updated, await repo.CountPhotosAsync(id, ct));
+                if (reasons.Count > 0)
+                {
+                    try { await notices.ListingNeedsLookAsync(updated, reasons, ct); }
+                    catch { /* a notice never fails the change it describes */ }
+                }
             }
             return Results.Ok(new { listing = ListingMapper.ToResponse(updated!, await repo.GetPhotosAsync(id, ct)) });
         }).RequireAuthorization(Policies.VerifiedEmail).WithName("ChangeListingStatus");
@@ -767,7 +777,7 @@ public static class CatalogEndpoints
     }
 }
 
-internal static class ImageRules
+public static class ImageRules
 {
     private static readonly Dictionary<string, string> Allowed = new(StringComparer.OrdinalIgnoreCase)
     {

@@ -79,12 +79,15 @@ export async function uploadListingPhoto(
   file: File,
   sortOrder: number,
   onProgress: (percent: number) => void = () => {},
+  // The same three steps, on the console's own paths: an administrator uploads a photo for a
+  // listing that is not theirs, and the moderation routes are the ones that allow that.
+  basePath: string = `/api/listings/${listingId}`,
 ): Promise<UploadedPhoto> {
   const contentType = file.type || "image/jpeg";
 
   let ticket: PresignResponse;
   try {
-    ticket = await apiMutate<PresignResponse>(`/api/listings/${listingId}/photos/presign`, "POST", {
+    ticket = await apiMutate<PresignResponse>(`${basePath}/photos/presign`, "POST", {
       contentType,
       sizeBytes: file.size,
     });
@@ -99,7 +102,7 @@ export async function uploadListingPhoto(
   await putFile(ticket.uploadUrl, file, contentType, onProgress);
 
   try {
-    return await apiMutate<UploadedPhoto>(`/api/listings/${listingId}/photos`, "POST", {
+    return await apiMutate<UploadedPhoto>(`${basePath}/photos`, "POST", {
       objectKey: ticket.objectKey,
       sortOrder,
     });

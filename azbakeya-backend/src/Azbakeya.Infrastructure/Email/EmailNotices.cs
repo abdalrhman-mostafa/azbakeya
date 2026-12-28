@@ -28,6 +28,7 @@ public sealed class EmailNotices : INotices
     public const string NewMessage = "message-first-unread";
     public const string ReservationReceived = "reservation-received";
     public const string ReservationSoldElsewhere = "reservation-sold-elsewhere";
+    public const string ListingNeedsLook = "listing-needs-look";
 
     private readonly IEmailSender _email;
     private readonly IUserRepository _users;
@@ -197,6 +198,49 @@ public sealed class EmailNotices : INotices
             "افتح العرض");
 
         await SendAsync(ReservationSoldElsewhere, buyer.Email, copy, ct);
+    }
+
+    /// <summary>
+    /// A listing went live that a moderator should look at. The claim is the listing, so the whole
+    /// roster hears about it once and a listing that is published again does not ask again.
+    ///
+    /// The administrators are the recipients, not the seller: the seller is not told their listing
+    /// looks thin, and nothing about this reaches a buyer. The console is an English surface, so the
+    /// mail is English for every administrator; the in-app row says the same thing in both columns,
+    /// which is what the bell shows an administrator reading in either language.
+    /// </summary>
+    public async Task ListingNeedsLookAsync(Listing listing, IReadOnlyList<string> reasons, CancellationToken ct)
+    {
+        if (reasons.Count == 0) return;
+        if (!await _gate.ClaimAsync(ListingNeedsLook, listing.Id, ct)) return;
+
+        var admins = await _users.ListActiveAdminsAsync(ct);
+        if (admins.Count == 0) return;
+
+        var named = !string.IsNullOrWhiteSpace(listing.Title);
+        var what = named ? $"“{listing.Title.Trim()}”" : "A listing with no title";
+        var because = string.Join(" and ", reasons);
+
+        var subject = "A new listing needs a look";
+        var body = $"{what} went live with {because}. Open it in the console and fix it, or take it down.";
+
+        var rows = admins.Select(admin => new NotificationMessage(
+            admin.Id, "LISTING_NEEDS_LOOK", subject, subject, body, body, "listing", listing.Id)).ToList();
+        try { await _notifications.WriteAsync(rows, ct); }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "The in-app alert for listing {ListingId} was not written.", listing.Id);
+        }
+
+        var copy = EmailCopy.Build("en", subject, body, subject, body,
+            "Open the console", EmailCopy.Link(Site, "en", "/admin"), "Open the console");
+
+        foreach (var admin in admins)
+        {
+            if (admin.Email is null) continue;
+            if (!await WantsEmailAsync(admin.Id, ct)) continue;
+            await SendAsync(ListingNeedsLook, admin.Email, copy, ct);
+        }
     }
 
     /// <summary>

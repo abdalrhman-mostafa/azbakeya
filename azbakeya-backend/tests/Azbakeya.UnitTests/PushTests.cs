@@ -162,6 +162,9 @@ public sealed class PushNotifierTests
 
         public List<Guid> Deleted { get; } = new();
 
+        public Task WriteAsync(IReadOnlyList<NotificationMessage> messages, CancellationToken ct) =>
+            throw new NotSupportedException();
+
         public Task<NotificationPreferences> GetPreferencesAsync(Guid userId, CancellationToken ct) =>
             Task.FromResult(new NotificationPreferences(true, _pushEnabled, true, false));
 
@@ -207,6 +210,9 @@ public sealed class PushNotifierTests
 
         public Task<User?> FindByIdAsync(Guid id, CancellationToken ct) =>
             Task.FromResult<User?>(id == _user.Id ? _user : null);
+
+        public Task<IReadOnlyList<User>> ListActiveAdminsAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<User>>(Array.Empty<User>());
 
         public Task<User?> FindByEmailAsync(string email, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> EmailExistsAsync(string email, CancellationToken ct) => throw new NotSupportedException();

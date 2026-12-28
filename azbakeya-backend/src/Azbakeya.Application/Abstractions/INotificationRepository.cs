@@ -19,6 +19,13 @@ public interface INotificationRepository
         int page, int pageSize, CancellationToken ct);
     Task<bool> MarkReadAsync(Guid userId, Guid notificationId, CancellationToken ct);
     Task<int> MarkAllReadAsync(Guid userId, CancellationToken ct);
+    /// <summary>
+    /// Writes notification rows outside a caller's transaction, for a notice that is not part of a
+    /// state change of the recipient's own (an alert to every administrator, say). Honours each
+    /// recipient's in-app switch, the same way the transactional writer does.
+    /// </summary>
+    Task WriteAsync(IReadOnlyList<NotificationMessage> messages, CancellationToken ct);
+
     Task<NotificationPreferences> GetPreferencesAsync(Guid userId, CancellationToken ct);
     Task<NotificationPreferences> SavePreferencesAsync(Guid userId, NotificationPreferences preferences, CancellationToken ct);
     /// <summary>

@@ -1,4 +1,5 @@
 using Azbakeya.Application.Abstractions;
+using Azbakeya.Domain.Catalog;
 using Azbakeya.Domain.Users;
 using Azbakeya.Infrastructure.Email;
 using Microsoft.Extensions.Logging;
@@ -77,6 +78,37 @@ public class EmailNoticeTests
         Assert.Contains(harness.Logger.Entries, e => e.Level == LogLevel.Warning);
     }
 
+    [Fact]
+    public async Task Every_Administrator_Hears_About_A_Listing_That_Needs_A_Look_Once()
+    {
+        var harness = new NeedsLookHarness();
+
+        var listing = NeedsLookHarness.BareListing();
+        await harness.Notices.ListingNeedsLookAsync(listing, new[] { "no title" }, CancellationToken.None);
+        // The claim is the listing: publishing it again does not ask a second time.
+        await harness.Notices.ListingNeedsLookAsync(listing, new[] { "no title" }, CancellationToken.None);
+
+        Assert.Equal(2, harness.Sender.Sent.Count);
+        Assert.Contains(harness.Sender.Sent, mail => mail.To == "one@example.com");
+        Assert.Contains(harness.Sender.Sent, mail => mail.To == "two@example.com");
+        var inApp = Assert.Single(harness.Notifications.Written);
+        Assert.Equal(2, inApp.Count);
+        Assert.All(inApp, row => Assert.Equal(listing.Id, row.EntityId));
+        Assert.All(inApp, row => Assert.Contains("no title", row.BodyEn));
+    }
+
+    [Fact]
+    public async Task An_Administrator_Who_Turned_Email_Off_Still_Gets_The_In_App_Alert()
+    {
+        var harness = new NeedsLookHarness(emailEnabled: false);
+
+        await harness.Notices.ListingNeedsLookAsync(NeedsLookHarness.BareListing(), new[] { "no photo" },
+            CancellationToken.None);
+
+        Assert.Empty(harness.Sender.Sent);
+        Assert.Single(harness.Notifications.Written);
+    }
+
     private sealed class Harness
     {
         public Harness(bool emailEnabled, Exception? sendThrows, bool preferenceReadThrows = false)
@@ -141,6 +173,9 @@ public class EmailNoticeTests
             _throws = throws;
         }
 
+        public Task WriteAsync(IReadOnlyList<NotificationMessage> messages, CancellationToken ct) =>
+            throw new NotSupportedException();
+
         public Task<NotificationPreferences> GetPreferencesAsync(Guid userId, CancellationToken ct) =>
             _throws
                 ? throw new InvalidOperationException("preferences are unreachable")
@@ -170,6 +205,153 @@ public class EmailNoticeTests
             throw new NotSupportedException();
     }
 
+    private sealed class NeedsLookHarness
+    {
+        public NeedsLookHarness(bool emailEnabled = true)
+        {
+            Sender = new RecordingSender(null);
+            Notifications = new RecordingNotifications(emailEnabled);
+            Notices = new EmailNotices(
+                Sender,
+                new AdminRoster(),
+                new RecordingGate(),
+                Notifications,
+                Options.Create(new EmailOptions()));
+        }
+
+        public EmailNotices Notices { get; }
+        public RecordingSender Sender { get; }
+        public RecordingNotifications Notifications { get; }
+
+        public static Listing BareListing() => new()
+        {
+            Id = Guid.Parse("44444444-4444-4444-4444-444444444444"),
+            SellerId = Guid.Parse("55555555-5555-5555-5555-555555555555"),
+            Title = "",
+            Language = "ar",
+            GenreId = 1,
+            GovernorateId = 1,
+            DistrictId = 1,
+            ListingType = ListingType.SALE,
+            Condition = ListingCondition.GOOD,
+            Quantity = 1,
+            SellerType = SellerType.INDIVIDUAL,
+            SourceMethod = SourceMethod.PHOTO_MANUAL,
+            Status = ListingStatus.ACTIVE,
+            CreatedAt = DateTimeOffset.UnixEpoch,
+            UpdatedAt = DateTimeOffset.UnixEpoch
+        };
+    }
+
+    private sealed class RecordingNotifications : INotificationRepository
+    {
+        private readonly bool _emailEnabled;
+
+        public RecordingNotifications(bool emailEnabled) => _emailEnabled = emailEnabled;
+
+        public List<IReadOnlyList<NotificationMessage>> Written { get; } = new();
+
+        public Task WriteAsync(IReadOnlyList<NotificationMessage> messages, CancellationToken ct)
+        {
+            Written.Add(messages);
+            return Task.CompletedTask;
+        }
+
+        public Task<NotificationPreferences> GetPreferencesAsync(Guid userId, CancellationToken ct) =>
+            Task.FromResult(new NotificationPreferences(true, true, _emailEnabled, false));
+
+        public Task<(IReadOnlyList<NotificationItem> Items, int Total, int Unread)> ListAsync(Guid userId,
+            bool unreadOnly, int page, int pageSize, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<bool> MarkReadAsync(Guid userId, Guid notificationId, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<int> MarkAllReadAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<NotificationPreferences> SavePreferencesAsync(Guid userId, NotificationPreferences preferences,
+            CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<Guid?> SavePushTokenAsync(Guid userId, string platform, string deviceToken, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DeletePushTokenAsync(Guid userId, string deviceToken, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PushTokenRecord>> ListPushTokensAsync(Guid userId, string platform,
+            CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<bool> DeletePushTokenByIdAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private sealed class AdminRoster : IUserRepository
+    {
+        private static readonly IReadOnlyList<User> Admins = new[]
+        {
+            new User
+            {
+                Id = Guid.Parse("66666666-6666-6666-6666-666666666666"),
+                FullName = "One",
+                Email = "one@example.com",
+                AccountType = AccountType.ADMIN,
+                AccountStatus = AccountStatus.ACTIVE
+            },
+            new User
+            {
+                Id = Guid.Parse("77777777-7777-7777-7777-777777777777"),
+                FullName = "Two",
+                Email = "two@example.com",
+                AccountType = AccountType.ADMIN,
+                AccountStatus = AccountStatus.ACTIVE
+            }
+        };
+
+        public Task<IReadOnlyList<User>> ListActiveAdminsAsync(CancellationToken ct) => Task.FromResult(Admins);
+
+        public Task<User?> FindByIdAsync(Guid id, CancellationToken ct) =>
+            Task.FromResult(Admins.FirstOrDefault(admin => admin.Id == id));
+
+        public Task<User?> FindByEmailAsync(string email, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> EmailExistsAsync(string email, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> PhoneExistsAsync(string phone, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Guid> CreateAsync(NewUser user, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task UpdateProfileAsync(Guid userId, string fullName, string? whatsapp, string? facebook,
+            string? instagram, short? districtId, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task CreateBookstoreProfileAsync(Guid userId, string storeName, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<PublicUserProfile?> FindPublicProfileAsync(Guid id, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<bool> SetEmailVerifiedAsync(Guid userId, DateTimeOffset verifiedAt, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<bool> SetPreferredLanguageAsync(Guid userId, string language, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task CompleteOnboardingAsync(Guid userId, string? phone, short? districtId, DateTimeOffset now,
+            CancellationToken ct) => throw new NotSupportedException();
+
+        public Task SkipOnboardingAsync(Guid userId, DateTimeOffset now, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<bool> SetSellingAccountTypeAsync(Guid userId, AccountType accountType, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<bool> SetPasswordHashAsync(Guid userId, string passwordHash, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<GoogleLinkResult> LinkOrCreateGoogleUserAsync(GoogleUserInfo identity, DateTimeOffset now,
+            CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<bool> CloseAccountAsync(Guid userId, DateTimeOffset now, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<Dictionary<string, object>?> ExportAsync(Guid userId, CancellationToken ct) =>
+            throw new NotSupportedException();
+    }
+
     private sealed class SingleUserRepository : IUserRepository
     {
         private readonly User _user;
@@ -178,6 +360,9 @@ public class EmailNoticeTests
 
         public Task<User?> FindByIdAsync(Guid id, CancellationToken ct) =>
             Task.FromResult<User?>(id == _user.Id ? _user : null);
+
+        public Task<IReadOnlyList<User>> ListActiveAdminsAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<User>>(Array.Empty<User>());
 
         public Task<User?> FindByEmailAsync(string email, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> EmailExistsAsync(string email, CancellationToken ct) => throw new NotSupportedException();

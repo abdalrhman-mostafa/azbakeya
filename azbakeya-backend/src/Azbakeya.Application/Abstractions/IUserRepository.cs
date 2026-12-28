@@ -84,4 +84,10 @@ public interface IUserRepository
     /// with its branches. Null when the account does not exist.
     /// </summary>
     Task<Dictionary<string, object>?> ExportAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>
+    /// Every active administrator, for the alerts only an administrator can act on. Deleted and
+    /// banned accounts are not in it: they cannot open the console, so a notice to them is noise.
+    /// </summary>
+    Task<IReadOnlyList<User>> ListActiveAdminsAsync(CancellationToken ct);
 }

@@ -26,4 +26,11 @@ public interface INotices
     /// </summary>
     Task ReservationSoldElsewhereAsync(Guid reservationId, Guid buyerId, Guid listingId, string listingTitle,
         CancellationToken ct);
+
+    /// <summary>
+    /// A listing went live that a moderator should look at: no title, no photo, or both. Sent to
+    /// every active administrator once per listing - the claim is the listing, so a listing that is
+    /// published, edited and published again does not ask twice - and it never fails the publish.
+    /// </summary>
+    Task ListingNeedsLookAsync(Listing listing, IReadOnlyList<string> reasons, CancellationToken ct);
 }
