@@ -163,6 +163,12 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
     {
         var jobs = Jobs();
 
+        // Publishing a book writes an event, so every other test that publishes one - in this class
+        // or running beside it - leaves a row here. The drain takes a batch at a time, so whatever
+        // is already pending is cleared first: this test needs its own two rows inside the batch it
+        // reads, not behind a queue of other tests' publications.
+        await DrainBacklogAsync(jobs);
+
         // This test makes its own events rather than leaning on the table being empty. Every test in
         // this project shares one database, so "the outbox is empty right now" is a fact about the
         // other tests, not a fixture this one can depend on.
@@ -202,6 +208,16 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
                 "select count(*) from core.outbox_events where id = @id and status = 'PENDING'",
                 new { id });
             Assert.Equal(0L, still);
+        }
+    }
+
+    /// <summary>Whatever is already pending, drained in batches until there is nothing left.</summary>
+    private static async Task DrainBacklogAsync(WorkerJobs jobs)
+    {
+        for (var pass = 0; pass < 20; pass++)
+        {
+            if ((await PendingIdsAsync()).Count == 0) return;
+            await jobs.ProcessOutboxAsync(CancellationToken.None);
         }
     }
 
@@ -348,6 +364,68 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
         };
         blocked.Headers.Add("X-CSRF-Token", await CsrfAsync(anonymous));
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.SendAsync(blocked)).StatusCode);
+    }
+
+    /// <summary>
+    /// Publishing writes the event the followers are told about, with the shop and the book in it.
+    ///
+    /// Read on its own rather than by draining the outbox: the outbox is one table for the whole
+    /// database, so a drain here also takes every other test class's events. What belongs to this
+    /// test is the row the publish writes, and that is what it reads - then removes, so the queue
+    /// other tests drain does not grow by one per run.
+    /// </summary>
+    [Fact]
+    public async Task Publishing_A_Book_Writes_The_Event_The_Shops_Followers_Hear_About()
+    {
+        var (shop, shopId) = await ShopAsync(_factory);
+        var listingId = await ListingAsync(shop, "كتاب للمتابعين", "SALE");
+
+        var payload = await ScalarAsync<string>("""
+            select payload::text from core.outbox_events
+             where event_type = 'listing.published' and aggregate_id = @listingId
+            """, new { listingId });
+        Assert.NotNull(payload);
+
+        using var document = JsonDocument.Parse(payload!);
+        Assert.Equal(shopId, Guid.Parse(document.RootElement.GetProperty("sellerId").GetString()!));
+        Assert.Equal(listingId, Guid.Parse(document.RootElement.GetProperty("listingId").GetString()!));
+        Assert.Equal("كتاب للمتابعين", document.RootElement.GetProperty("title").GetString());
+
+        await ExecuteAsync("""
+            delete from core.outbox_events
+             where event_type = 'listing.published' and aggregate_id = @listingId
+            """, new { listingId });
+    }
+
+    /// <summary>
+    /// Who the notice is for: the readers who follow the shop, minus the ones who turned the new-book
+    /// switch off. A reader with no preferences row has never touched a switch and is on, because
+    /// following the shop is what asked for the notice.
+    ///
+    /// The list is read straight from the repository rather than by sending a notice, because the
+    /// recipients are the whole rule: everything after it is one row and one push per name on it.
+    /// </summary>
+    [Fact]
+    public async Task Only_Followers_Who_Left_The_New_Book_Switch_On_Are_Listed()
+    {
+        var (_, shopId) = await ShopAsync(_factory);
+        var (reader, readerId) = await ReaderAsync(_factory);
+        var (quiet, quietId) = await ReaderAsync(_factory);
+        await ReaderAsync(_factory); // never follows the shop
+
+        await FollowAsync(reader, shopId);
+        await FollowAsync(quiet, shopId);
+        await ExecuteAsync("""
+            insert into notifications.preferences (user_id, new_listing_enabled)
+            values (@quietId, false)
+            on conflict (user_id) do update set new_listing_enabled = false
+            """, new { quietId });
+
+        var config = Configuration();
+        var stores = new BookstoreRepository(new NpgsqlConnectionFactory(config), config);
+        var listed = await stores.ListNewBookFollowersAsync(shopId, CancellationToken.None);
+
+        Assert.Equal(new[] { readerId }, listed.ToArray());
     }
 
     /* ------------------------------------------------- the shop's followers, end to end */
