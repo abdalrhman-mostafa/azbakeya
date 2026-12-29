@@ -69,6 +69,7 @@ public sealed class BulkImportService
     private readonly IBookstoreRepository _bookstores;
     private readonly IConfiguration _config;
     private readonly IObjectStorage _storage;
+    private readonly IOutboxWriter _outbox;
 
     public BulkImportService(
         IListingRepository listings,
@@ -76,7 +77,8 @@ public sealed class BulkImportService
         ILocationRepository locations,
         IBookstoreRepository bookstores,
         IConfiguration config,
-        IObjectStorage storage)
+        IObjectStorage storage,
+        IOutboxWriter outbox)
     {
         _listings = listings;
         _catalog = catalog;
@@ -84,6 +86,7 @@ public sealed class BulkImportService
         _bookstores = bookstores;
         _config = config;
         _storage = storage;
+        _outbox = outbox;
     }
 
     public async Task<BulkReport> ValidateAsync(Guid sellerId, string accountType,
@@ -248,6 +251,20 @@ public sealed class BulkImportService
         catch
         {
             // The listings are already committed; a missing audit row must not fail the import.
+        }
+
+        // The shop's followers hear about the batch once, not once per row: a sheet of forty-five
+        // books is one shelf arriving, and forty-five pushes for it is how a reader ends up turning
+        // the notice off. The event is written, not sent: the worker fans it out, so an import of
+        // five hundred books answers as soon as the rows are in.
+        try
+        {
+            await _outbox.PublishAsync(OutboxEventTypes.ListingsImported, "bookstore", sellerId,
+                new { sellerId, count = ids.Count }, ct);
+        }
+        catch
+        {
+            // The books are on the shelf; the notice is a courtesy and is not retried.
         }
 
         return (report, new BulkCommitResult(jobId, ids.Count));

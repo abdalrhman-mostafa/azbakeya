@@ -30,6 +30,10 @@ builder.Services.AddSingleton<INotices, EmailNotices>();
 builder.Services.AddSingleton<IPushSender, WebPushSender>();
 builder.Services.AddSingleton<IPushNotifier, PushNotifier>();
 builder.Services.AddSingleton<IReservationRepository, ReservationRepository>();
+// The follower notices are delivered here rather than in the request that caused them, so the
+// worker needs the two things that read a shop and its followers.
+builder.Services.AddSingleton<IBookstoreRepository, BookstoreRepository>();
+builder.Services.AddSingleton<IFollowerNotices, Azbakeya.Infrastructure.Notify.FollowerNotices>();
 
 builder.Services.AddSingleton<WorkerJobs>();
 builder.Services.AddSingleton<WorkerRunner>();

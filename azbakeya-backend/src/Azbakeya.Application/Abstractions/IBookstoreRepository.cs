@@ -89,9 +89,15 @@ public interface IBookstoreRepository
     /// </summary>
     Task<FollowState> UnfollowAsync(Guid bookstoreId, Guid followerId, CancellationToken ct);
 
+    /// <summary>
+    /// The readers who should hear that this shop listed something: everyone following it who has
+    /// not turned the new-book switch off. A reader with no preferences row has never touched a
+    /// switch, and the default is on, which is what following the shop meant.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListNewBookFollowersAsync(Guid bookstoreId, CancellationToken ct);
+
     /// <summary>The plan a store is on right now, with the day it ends, or null when it has none.</summary>
     Task<StorePlan?> GetActivePlanAsync(Guid userId, CancellationToken ct);
-
     /// <summary>
     /// Puts a store on a plan from today for a number of days, replacing whatever it was on.
     /// This is the seam a payment provider plugs into: a checkout that succeeds writes this row.

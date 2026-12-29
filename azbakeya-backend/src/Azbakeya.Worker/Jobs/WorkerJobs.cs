@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Infrastructure.Database;
 using Azbakeya.Infrastructure.Storage;
@@ -23,14 +24,16 @@ public sealed class WorkerJobs
     private readonly IObjectStorage _storage;
     private readonly ILogger<WorkerJobs> _logger;
     private readonly IReservationRepository? _reservations;
+    private readonly IFollowerNotices? _followers;
 
     public WorkerJobs(IDbConnectionFactory factory, IObjectStorage storage, ILogger<WorkerJobs>? logger = null,
-        IReservationRepository? reservations = null)
+        IReservationRepository? reservations = null, IFollowerNotices? followers = null)
     {
         _factory = factory;
         _storage = storage;
         _logger = logger ?? NullLogger<WorkerJobs>.Instance;
         _reservations = reservations;
+        _followers = followers;
     }
 
     /// <summary>ACTIVE listings whose expiry has passed become EXPIRED.</summary>
@@ -83,7 +86,8 @@ public sealed class WorkerJobs
         using var tx = db.BeginTransaction();
 
         var events = (await db.QueryAsync<OutboxRow>("""
-            select id as Id, event_type as EventType, aggregate_type as AggregateType, aggregate_id as AggregateId
+            select id as Id, event_type as EventType, aggregate_type as AggregateType, aggregate_id as AggregateId,
+                   payload::text as Payload
               from core.outbox_events
              where status = 'PENDING' and processed_at is null
              order by id
@@ -97,8 +101,22 @@ public sealed class WorkerJobs
             return new JobResult("process-outbox", 0, "no pending events");
         }
 
-        var handledIds = events.Where(e => HandledEventTypes.Contains(e.EventType)).Select(e => e.Id).ToArray();
-        var skipped = events.Where(e => !HandledEventTypes.Contains(e.EventType)).ToList();
+        // The follower events are claimed here, inside the same transaction that holds their rows,
+        // and delivered after it commits. The claim is what makes a redelivery impossible: a worker
+        // that crashes between the two loses that one notice and says so in the log, which is the
+        // price of never sending a shop's followers the same book twice. The writes themselves are
+        // refreshes keyed on (recipient, type, entity), so even a hand-run delivery cannot stack a
+        // second unread row on top of the first.
+        var followerEvents = events
+            .Where(e => FollowerEventTypes.Contains(e.EventType))
+            .ToList();
+
+        var handledIds = events
+            .Where(e => HandledEventTypes.Contains(e.EventType) || FollowerEventTypes.Contains(e.EventType))
+            .Select(e => e.Id)
+            .ToArray();
+        var skipped = events.Where(e => !HandledEventTypes.Contains(e.EventType)
+                                        && !FollowerEventTypes.Contains(e.EventType)).ToList();
         var skippedIds = skipped.Select(e => e.Id).ToArray();
 
         if (handledIds.Length > 0)
@@ -128,17 +146,97 @@ public sealed class WorkerJobs
                 skippedIds.Length, types);
         }
 
+        var delivered = 0;
+        var undelivered = 0;
+        if (followerEvents.Count > 0)
+        {
+            if (_followers is null)
+            {
+                // The host has no follower notice service wired: the events are already claimed, so
+                // say so loudly rather than pretend they went out.
+                _logger.LogError("process-outbox claimed {Count} follower event(s) but this host has no follower " +
+                                 "notice service; nothing was delivered.", followerEvents.Count);
+                undelivered = followerEvents.Count;
+            }
+            else
+            {
+                foreach (var row in followerEvents)
+                {
+                    try
+                    {
+                        await DeliverFollowerEventAsync(_followers, row, ct);
+                        delivered++;
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        undelivered++;
+                        _logger.LogError(ex, "process-outbox could not deliver {EventType} for {AggregateId}.",
+                            row.EventType, row.AggregateId);
+                    }
+                }
+            }
+        }
+
+        var note = new List<string>();
+        if (skippedIds.Length > 0) note.Add($"{skippedIds.Length} skipped (no delivery handler yet)");
+        if (delivered > 0) note.Add($"{delivered} follower notice(s) sent");
+        if (undelivered > 0) note.Add($"{undelivered} follower notice(s) failed");
+
         return new JobResult(
             "process-outbox",
             handledIds.Length,
-            skippedIds.Length == 0 ? null : $"{skippedIds.Length} skipped (no delivery handler yet)",
+            note.Count == 0 ? null : string.Join(", ", note),
             Skipped: skippedIds.Length);
+    }
+
+    /// <summary>
+    /// One follower event, delivered. The payload is what the request wrote: the seller, the book
+    /// (or how many books an import brought), and the title the notice quotes.
+    /// </summary>
+    private static async Task DeliverFollowerEventAsync(IFollowerNotices followers, OutboxRow row,
+        CancellationToken ct)
+    {
+        if (row.EventType == OutboxEventTypes.ListingPublished && row.AggregateId is null)
+            throw new InvalidOperationException("A listing.published event has no listing id.");
+
+        using var payload = JsonDocument.Parse(string.IsNullOrWhiteSpace(row.Payload) ? "{}" : row.Payload);
+
+        if (!payload.RootElement.TryGetProperty("sellerId", out var sellerElement)
+            || !Guid.TryParse(sellerElement.GetString(), out var sellerId))
+            throw new InvalidOperationException($"An event of type {row.EventType} has no seller id in its payload.");
+
+        switch (row.EventType)
+        {
+            case OutboxEventTypes.ListingPublished:
+                var title = payload.RootElement.TryGetProperty("title", out var name) ? name.GetString() ?? "" : "";
+                await followers.ListingPublishedAsync(sellerId, row.AggregateId!.Value, title, ct);
+                break;
+
+            case OutboxEventTypes.ListingsImported:
+                var count = payload.RootElement.TryGetProperty("count", out var number) && number.TryGetInt32(out var value)
+                    ? value
+                    : 0;
+                await followers.ListingsImportedAsync(sellerId, count, ct);
+                break;
+        }
     }
 
     /// <summary>
     /// Event types the worker knows how to act on. Push and email delivery are deliberately absent:
     /// no provider is integrated, so those events are marked SKIPPED (never PROCESSED) with a warning.
     /// </summary>
+    /// <summary>
+    /// The events that reach a shop's followers. They are delivered by this worker rather than in
+    /// the request that caused them: a shop with two thousand followers must not make the seller
+    /// wait while two thousand rows and pushes go out, and a slow push service must never be the
+    /// reason publishing a book fails.
+    /// </summary>
+    private static readonly HashSet<string> FollowerEventTypes = new(StringComparer.Ordinal)
+    {
+        OutboxEventTypes.ListingPublished,
+        OutboxEventTypes.ListingsImported
+    };
+
     private static readonly HashSet<string> HandledEventTypes = new(StringComparer.Ordinal)
     {
         "exchange.proposal.created",
@@ -363,5 +461,6 @@ public sealed class WorkerJobs
         public string EventType { get; init; } = string.Empty;
         public string AggregateType { get; init; } = string.Empty;
         public Guid? AggregateId { get; init; }
+        public string Payload { get; init; } = "{}";
     }
 }

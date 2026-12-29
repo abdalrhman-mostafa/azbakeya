@@ -46,10 +46,18 @@ function readPayload(event) {
 
   if (!data || typeof data !== "object") return fallback;
 
-  const title = typeof data.title === "string" && data.title.trim() ? data.title.trim() : fallback.title;
-  const body = typeof data.body === "string" && data.body.trim() ? data.body.trim() : fallback.body;
-  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : fallback.url;
-  const tag = typeof data.tag === "string" && data.tag ? data.tag : undefined;
+  // Both casings: the API sends camelCase, and an older build of it sent PascalCase. Reading only
+  // one of the two is what turned every notification into the generic fallback text.
+  const pick = (lower, upper) => {
+    if (typeof data[lower] === "string" && data[lower].trim()) return data[lower].trim();
+    if (typeof data[upper] === "string" && data[upper].trim()) return data[upper].trim();
+    return "";
+  };
+
+  const title = pick("title", "Title") || fallback.title;
+  const body = pick("body", "Body") || fallback.body;
+  const url = pick("url", "Url").startsWith("/") ? pick("url", "Url") : fallback.url;
+  const tag = pick("tag", "Tag") || undefined;
   return { title, body, url, tag };
 }
 

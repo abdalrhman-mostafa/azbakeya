@@ -63,6 +63,9 @@ const KINDS: Record<string, NotificationKind> = {
   RESERVATION_EXPIRED: "reservation",
   RESERVATION_SOLD_ELSEWHERE: "reservation",
   RESERVATION_CANCELLED: "reservation",
+  // A new book from a followed shop, and a batch of them from one import.
+  NEW_LISTING: "listing-status",
+  NEW_LISTINGS: "listing-status",
 };
 
 const HREFS: Record<string, string> = {
@@ -99,6 +102,10 @@ function hrefFor(item: ApiNotification): string {
   if (item.type === "MESSAGE" && item.entityId) return `/messages?c=${item.entityId}`;
   // A reservation notice is about one book, and the panel that answers it is on that book's page.
   if (item.type.startsWith("RESERVATION_") && item.entityId) return `/books/${item.entityId}`;
+  // A new book opens the book itself. A batch of them is about the shop, so it opens the shop,
+  // where the reader sees every book that arrived.
+  if (item.type === "NEW_LISTING" && item.entityId) return `/books/${item.entityId}`;
+  if (item.type === "NEW_LISTINGS" && item.entityId) return `/sellers/${item.entityId}`;
   return HREFS[item.type] ?? "/notifications";
 }
 
