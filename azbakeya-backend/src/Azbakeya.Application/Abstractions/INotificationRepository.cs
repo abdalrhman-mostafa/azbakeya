@@ -5,7 +5,10 @@ public sealed record NotificationItem(
     string? EntityType, Guid? EntityId, DateTimeOffset? ReadAt, DateTimeOffset CreatedAt);
 
 public sealed record NotificationPreferences(
-    bool InAppEnabled, bool PushEnabled, bool EmailEnabled, bool WhatsappAlertsEnabled);
+    bool InAppEnabled, bool PushEnabled, bool EmailEnabled, bool WhatsappAlertsEnabled,
+    // Its own switch: following a shop is what asks for a new-book notice, and this is the one
+    // place to say "the bell, yes; every book a shop adds, no".
+    bool NewListingEnabled = true);
 
 /// <summary>
 /// One registered device. <see cref="DeviceToken"/> is the browser's serialised PushSubscription

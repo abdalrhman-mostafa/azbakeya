@@ -19,6 +19,8 @@ interface Preferences {
   pushEnabled: boolean;
   emailEnabled: boolean;
   whatsappAlertsEnabled: boolean;
+  /** A new book from a shop this reader follows. Its own switch: the follow is the choice. */
+  newListingEnabled: boolean;
 }
 
 type SaveState = "idle" | "saving" | "saved" | "failed";
@@ -53,6 +55,7 @@ export function NotificationPreferences({ pushAvailable = true }: { pushAvailabl
           pushEnabled: next.pushEnabled,
           emailEnabled: next.emailEnabled,
           whatsappAlertsEnabled: next.whatsappAlertsEnabled,
+          newListingEnabled: next.newListingEnabled,
         });
         setState("saved");
       } catch {
@@ -89,6 +92,13 @@ export function NotificationPreferences({ pushAvailable = true }: { pushAvailabl
             unavailable
           />
         )}
+        <Row
+          label={t(locale, "prefs.newListing")}
+          hint={t(locale, "prefs.newListingHint")}
+          on={preferences.newListingEnabled}
+          onToggle={() => void save({ newListingEnabled: !preferences.newListingEnabled })}
+          divided
+        />
         <Row
           label={t(locale, "prefs.email")}
           hint={t(locale, "prefs.emailHint")}

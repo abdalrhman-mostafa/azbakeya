@@ -6,7 +6,10 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Azbakeya.Modules.Notifications;
 
-public sealed record SavePreferencesRequest(bool InAppEnabled, bool PushEnabled, bool EmailEnabled, bool WhatsappAlertsEnabled);
+public sealed record SavePreferencesRequest(bool InAppEnabled, bool PushEnabled, bool EmailEnabled, bool WhatsappAlertsEnabled,
+    // A reader whose site is older than this switch sends the four fields it knows, and the missing
+    // one must not be read as "off": the default is on, which is what a follow already means.
+    bool? NewListingEnabled = null);
 
 public sealed record PushTokenRequest(string? Platform, string? DeviceToken);
 
@@ -53,8 +56,14 @@ public static class NotificationEndpoints
             INotificationRepository repo, CancellationToken ct) =>
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
+
+            // A page built before the new-book switch existed sends the four fields it knows. Reading
+            // the stored row for the fifth is what keeps that save from turning a reader's "off"
+            // back on; a missing row means the defaults, which is what GetPreferencesAsync answers.
+            var current = await repo.GetPreferencesAsync(userId, ct);
             var saved = await repo.SavePreferencesAsync(userId, new NotificationPreferences(
-                request.InAppEnabled, request.PushEnabled, request.EmailEnabled, request.WhatsappAlertsEnabled), ct);
+                request.InAppEnabled, request.PushEnabled, request.EmailEnabled, request.WhatsappAlertsEnabled,
+                request.NewListingEnabled ?? current.NewListingEnabled), ct);
             return Results.Ok(new { preferences = saved });
         }).WithName("SaveNotificationPreferences");
 

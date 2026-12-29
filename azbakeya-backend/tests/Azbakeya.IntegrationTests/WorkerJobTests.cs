@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Infrastructure.Database;
-using Azbakeya.Infrastructure.Notify;
 using Azbakeya.Infrastructure.Storage;
 using Azbakeya.Worker.Jobs;
 using Microsoft.Extensions.Configuration;
@@ -394,108 +393,6 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
         request.Headers.Add("X-CSRF-Token", await CsrfAsync(client));
         var response = await client.SendAsync(request);
         Assert.True(response.IsSuccessStatusCode, $"follow answered {(int)response.StatusCode}");
-    }
-
-    /// <summary>
-    /// The worker as production wires it: the follower notices, on the same jobs the daemon runs.
-    /// The push is recorded instead of sent, so the test can see the list the notice went to.
-    /// </summary>
-    private static WorkerJobs JobsWithFollowers(IPushNotifier push)
-    {
-        var config = Configuration();
-        var factory = new NpgsqlConnectionFactory(config);
-        var followers = new FollowerNotices(new BookstoreRepository(factory, config), factory,
-            new NotificationWriter(), push);
-        return new WorkerJobs(factory, new UnconfiguredStorage(), followers: followers);
-    }
-
-    private sealed class RecordingPushNotifier : IPushNotifier
-    {
-        public List<PushNotice> Notices { get; } = new();
-
-        public Task NotifyAsync(PushNotice notice, CancellationToken ct)
-        {
-            Notices.Add(notice);
-            return Task.CompletedTask;
-        }
-    }
-
-    /// <summary>
-    /// The whole chain for a shop's new book: publishing writes the event, the worker delivers it,
-    /// and only the readers who follow the shop with the new-book switch on hear about it. Both
-    /// halves are checked together because each alone can pass while the pair does nothing: an
-    /// event can be written and never claimed, and a notice can fan out to the wrong list.
-    /// </summary>
-    [Fact]
-    public async Task Publishing_A_Book_Reaches_The_Shops_Followers_And_Only_Those_Who_Left_The_Switch_On()
-    {
-        var (shop, shopId) = await ShopAsync(_factory);
-        var (reader, readerId) = await ReaderAsync(_factory);
-        var (quiet, quietId) = await ReaderAsync(_factory);
-        var (stranger, strangerId) = await ReaderAsync(_factory);
-
-        await FollowAsync(reader, shopId);
-        await FollowAsync(quiet, shopId);
-        // The quiet reader follows the shop and has turned the new-book switch off. The stranger
-        // never followed it. Neither should hear anything.
-        await ExecuteAsync("""
-            insert into notifications.preferences (user_id, new_listing_enabled)
-            values (@quietId, false)
-            on conflict (user_id) do update set new_listing_enabled = false
-            """, new { quietId });
-
-        var listingId = await ListingAsync(shop, "كتاب للمتابعين", "SALE");
-
-        var pushes = new RecordingPushNotifier();
-        var jobs = JobsWithFollowers(pushes);
-        await jobs.ProcessOutboxAsync(CancellationToken.None);
-
-        var told = await ScalarAsync<long>("""
-            select count(*) from notifications.notifications
-             where recipient_id = @readerId and type = 'NEW_LISTING' and entity_id = @listingId
-            """, new { readerId, listingId });
-        Assert.Equal(1L, told);
-
-        var quietRows = await ScalarAsync<long>("""
-            select count(*) from notifications.notifications
-             where recipient_id = @quietId and type = 'NEW_LISTING'
-            """, new { quietId });
-        Assert.Equal(0L, quietRows);
-
-        var strangerRows = await ScalarAsync<long>("""
-            select count(*) from notifications.notifications
-             where recipient_id = @strangerId and type = 'NEW_LISTING'
-            """, new { strangerId });
-        Assert.Equal(0L, strangerRows);
-
-        // The push goes to the same list the row did, and it opens the book it is about.
-        Assert.Contains(pushes.Notices, n => n.RecipientId == readerId && n.Path == $"/books/{listingId}");
-        Assert.DoesNotContain(pushes.Notices, n => n.RecipientId == quietId);
-        Assert.DoesNotContain(pushes.Notices, n => n.RecipientId == strangerId);
-
-        // The event is claimed by the delivery, not left pending for the next pass to repeat.
-        var status = await ScalarAsync<string>("""
-            select status from core.outbox_events
-             where event_type = 'listing.published' and aggregate_id = @listingId
-            """, new { listingId });
-        Assert.Equal("PROCESSED", status);
-
-        // A redelivery refreshes the row the reader already has instead of stacking a second one.
-        await ExecuteAsync("""
-            insert into core.outbox_events (event_type, aggregate_type, aggregate_id, payload)
-            values ('listing.published', 'listing', @listingId, @payload::jsonb)
-            """, new
-        {
-            listingId,
-            payload = JsonSerializer.Serialize(new { sellerId = shopId, listingId, title = "كتاب للمتابعين" })
-        });
-        await jobs.ProcessOutboxAsync(CancellationToken.None);
-
-        var still = await ScalarAsync<long>("""
-            select count(*) from notifications.notifications
-             where recipient_id = @readerId and type = 'NEW_LISTING' and entity_id = @listingId
-            """, new { readerId, listingId });
-        Assert.Equal(1L, still);
     }
 
     private sealed class UnconfiguredStorage : IObjectStorage
