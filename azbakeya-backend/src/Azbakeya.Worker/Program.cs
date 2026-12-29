@@ -24,8 +24,19 @@ builder.Services.AddSingleton<INotificationWriter, NotificationWriter>();
 builder.Services.AddSingleton<INotificationRepository, NotificationRepository>();
 builder.Services.AddSingleton<IUserRepository, UserRepository>();
 builder.Services.AddSingleton<IEmailNoticeGate, EmailNoticeRepository>();
-builder.Services.AddSingleton<IEmailSender>(services => new ConsoleEmailSender(
-    services.GetRequiredService<ILogger<ConsoleEmailSender>>(), includeBody: false));
+// The same switch the API uses. Until now the worker could only write mail to its own log, so the
+// notices it sends - a reservation ending, and now the site probe's alert - went nowhere in
+// production. With Email:Provider=smtp the worker sends them the way the API does.
+var workerEmailProvider = (builder.Configuration["Email:Provider"] ?? "console").Trim();
+if (workerEmailProvider.Equals("smtp", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+}
+else
+{
+    builder.Services.AddSingleton<IEmailSender>(services => new ConsoleEmailSender(
+        services.GetRequiredService<ILogger<ConsoleEmailSender>>(), includeBody: false));
+}
 builder.Services.AddSingleton<INotices, EmailNotices>();
 builder.Services.AddSingleton<IPushSender, WebPushSender>();
 builder.Services.AddSingleton<IPushNotifier, PushNotifier>();

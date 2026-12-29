@@ -25,15 +25,17 @@ public sealed class WorkerJobs
     private readonly ILogger<WorkerJobs> _logger;
     private readonly IReservationRepository? _reservations;
     private readonly IFollowerNotices? _followers;
+    private readonly IEmailSender? _email;
 
     public WorkerJobs(IDbConnectionFactory factory, IObjectStorage storage, ILogger<WorkerJobs>? logger = null,
-        IReservationRepository? reservations = null, IFollowerNotices? followers = null)
+        IReservationRepository? reservations = null, IFollowerNotices? followers = null, IEmailSender? email = null)
     {
         _factory = factory;
         _storage = storage;
         _logger = logger ?? NullLogger<WorkerJobs>.Instance;
         _reservations = reservations;
         _followers = followers;
+        _email = email;
     }
 
     /// <summary>ACTIVE listings whose expiry has passed become EXPIRED.</summary>
@@ -386,18 +388,177 @@ public sealed class WorkerJobs
             : $"{failing.Count} of {urls.Count} did not: {string.Join("; ", failing.Take(3))}");
     }
 
-    /// <summary>The status the site answers for one picture, or 0 when it could not be asked at all.</summary>
-    private static async Task<int> StatusOfAsync(string url, CancellationToken ct)
+    /// <summary>
+    /// The status the site answers for one address, or 0 when it could not be asked at all. A watch
+    /// key travels with the request when one is given: /health/report answers 404 without it, which
+    /// is the difference between "the report is broken" and "we are not allowed to read it".
+    /// </summary>
+    private static async Task<int> StatusOfAsync(string url, CancellationToken ct, string? watchKey = null)
     {
         try
         {
-            using var response = await Site.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            if (!string.IsNullOrWhiteSpace(watchKey)) request.Headers.Add("X-Watch-Key", watchKey);
+            using var response = await Site.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             return (int)response.StatusCode;
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
             // A site that cannot answer is not a site serving the picture. Counted as a failure.
             return 0;
+        }
+    }
+
+    /// <summary>How often the site is asked what a visitor would ask. Ten minutes, which the watchdog cannot give us.</summary>
+    private static readonly TimeSpan SiteProbeInterval = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Who hears when the site stops answering. His own address unless the deployment names another,
+    /// so a probe that has never run before still has somewhere to report.
+    /// </summary>
+    public const string DefaultAlertAddress = "abdalrhmanmostafa748@gmail.com";
+
+    /// <summary>
+    /// Asks the site the questions a visitor's browser asks, from inside the deployment, every ten
+    /// minutes, and mails once when the answer changes.
+    ///
+    /// The GitHub watchdog is the other line and it is not enough alone: its schedule has dropped
+    /// runs for two hours at a stretch, so a site that fell over in between had nobody watching.
+    /// This runs on the worker that is already alive, writes its verdict to core.content_checks
+    /// where /health/report reads it, and keeps the last verdict in core.site_alerts so a steady
+    /// state is silent: one mail when it breaks, one when it comes back, nothing in between.
+    /// </summary>
+    public async Task<JobResult> CheckSiteHealthAsync(CancellationToken ct, TimeSpan? interval = null,
+        string? siteBase = null)
+    {
+        var every = interval ?? SiteProbeInterval;
+        var site = (siteBase ?? Environment.GetEnvironmentVariable("SITE_BASE_URL") ?? "https://azbakeya.com").TrimEnd('/');
+
+        using var db = await _factory.OpenAsync(ct);
+
+        var last = await db.QuerySingleOrDefaultAsync<DateTimeOffset?>(
+            "select checked_at from core.content_checks where name = @name", new { name = "site-probe" });
+        if (last is { } at && DateTimeOffset.UtcNow - at < every)
+            return new JobResult("site-probe", 0,
+                $"checked {(int)(DateTimeOffset.UtcNow - at).TotalMinutes} minute(s) ago");
+
+        var failures = new List<string>();
+        var checks = 0;
+
+        // The database, from the process that would have to use it.
+        checks++;
+        try
+        {
+            if (!await db.ExecuteScalarAsync<bool>("select 1 = 1")) failures.Add("database answered no");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            failures.Add($"database: {ex.GetType().Name}");
+        }
+
+        // The pages a visitor opens first, and the one an account needs.
+        foreach (var path in new[] { "/", "/browse", "/login" })
+        {
+            checks++;
+            var code = await StatusOfAsync(site + path, ct);
+            if (code != 200) failures.Add($"{path} answered {code}");
+        }
+
+        // And the report the watchdog reads, with the key it reads it with: a key that stopped
+        // working is the watchdog going blind, which is the blind spot this probe exists to cover.
+        // A missing key is therefore a failure and not a quiet skip.
+        var watchKey = Environment.GetEnvironmentVariable("WATCH_KEY") ?? "";
+        checks++;
+        if (string.IsNullOrWhiteSpace(watchKey))
+        {
+            failures.Add("/health/report not checked: WATCH_KEY is not set");
+        }
+        else
+        {
+            var code = await StatusOfAsync(site + "/health/report", ct, watchKey);
+            if (code != 200) failures.Add($"/health/report answered {code}");
+        }
+
+        var state = failures.Count == 0 ? "ok" : "degraded";
+        var sample = failures.Count == 0 ? null : string.Join("; ", failures.Take(4));
+
+        await db.ExecuteAsync("""
+            insert into core.content_checks (name, checked_at, checked, failing, sample)
+            values (@name, now(), @checked, @failing, @sample)
+            on conflict (name) do update
+               set checked_at = now(), checked = excluded.checked,
+                   failing = excluded.failing, sample = excluded.sample
+            """, new { name = "site-probe", @checked = checks, failing = failures.Count, sample });
+
+        // The last verdict. A steady state is the normal case and says nothing to anybody, and a
+        // first run that finds everything fine says nothing either: it has nothing to announce, and
+        // "all is well" arriving once at deploy time is noise rather than news. Only a change earns
+        // a mail - into a failure, or out of one.
+        var previous = await db.QuerySingleOrDefaultAsync<string>(
+            "select state from core.site_alerts where name = @name", new { name = "site-probe" });
+
+        var announce = state == "degraded" ? previous != "degraded" : previous == "degraded";
+        if (!announce)
+        {
+            await db.ExecuteAsync("""
+                insert into core.site_alerts (name, state, opened_at, last_sent_at, note)
+                values (@name, @state, case when @state = 'degraded' then now() else null end, null, @note)
+                on conflict (name) do update
+                   set state = excluded.state,
+                       opened_at = case when excluded.state = 'degraded'
+                                        then coalesce(core.site_alerts.opened_at, now())
+                                        else core.site_alerts.opened_at end,
+                       note = excluded.note
+                """, new { name = "site-probe", state, note = sample });
+
+            return new JobResult("site-probe", failures.Count,
+                state == "ok"
+                    ? (previous is null ? "ok, first run" : "ok, unchanged")
+                    : $"degraded, unchanged: {sample}");
+        }
+
+        await db.ExecuteAsync("""
+            insert into core.site_alerts (name, state, opened_at, last_sent_at, note)
+            values (@name, @state, case when @state = 'degraded' then now() else null end, now(), @note)
+            on conflict (name) do update
+               set state = excluded.state,
+                   opened_at = case when excluded.state = 'degraded' then now() else core.site_alerts.opened_at end,
+                   last_sent_at = now(),
+                   note = excluded.note
+            """, new { name = "site-probe", state, note = sample });
+
+        await SendSiteAlertAsync(state, site, failures, ct);
+
+        return new JobResult("site-probe", failures.Count,
+            state == "ok" ? "recovered; one mail sent" : $"degraded; one mail sent: {sample}");
+    }
+
+    /// <summary>
+    /// The one mail a change of state earns. A mail that fails is logged and swallowed: the row in
+    /// core.site_alerts already carries the verdict, and a probe that threw because the mail server
+    /// was down would take the rest of the tick with it.
+    /// </summary>
+    private async Task SendSiteAlertAsync(string state, string site, IReadOnlyList<string> failures,
+        CancellationToken ct)
+    {
+        if (_email is null) return;
+
+        var to = Environment.GetEnvironmentVariable("HEALTH_ALERT_TO");
+        if (string.IsNullOrWhiteSpace(to)) to = DefaultAlertAddress;
+
+        var when = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'");
+        var subject = state == "ok" ? "Azbakeya is answering again" : "Azbakeya is not answering right";
+        var body = state == "ok"
+            ? $"{site} answered every check at {when}. This is the recovery notice; the next one comes only if it fails again."
+            : $"{site} failed {failures.Count} check(s) at {when}:\n\n  {string.Join("\n  ", failures)}\n\nSent once, when the site changes state - not on every run.";
+
+        try
+        {
+            await _email.SendAsync(new EmailMessage(to, subject, body), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "The site probe could not mail its {State} notice to {To}.", state, to);
         }
     }
 

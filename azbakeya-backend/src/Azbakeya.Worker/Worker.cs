@@ -33,6 +33,9 @@ public sealed class Worker : BackgroundService
                 await _jobs.ExpireProposalsAsync(stoppingToken);
                 await _jobs.ProcessOutboxAsync(stoppingToken);
                 await _jobs.CleanupOrphanedUploadsAsync(stoppingToken);
+                // Last, and inside the loop that is already running: the probe is the only thing
+                // that notices the site itself is down, and a job in this list is a job that runs.
+                await _jobs.CheckSiteHealthAsync(stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -69,6 +72,10 @@ public sealed class DailyWorker : BackgroundService
         {
             try
             {
+                // The picture check first: it is the one that notices a cover the site can no
+                // longer draw, and it was reachable from the --run-once runner alone for a day,
+                // which is the same as not existing.
+                await _jobs.CheckListingPhotosAsync(stoppingToken);
                 await _jobs.RollupAdStatsAsync(stoppingToken);
                 await _jobs.EnsureAdPartitionsAsync(stoppingToken);
                 await _jobs.HousekeepingAsync(stoppingToken);

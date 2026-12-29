@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json;
 using Azbakeya.Application.Abstractions;
 using Azbakeya.Infrastructure.Database;
@@ -471,6 +472,167 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
         request.Headers.Add("X-CSRF-Token", await CsrfAsync(client));
         var response = await client.SendAsync(request);
         Assert.True(response.IsSuccessStatusCode, $"follow answered {(int)response.StatusCode}");
+    }
+
+    /* ------------------------------------------------- the site probe, and the loops that run it */
+
+    private sealed class RecordingEmailSender : IEmailSender
+    {
+        public List<EmailMessage> Sent { get; } = new();
+
+        public Task SendAsync(EmailMessage message, CancellationToken ct)
+        {
+            Sent.Add(message);
+            return Task.CompletedTask;
+        }
+    }
+
+    private static int FreePort()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
+    /// <summary>A site that answers 200 everywhere, including the report when the key is right.</summary>
+    private static async Task<(HttpListener Listener, string Base)> LiveSiteAsync(string watchKey)
+    {
+        var port = FreePort();
+        var listener = new HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Start();
+
+        _ = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                HttpListenerContext context;
+                try { context = await listener.GetContextAsync(); }
+                catch { return; }
+
+                var report = context.Request.Url!.AbsolutePath == "/health/report";
+                var authorised = !report || context.Request.Headers["X-Watch-Key"] == watchKey;
+                context.Response.StatusCode = authorised ? 200 : 404;
+                context.Response.Close();
+            }
+        });
+
+        await Task.Yield();
+        return (listener, $"http://127.0.0.1:{port}");
+    }
+
+    /// <summary>
+    /// The probe speaks only when the answer changes: one mail when the site breaks, silence while
+    /// it stays broken, one more when it comes back. A probe that mailed every ten minutes would be
+    /// turned off within the hour, which is the failure mode of every alert anybody ignores.
+    ///
+    /// It is pointed at a listener this test owns and at a port nothing listens on, so the "site is
+    /// down" half is real rather than simulated.
+    /// </summary>
+    [Fact]
+    public async Task The_Site_Probe_Mails_Once_When_The_Site_Breaks_And_Once_When_It_Comes_Back()
+    {
+        const string watchKey = "test-watch-key";
+        var previousKey = Environment.GetEnvironmentVariable("WATCH_KEY");
+        Environment.SetEnvironmentVariable("WATCH_KEY", watchKey);
+
+        // The API host is what applies the migrations, and this test reads a table one of them
+        // creates - the same way a deployed worker waits for the API before it starts.
+        using var api = _factory.CreateClient();
+
+        // The verdict survives between runs by design, so the test starts from no verdict at all.
+        await ExecuteAsync("delete from core.site_alerts where name = 'site-probe'");
+        await ExecuteAsync("delete from core.content_checks where name = 'site-probe'");
+
+        var (site, baseUrl) = await LiveSiteAsync(watchKey);
+        var deadUrl = $"http://127.0.0.1:{FreePort()}";
+        var mail = new RecordingEmailSender();
+
+        try
+        {
+            var jobs = new WorkerJobs(new NpgsqlConnectionFactory(Configuration()), new UnconfiguredStorage(),
+                email: mail);
+
+            // A healthy site: one row, no mail, no noise.
+            var healthy = await jobs.CheckSiteHealthAsync(CancellationToken.None, TimeSpan.Zero, baseUrl);
+            Assert.Equal(0, healthy.Affected);
+            Assert.Empty(mail.Sent);
+            var checkedRows = await ScalarAsync<int>(
+                "select checked from core.content_checks where name = 'site-probe'");
+            Assert.Equal(5, checkedRows);
+
+            // The site stops answering. One mail, and it says what failed.
+            var down = await jobs.CheckSiteHealthAsync(CancellationToken.None, TimeSpan.Zero, deadUrl);
+            Assert.True(down.Affected > 0, "a port nothing listens on has to count as a failure");
+            Assert.Single(mail.Sent);
+            Assert.Equal("Azbakeya is not answering right", mail.Sent[0].Subject);
+            Assert.Equal(WorkerJobs.DefaultAlertAddress, mail.Sent[0].To);
+            Assert.Contains("/browse answered 0", mail.Sent[0].TextBody);
+
+            // Still down: nothing more is said.
+            await jobs.CheckSiteHealthAsync(CancellationToken.None, TimeSpan.Zero, deadUrl);
+            Assert.Single(mail.Sent);
+
+            // And it comes back: one recovery mail, not a repeat of the failure.
+            var back = await jobs.CheckSiteHealthAsync(CancellationToken.None, TimeSpan.Zero, baseUrl);
+            Assert.Equal(0, back.Affected);
+            Assert.Equal(2, mail.Sent.Count);
+            Assert.Equal("Azbakeya is answering again", mail.Sent[1].Subject);
+
+            // A fourth run in the same state says nothing at all.
+            await jobs.CheckSiteHealthAsync(CancellationToken.None, TimeSpan.Zero, baseUrl);
+            Assert.Equal(2, mail.Sent.Count);
+
+            var state = await ScalarAsync<string>(
+                "select state from core.site_alerts where name = 'site-probe'");
+            Assert.Equal("ok", state);
+        }
+        finally
+        {
+            site.Stop();
+            site.Close();
+            Environment.SetEnvironmentVariable("WATCH_KEY", previousKey);
+            await ExecuteAsync("delete from core.site_alerts where name = 'site-probe'");
+            await ExecuteAsync("delete from core.content_checks where name = 'site-probe'");
+        }
+    }
+
+    /// <summary>
+    /// Every job on the worker has to be reachable from a loop that actually runs. The picture check
+    /// was not: it lived on WorkerJobs and was called only from the --run-once runner, so it shipped,
+    /// deployed, and did nothing for a day while the site was watched by hand. This is the guard
+    /// against the second time: a public job method with no caller in the daemon fails the build.
+    /// </summary>
+    [Fact]
+    public void Every_Worker_Job_Is_Reachable_From_A_Loop_That_Runs()
+    {
+        var daemon = DaemonSource();
+        var jobs = typeof(WorkerJobs)
+            .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Where(method => method.ReturnType == typeof(Task<JobResult>))
+            .Select(method => method.Name)
+            .ToList();
+
+        Assert.NotEmpty(jobs);
+        var orphans = jobs.Where(name => !daemon.Contains($"_jobs.{name}(", StringComparison.Ordinal)).ToList();
+        Assert.True(orphans.Count == 0,
+            "these jobs are on WorkerJobs but no daemon loop calls them, so production never runs " +
+            $"them: {string.Join(", ", orphans)}");
+    }
+
+    /// <summary>The two loops the worker host runs: Worker (sixty seconds) and DailyWorker (a day).</summary>
+    private static string DaemonSource()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var i = 0; i < 8 && directory is not null; i++, directory = directory.Parent)
+        {
+            var candidate = Path.Combine(directory.FullName, "src", "Azbakeya.Worker", "Worker.cs");
+            if (File.Exists(candidate)) return File.ReadAllText(candidate);
+        }
+
+        throw new InvalidOperationException("Worker.cs was not found above the test output directory.");
     }
 
     private sealed class UnconfiguredStorage : IObjectStorage

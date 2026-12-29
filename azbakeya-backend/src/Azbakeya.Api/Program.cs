@@ -425,6 +425,21 @@ app.MapGet("/health/report", async (IDbConnectionFactory factory, ErrorSignal si
         // A health route that throws is a health route nobody can read. No row, no verdict on pictures.
     }
 
+    // The site probe's last verdict. Read, not acted on: see SiteProbe for why it does not turn
+    // this answer red.
+    var probe = new SiteProbe(0, 0, null);
+    try
+    {
+        using var db = await factory.OpenAsync(ct);
+        var row = await db.QuerySingleOrDefaultAsync<(DateTimeOffset CheckedAt, int Checked, int Failing)>(
+            "select checked_at, checked, failing from core.content_checks where name = 'site-probe'");
+        if (row != default) probe = new SiteProbe(row.Checked, row.Failing, row.CheckedAt);
+    }
+    catch
+    {
+        // Same rule as the pictures: a health route that throws is a health route nobody can read.
+    }
+
     var now = DateTimeOffset.UtcNow;
     var (last15, lastHour, lastAt) = signal.Snapshot(now);
     var healthy = database == "ok" && last15 == 0 && photos.Failing == 0;
@@ -437,7 +452,8 @@ app.MapGet("/health/report", async (IDbConnectionFactory factory, ErrorSignal si
         lastHour,
         lastAt,
         (long)(now - System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalSeconds,
-        photos);
+        photos,
+        probe);
 
     return Results.Json(report, statusCode: healthy ? 200 : 503);
 }).WithTags("Health");

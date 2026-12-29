@@ -181,6 +181,27 @@ services:
       Push__VapidPublicKey: ${VAPID_PUBLIC_KEY:-}
       Push__VapidPrivateKey: ${VAPID_PRIVATE_KEY:-}
       Push__SiteUrl: ${SITE_ORIGIN:?set SITE_ORIGIN in .env}
+      # Mail, on the same switch and the same credentials the API uses. The worker is the first
+      # thing in this deployment that sends a message nobody asked for: the site probe's alert, and
+      # the reservation notices that until now only reached a container log.
+      Email__Provider: ${EMAIL_PROVIDER:-smtp}
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:?set EMAIL_FROM_ADDRESS in .env}
+      Email__FromName: ${EMAIL_FROM_NAME:-Azbakeya}
+      Email__AppBaseUrl: ${SITE_ORIGIN:?set SITE_ORIGIN in .env}
+      Email__Smtp__Host: ${EMAIL_SMTP_HOST:?set EMAIL_SMTP_HOST in .env}
+      Email__Smtp__Port: ${EMAIL_SMTP_PORT:-587}
+      Email__Smtp__Username: ${EMAIL_SMTP_USERNAME:-}
+      Email__Smtp__Password: ${EMAIL_SMTP_PASSWORD:-}
+      Email__Smtp__Security: ${EMAIL_SMTP_SECURITY:-starttls}
+      # Who hears when the site stops answering. Empty falls back to the built-in address in the
+      # probe, so a deployment that sets nothing still has somewhere to report.
+      HEALTH_ALERT_TO: ${HEALTH_ALERT_TO:-}
+      # The key /health/report is read with. Without it the probe reports that it cannot read the
+      # report - which is the blind spot the probe exists to catch, so it says so rather than skip.
+      WATCH_KEY: ${WATCH_KEY:-}
+      # What the probe fetches. The public origin, not the container: it asks the site the questions
+      # a visitor's browser asks, through the proxy.
+      SITE_BASE_URL: ${SITE_ORIGIN:?set SITE_ORIGIN in .env}
     networks:
       - edge
 

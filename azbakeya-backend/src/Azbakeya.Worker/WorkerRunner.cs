@@ -29,6 +29,9 @@ public sealed class WorkerRunner
             // production has none, so the first run has nothing to shout about. A failure now names
             // the listing it belongs to, and deleted listings are not counted at all.
             await RunJobAsync("check-listing-photos", token => _jobs.CheckListingPhotosAsync(token), ct),
+            // The site probe, so --run-once is still "everything once" rather than everything the
+            // loops happen to run minus the new one.
+            await RunJobAsync("site-probe", token => _jobs.CheckSiteHealthAsync(token), ct),
             await RunJobAsync("rollup-ad-stats", token => _jobs.RollupAdStatsAsync(token), ct),
             await RunJobAsync("ensure-ad-partitions", _jobs.EnsureAdPartitionsAsync, ct),
             await RunJobAsync("housekeeping", _jobs.HousekeepingAsync, ct)

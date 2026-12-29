@@ -122,10 +122,19 @@ public sealed record HealthReport(
     int ErrorsLastHour,
     DateTimeOffset? LastErrorAt,
     long UptimeSeconds,
-    PhotoCheck Photos);
+    PhotoCheck Photos,
+    SiteProbe Probe);
 
 /// <summary>
 /// The last picture check the worker made: how many pictures a listing row names, how many of them
 /// the site did not answer 200 for, and when it looked. No paths and no user: a count and a time.
 /// </summary>
 public sealed record PhotoCheck(int Checked, int Failing, DateTimeOffset? CheckedAt);
+
+/// <summary>
+/// What the worker's site probe last found: how many checks it made, how many failed, and when it
+/// looked. Information, not a verdict on this route: the probe's own alerting is the mail it sends,
+/// and making /health red because the probe could not read /health would be a loop that only ever
+/// agrees with itself. The watchdog still sees the number and can act on it.
+/// </summary>
+public sealed record SiteProbe(int Checked, int Failing, DateTimeOffset? CheckedAt);
