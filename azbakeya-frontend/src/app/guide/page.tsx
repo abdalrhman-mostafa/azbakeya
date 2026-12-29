@@ -324,10 +324,6 @@ const SECTIONS: { id: string; title: string; lead: string; items: { title: strin
         title: "A short address and a code",
         body: "Every shop gets a short address under /s/ and a QR code you can download and print.",
       },
-      {
-        title: "Plans",
-        body: "Larger plans with a shop page are arranged with us directly; payment on the site is not live yet.",
-      },
     ],
   },
   {

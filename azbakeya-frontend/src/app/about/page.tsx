@@ -103,7 +103,7 @@ export default function AboutPage() {
           {[
             {
               q: "Does Azbakeya take a cut?",
-              a: "No. Listing is free and there is no commission on a sale. Optional bookstore subscriptions and promoted listings are separate services and never change a book's price.",
+              a: "No. Listing is free and there is no commission on a sale, and nobody pays to have a book shown. Nothing on the site changes a book's price.",
             },
             {
               q: "How do I pay for a book?",
