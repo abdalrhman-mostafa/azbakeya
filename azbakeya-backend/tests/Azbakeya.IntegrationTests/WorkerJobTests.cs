@@ -265,6 +265,10 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
         Assert.True(storage.Holds(original));
         Assert.True(storage.Holds(copy));
         Assert.False(storage.Holds(abandoned));
+
+        // The listing and its photo row go with the test. A row left naming a picture the site
+        // cannot serve is what turns the picture check red on a machine that is perfectly fine.
+        await ExecuteAsync("delete from catalog.listings where id = @Id", new { Id = listingId });
     }
 
     [Fact]
@@ -286,13 +290,17 @@ public class WorkerJobTests : IClassFixture<ApiFactory>
 
         Assert.True(result.Affected >= 1);
         Assert.Contains(url, result.Note);
+        // A failure says which listing it is about: "a picture is missing" sends nobody anywhere.
+        Assert.Contains(listingId.ToString(), result.Note);
 
         var failing = await ScalarAsync<int>("select failing from core.content_checks where name = 'listing-photos'");
         Assert.True(failing >= 1);
 
         // Put the table back as it was: a row left saying "something fails" would turn the health
         // answer of every test after this one red, which is exactly the mistake this test guards.
-        await ExecuteAsync("delete from catalog.listing_photos where image_url = @Url", new { Url = url });
+        // The listing goes too, and its photo rows with it: a listing left behind keeps a picture
+        // row that answers 404, which is the same red report by another route.
+        await ExecuteAsync("delete from catalog.listings where id = @Id", new { Id = listingId });
         await ExecuteAsync("delete from core.content_checks where name = 'listing-photos'");
     }
 

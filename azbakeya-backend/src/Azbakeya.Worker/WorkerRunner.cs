@@ -24,12 +24,11 @@ public sealed class WorkerRunner
             await RunJobAsync("expire-proposals", _jobs.ExpireProposalsAsync, ct),
             await RunJobAsync("process-outbox", token => _jobs.ProcessOutboxAsync(token), ct),
             await RunJobAsync("cleanup-uploads", token => _jobs.CleanupOrphanedUploadsAsync(token), ct),
-            // HELD OUT OF v0.1.7 ON PURPOSE. The job itself is finished and tested, but the table
-            // still holds rows naming pictures that were deleted from the bucket and cannot be
-            // restored, so the first run would put /health/report red and the watchdog would shout
-            // about a site that is fine. It goes back in the next release, once those rows are
-            // either cleared or accepted.
-            // await RunJobAsync("check-listing-photos", token => _jobs.CheckListingPhotosAsync(token), ct),
+            // In from v0.1.30. It was held back while the table still carried rows naming pictures
+            // that had gone from the bucket: those rows turned out to be local test data, and
+            // production has none, so the first run has nothing to shout about. A failure now names
+            // the listing it belongs to, and deleted listings are not counted at all.
+            await RunJobAsync("check-listing-photos", token => _jobs.CheckListingPhotosAsync(token), ct),
             await RunJobAsync("rollup-ad-stats", token => _jobs.RollupAdStatsAsync(token), ct),
             await RunJobAsync("ensure-ad-partitions", _jobs.EnsureAdPartitionsAsync, ct),
             await RunJobAsync("housekeeping", _jobs.HousekeepingAsync, ct)

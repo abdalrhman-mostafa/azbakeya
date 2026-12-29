@@ -220,8 +220,8 @@ public sealed class WorkerJobs
     private static readonly HttpClient Site = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     /// <summary>
-    /// Fetches every picture a listing row names from the site itself, and records the answer in
-    /// core.content_checks, which /health/report reads and the watchdog watches.
+    /// Fetches every picture a live listing row names from the site itself, and records the answer
+    /// in core.content_checks, which /health/report reads and the watchdog watches.
     ///
     /// The read route answers 404 when the object is gone from the bucket, so a non-200 here is a
     /// cover the page cannot draw. That is the failure of 2026-12-27: the objects went, the rows
@@ -240,20 +240,33 @@ public sealed class WorkerJobs
             return new JobResult("check-listing-photos", 0,
                 $"checked {(int)(DateTimeOffset.UtcNow - at).TotalMinutes} minute(s) ago");
 
-        var urls = (await db.QueryAsync<string>("""
-            select distinct u from (
-              select image_url as u from catalog.listing_photos
-              union all
-              select cover_url as u from catalog.listings where cover_url is not null and btrim(cover_url) <> ''
-            ) s where u like '/api/uploads/%' order by u
+        // Every picture a row names, with the listing it belongs to. The listing travels with the
+        // url because a failure has to say which page it is about: "a picture is missing" sends
+        // nobody anywhere, and the whole point of this check is that somebody can act on it.
+        //
+        // Deleted listings are left out. Their rows stay behind after a soft delete, nothing on the
+        // site draws them, and counting them would keep the report red over pictures no visitor can
+        // reach. Sold, draft and hidden listings are counted: each of those can come back, and the
+        // failure names the listing and its status so it is clear which one is waiting.
+        var urls = (await db.QueryAsync<(string Url, Guid ListingId, string Status)>("""
+            select distinct on (u) u as Url, l.id as ListingId, l.status::text as Status
+              from (
+                select image_url as u, listing_id from catalog.listing_photos
+                union all
+                select cover_url as u, id from catalog.listings
+                 where cover_url is not null and btrim(cover_url) <> ''
+              ) s
+              join catalog.listings l on l.id = s.listing_id
+             where s.u like '/api/uploads/%' and l.deleted_at is null
+             order by u
             """)).ToList();
 
         var failing = new List<string>();
-        foreach (var url in urls)
+        foreach (var row in urls)
         {
             if (ct.IsCancellationRequested) break;
-            var code = await StatusOfAsync(site + url, ct);
-            if (code != 200) failing.Add($"{url} {code}");
+            var code = await StatusOfAsync(site + row.Url, ct);
+            if (code != 200) failing.Add($"{row.Url} {code} on listing {row.ListingId} ({row.Status})");
         }
 
         await db.ExecuteAsync("""
@@ -272,7 +285,7 @@ public sealed class WorkerJobs
 
         return new JobResult("check-listing-photos", failing.Count, failing.Count == 0
             ? $"{urls.Count} picture(s) answered 200"
-            : $"{failing.Count} of {urls.Count} did not: {string.Join(", ", failing.Take(3))}");
+            : $"{failing.Count} of {urls.Count} did not: {string.Join("; ", failing.Take(3))}");
     }
 
     /// <summary>The status the site answers for one picture, or 0 when it could not be asked at all.</summary>
