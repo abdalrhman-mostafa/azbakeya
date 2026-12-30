@@ -95,7 +95,29 @@ public static class NotificationEndpoints
         {
             if (UserId(http) is not { } userId) return Results.Unauthorized();
             if (string.IsNullOrWhiteSpace(token) || token.Length > 4096) return Results.NotFound();
-            return await repo.DeletePushTokenAsync(userId, token, ct) ? Results.NoContent() : Results.NotFound();
+
+            // A web push subscription is JSON whose endpoint URL is full of slashes, and a client
+            // that percent-encodes it (encodeURIComponent) hands us a token the catch-all route
+            // keeps escaped - so it never matched the row it had just created, and turning push off
+            // left the device subscribed. Try the token as it arrived, then unescaped: one of the
+            // two is the string the client posted.
+            if (await repo.DeletePushTokenAsync(userId, token, ct)) return Results.NoContent();
+
+            // A malformed escape is not a server fault: it cannot be a stored token, so it gets the
+            // same answer as any token this account does not have.
+            string unescaped;
+            try
+            {
+                unescaped = Uri.UnescapeDataString(token);
+            }
+            catch (UriFormatException)
+            {
+                return Results.NotFound();
+            }
+
+            if (unescaped != token && await repo.DeletePushTokenAsync(userId, unescaped, ct))
+                return Results.NoContent();
+            return Results.NotFound();
         }).WithName("DeletePushToken");
 
         return app;

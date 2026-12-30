@@ -121,6 +121,47 @@ public class NotificationAndAdsTests : IClassFixture<ApiFactory>
             (await SendAsync(user, HttpMethod.Delete, $"/api/notifications/push-tokens/{token}")).StatusCode);
     }
 
+    /// <summary>
+    /// Turning push off has to actually unsubscribe the device. A web push subscription is JSON
+    /// whose endpoint URL is full of slashes, and a browser that percent-encodes it hands the route
+    /// a token the catch-all keeps escaped - so the delete looked for a string that was never
+    /// stored, answered 404, and left the device subscribed to every notification the site sends.
+    /// Both spellings now reach the same row, and a malformed escape is a 404, never a 500.
+    /// </summary>
+    [Fact]
+    public async Task Turning_Push_Off_Deletes_The_Device_Whichever_Way_Its_Token_Is_Spelled()
+    {
+        var (user, userId) = await RegisterAsync(_factory, "INDIVIDUAL");
+
+        // Unique per run: device_token is unique across the whole table, so a fixed string would
+        // collide with the row the previous run of this test left behind.
+        var marker = Guid.NewGuid().ToString("N");
+        var subscription =
+            "{\"endpoint\":\"https://fcm.googleapis.com/fcm/send/" + marker + ":def/ghi\",\"keys\":{\"p256dh\":\"x\",\"auth\":\"y\"}}";
+        Assert.Equal(HttpStatusCode.OK,
+            (await SendAsync(user, HttpMethod.Post, "/api/notifications/push-tokens",
+                new { platform = "WEB", deviceToken = subscription })).StatusCode);
+
+        // What the browser's encodeURIComponent produces for the same string.
+        var encoded = Uri.EscapeDataString(subscription);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await SendAsync(user, HttpMethod.Delete, $"/api/notifications/push-tokens/{encoded}")).StatusCode);
+
+        // Gone from the table, not merely answered for: an answer without a delete is the bug.
+        await using (var connection = new NpgsqlConnection(ConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand(
+                "select count(*) from notifications.push_tokens where user_id = @userId", connection);
+            command.Parameters.AddWithValue("userId", userId);
+            Assert.Equal(0L, (long)(await command.ExecuteScalarAsync())!);
+        }
+
+        // A malformed escape cannot be a stored token, so it is the same 404 as an unknown one.
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await SendAsync(user, HttpMethod.Delete, "/api/notifications/push-tokens/%ZZ%2")).StatusCode);
+    }
+
     [Fact]
     public async Task Plans_Are_Listed_And_Campaigns_Need_Payment_Before_Activation()
     {
