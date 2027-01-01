@@ -78,6 +78,10 @@ public static class DevUploadEndpoints
         {
             if (storage is not LocalObjectStorage local) return Results.NotFound();
 
+            // The same rule the deployed route keeps: this one stands in for it, so a key it would
+            // refuse is refused here too rather than being a hole that only exists in Development.
+            if (!ServedKeys.IsPhoto(key)) return Results.NotFound();
+
             var path = local.PathFor(key);
             var contentType = LocalObjectStorage.ContentTypeFor(key);
             if (path is null || contentType is null || !File.Exists(path)) return Results.NotFound();

@@ -72,6 +72,13 @@ public static class UploadEndpoints
             string key, int? w, HttpResponse response, IObjectStorage storage, CancellationToken ct) =>
         {
             if (storage is not S3ObjectStorage remote) return Results.NotFound();
+
+            // Only the keys this route exists for. The bucket also holds the nightly database
+            // dump, and a route that serves any key in it hands the whole database to anyone who
+            // can find the name: no session, no signature, just a GET. 404 rather than 403, so the
+            // answer does not even confirm that something else is there.
+            if (!ServedKeys.IsPhoto(key)) return Results.NotFound();
+
             if (await remote.OpenReadAsync(key, ct) is not { } found) return Results.NotFound();
 
             // Only the widths a page draws: 160 in a row, 200 on a card, 400 on a listing page.

@@ -15,9 +15,11 @@
 #                  artefact on GitHub is a backup and not just a file
 #
 # The dump and the photo archive hold real user data. They are only ever written to a 0700 directory
-# as 0600 files, and they leave the host for the site's own S3 bucket, which is private: the same
-# bucket the photographs are uploaded to, under backups/, server-side encrypted, never a public
-# object and never a workflow artefact. That copy is taken whatever the repository is set to, because
+# as 0600 files, and they leave the host for an S3 bucket that is not the one the site writes to:
+# BACKUP_S3_BUCKET, under backups/, server-side encrypted, never a public object and never a workflow
+# artefact. It used to be the photo bucket, which the API holds credentials for and which the
+# anonymous photo route reads from - one guard away from a public database. Until BACKUP_S3_BUCKET
+# is set the dumps still go there, and every run says so on stderr. That copy is taken whatever the repository is set to, because
 # a backup that exists only on the machine it protects is not a backup: losing that instance lost
 # every dump. A release on this repository is still made while it is private, as a second copy; while
 # it is public no release is made, and the S3 copy is the off-site copy.
@@ -89,6 +91,40 @@ s3_setup() {
 
 s3_curl() { # s3_curl <url> [curl args...]
   curl -sS --aws-sigv4 "aws:amz:${S3_REGION}:s3" --user "${S3_KEY}:${S3_SECRET}" "$@"
+}
+
+# --- the bucket the dumps go to ----------------------------------------------------------------
+#
+# NOT the photo bucket. The API holds credentials for that one, because it writes and reads the
+# photographs, and the anonymous photo route sits on top of it: one key prefix there is served to
+# the public by design. A dump in the same bucket is therefore one guard away from being public, and
+# the guard is code that can regress. A separate bucket - or a token scoped to a prefix the site
+# never reads - is what makes the dumps unreachable from anything the site itself can do.
+#
+# Set BACKUP_S3_BUCKET in the deployment's .env. BACKUP_S3_ACCESS_KEY and BACKUP_S3_SECRET_KEY are
+# only needed when the bucket has its own token; without them the site's storage credentials are
+# used, which is fine for a bucket in the same account.
+backup_s3_setup() {
+  B_BUCKET="$(env_value BACKUP_S3_BUCKET)"
+  B_REGION="$(env_value BACKUP_S3_REGION)"; B_REGION="${B_REGION:-${S3_REGION:-eu-north-1}}"
+  B_ENDPOINT="$(env_value BACKUP_S3_ENDPOINT)"; B_ENDPOINT="${B_ENDPOINT:-${S3_ENDPOINT:-}}"
+  B_KEY="$(env_value BACKUP_S3_ACCESS_KEY)"; B_KEY="${B_KEY:-$S3_KEY}"
+  B_SECRET="$(env_value BACKUP_S3_SECRET_KEY)"; B_SECRET="${B_SECRET:-$S3_SECRET}"
+
+  if [ -z "$B_BUCKET" ]; then
+    warn "BACKUP_S3_BUCKET is not set, so the dumps are going into the photo bucket, which the API's own credentials can read. Create a separate bucket (or a token scoped to one) and set BACKUP_S3_BUCKET."
+    B_BUCKET="$S3_BUCKET"; B_REGION="$S3_REGION"; B_ENDPOINT="$S3_ENDPOINT"; B_KEY="$S3_KEY"; B_SECRET="$S3_SECRET"
+  fi
+
+  if [ -n "$B_ENDPOINT" ]; then
+    B_BASE="${B_ENDPOINT%/}/$B_BUCKET"
+  else
+    B_BASE="https://s3.${B_REGION}.amazonaws.com/$B_BUCKET"
+  fi
+}
+
+bs3_curl() { # the same signing, against the backup bucket's region and token
+  curl -sS --aws-sigv4 "aws:amz:${B_REGION}:s3" --user "${B_KEY}:${B_SECRET}" "$@"
 }
 
 photos_list() { # -> "key<TAB>size" per object in the bucket
@@ -320,11 +356,11 @@ PHOTOS_KEY=""
 s3_list_keys() { # s3_list_keys <prefix> -> one key per line
   local prefix="$1" token="" page parsed next
   while :; do
-    local url="${S3_BASE}?list-type=2&max-keys=1000&prefix=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$prefix")"
+    local url="${B_BASE}?list-type=2&max-keys=1000&prefix=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$prefix")"
     if [ -n "$token" ]; then
       url="${url}&continuation-token=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$token")"
     fi
-    page="$(s3_curl "$url")" || die "listing s3://$S3_BUCKET/$prefix failed"
+    page="$(bs3_curl "$url")" || die "listing s3://$B_BUCKET/$prefix failed"
     case "$page" in
       *"<ListBucketResult"*) ;;
       *) printf '%s\n' "$page" | head -c 400 >&2; die "the listing for $prefix did not come back as S3 XML" ;;
@@ -347,21 +383,22 @@ for c in root.iter():
 s3_put() { # s3_put <path> <key>
   local path="$1" key="$2" code
   mkdir -p "$WORK_DIR"; chmod 700 "$WORK_DIR"; umask 077
-  code="$(s3_curl -o "$WORK_DIR/s3-put.txt" -w '%{http_code}' -X PUT \
+  code="$(bs3_curl -o "$WORK_DIR/s3-put.txt" -w '%{http_code}' -X PUT \
     -H 'Content-Type: application/octet-stream' \
     -H 'x-amz-server-side-encryption: AES256' \
-    --data-binary "@$path" "${S3_BASE}/${key}")" || die "uploading $key to s3://$S3_BUCKET failed"
+    --data-binary "@$path" "${B_BASE}/${key}")" || die "uploading $key to s3://$B_BUCKET failed"
   if [ "$code" != "200" ]; then
     head -c 400 "$WORK_DIR/s3-put.txt" >&2 || true
     rm -f "$WORK_DIR/s3-put.txt"
-    die "uploading $key to s3://$S3_BUCKET answered HTTP $code"
+    die "uploading $key to s3://$B_BUCKET answered HTTP $code"
   fi
   rm -f "$WORK_DIR/s3-put.txt"
-  log "off-site: s3://$S3_BUCKET/$key ($(stat -c %s "$path") bytes, encrypted at rest)"
+  log "off-site: s3://$B_BUCKET/$key ($(stat -c %s "$path") bytes, encrypted at rest)"
 }
 
 upload_offsite() {
   s3_setup
+  backup_s3_setup
   local stamp_path
   stamp_path="$(date -u +%Y/%m/%d)"
   DUMP_KEY="${S3_BACKUP_PREFIX}/db/${stamp_path}/${DUMP_NAME}"
@@ -375,6 +412,8 @@ upload_offsite() {
 
 prune_offsite() {
   [ "${OFFSITE_OK:-0}" = "1" ] || return 0
+  s3_setup
+  backup_s3_setup
   local kind keys count stale
   for kind in db photos; do
     keys="$(s3_list_keys "${S3_BACKUP_PREFIX}/${kind}/" | sort -r)"
@@ -383,10 +422,10 @@ prune_offsite() {
     stale="$(printf '%s\n' "$keys" | tail -n +"$((OFFSITE_RETENTION + 1))")"
     while read -r key; do
       [ -n "${key:-}" ] || continue
-      code="$(s3_curl -o /dev/null -w '%{http_code}' -X DELETE "${S3_BASE}/${key}")"
+      code="$(bs3_curl -o /dev/null -w '%{http_code}' -X DELETE "${B_BASE}/${key}")"
       case "$code" in
-        204|200) log "pruned off-site s3://$S3_BUCKET/$key" ;;
-        *) warn "could not delete s3://$S3_BUCKET/$key (HTTP $code); the next run will try again" ;;
+        204|200) log "pruned off-site s3://$B_BUCKET/$key" ;;
+        *) warn "could not delete s3://$B_BUCKET/$key (HTTP $code); the next run will try again" ;;
       esac
     done <<<"$stale"
     log "off-site $kind copies now: $OFFSITE_RETENTION (retention)"
@@ -395,25 +434,26 @@ prune_offsite() {
 
 download_newest_offsite() { # -> 0 when an off-site dump was fetched
   s3_setup
+  backup_s3_setup
   local keys newest
   keys="$(s3_list_keys "${S3_BACKUP_PREFIX}/db/")"
   newest="$(printf '%s\n' "$keys" | grep '\.dump$' | sort -r | head -n1)"
   [ -n "$newest" ] || return 1
   mkdir -p "$WORK_DIR"; chmod 700 "$WORK_DIR"; umask 077
   local code
-  code="$(s3_curl -o "$DUMP_PATH" -w '%{http_code}' "${S3_BASE}/${newest}")"
-  [ "$code" = "200" ] || { warn "downloading s3://$S3_BUCKET/$newest answered HTTP $code"; rm -f "$DUMP_PATH"; return 1; }
+  code="$(bs3_curl -o "$DUMP_PATH" -w '%{http_code}' "${B_BASE}/${newest}")"
+  [ "$code" = "200" ] || { warn "downloading s3://$B_BUCKET/$newest answered HTTP $code"; rm -f "$DUMP_PATH"; return 1; }
   chmod 600 "$DUMP_PATH"
   DUMP_NAME="$(basename "$newest")"
   KEEP_DUMP=1
-  log "downloaded the newest off-site dump: s3://$S3_BUCKET/$newest ($(stat -c %s "$DUMP_PATH") bytes)"
+  log "downloaded the newest off-site dump: s3://$B_BUCKET/$newest ($(stat -c %s "$DUMP_PATH") bytes)"
   local photo_key
   photo_key="$(s3_list_keys "${S3_BACKUP_PREFIX}/photos/" | grep '\.tar\.gz$' | sort -r | head -n1)"
   if [ -n "$photo_key" ]; then
-    code="$(s3_curl -o "$PHOTOS_PATH" -w '%{http_code}' "${S3_BASE}/${photo_key}")"
+    code="$(bs3_curl -o "$PHOTOS_PATH" -w '%{http_code}' "${B_BASE}/${photo_key}")"
     if [ "$code" = "200" ]; then
       chmod 600 "$PHOTOS_PATH"
-      log "downloaded the newest off-site photo archive: s3://$S3_BUCKET/$photo_key"
+      log "downloaded the newest off-site photo archive: s3://$B_BUCKET/$photo_key"
     else
       warn "the photo archive $photo_key answered HTTP $code; the database restore is unaffected"
       PHOTOS_PATH=""
@@ -480,7 +520,7 @@ download_newest() {
   if download_newest_offsite; then
     return 0
   fi
-  warn "no off-site dump in s3://$S3_BUCKET/$S3_BACKUP_PREFIX/db/: falling back to the other copies"
+  warn "no off-site dump in s3://$B_BUCKET/$S3_BACKUP_PREFIX/db/: falling back to the other copies"
   repo_private
   if [ "$REPO_PRIVATE" != "true" ]; then
     # Nothing is uploaded while the repository is public, so there is nothing to download. The proof
@@ -716,7 +756,7 @@ case "$MODE" in
     prune_local
     prune_offsite
     prune_releases
-    log "off-site copy: s3://$S3_BUCKET/$DUMP_KEY${PHOTOS_KEY:+ and s3://$S3_BUCKET/$PHOTOS_KEY}"
+    log "off-site copy: s3://$B_BUCKET/$DUMP_KEY${PHOTOS_KEY:+ and s3://$B_BUCKET/$PHOTOS_KEY}"
     ;;
   restore-test)
     take_dump
